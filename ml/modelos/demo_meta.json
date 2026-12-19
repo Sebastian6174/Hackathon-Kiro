@@ -1,0 +1,345 @@
+{
+  "conjunto": "lsc54",
+  "glosas": {
+    "AYUDAR": {
+      "dataset": "lsc54",
+      "personas": [
+        "17",
+        "21",
+        "24",
+        "27",
+        "30"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/17/Cordialidad/Ayudar/2.avi",
+        "Videos_Courtesy/Videos Courtesy/27/Cordialidad/Ayudar/2.avi",
+        "Videos_Courtesy/Videos Courtesy/24/Cordialidad/Ayudar/2.avi",
+        "Videos_Courtesy/Videos Courtesy/21/Cordialidad/Ayudar/1.avi",
+        "Videos_Courtesy/Videos Courtesy/30/Cordialidad/Ayudar/1.avi"
+      ]
+    },
+    "BIEN": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "27",
+        "30",
+        "32",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/27/Cordialidad/Bien/2.avi",
+        "Videos_Courtesy/Videos Courtesy/1/Cordialidad/Bien/0.avi",
+        "Videos_Courtesy/Videos Courtesy/30/Cordialidad/Bien/1.avi",
+        "Videos_Courtesy/Videos Courtesy/34/Cordialidad/Bien/0.avi",
+        "Videos_Courtesy/Videos Courtesy/32/Cordialidad/Bien/2.avi"
+      ]
+    },
+    "BUENAS_NOCHES": {
+      "dataset": "lsc54",
+      "personas": [
+        "17",
+        "21",
+        "22",
+        "24",
+        "28"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/17/Cordialidad/Buenas Noches/4.avi",
+        "Videos_Courtesy/Videos Courtesy/24/Cordialidad/Buenas Noches/0.avi",
+        "Videos_Courtesy/Videos Courtesy/28/Cordialidad/Buenas Noches/1.avi",
+        "Videos_Courtesy/Videos Courtesy/21/Cordialidad/Buenas Noches/2.avi",
+        "Videos_Courtesy/Videos Courtesy/22/Cordialidad/Buenas Noches/1.avi"
+      ]
+    },
+    "BUENAS_TARDES": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "21",
+        "24",
+        "31",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/24/Cordialidad/Buenas tardes/0.avi",
+        "Videos_Courtesy/Videos Courtesy/21/Cordialidad/Buenas tardes/1.avi",
+        "Videos_Courtesy/Videos Courtesy/34/Cordialidad/Buenas tardes/0.avi",
+        "Videos_Courtesy/Videos Courtesy/31/Cordialidad/Buenas tardes/1.avi",
+        "Videos_Courtesy/Videos Courtesy/1/Cordialidad/Buenas tardes/0.avi"
+      ]
+    },
+    "BUENOS_DIAS": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "17",
+        "22",
+        "28",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/34/Cordialidad/Buenos dias/0.avi",
+        "Videos_Courtesy/Videos Courtesy/17/Cordialidad/Buenos dias/0.avi",
+        "Videos_Courtesy/Videos Courtesy/28/Cordialidad/Buenos dias/1.avi",
+        "Videos_Courtesy/Videos Courtesy/1/Cordialidad/Buenos dias/1.avi",
+        "Videos_Courtesy/Videos Courtesy/22/Cordialidad/Buenos dias/0.avi"
+      ]
+    },
+    "CHAO": {
+      "dataset": "lsc54",
+      "personas": [
+        "21",
+        "23",
+        "30",
+        "31",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/23/Cordialidad/Chao/2.avi",
+        "Videos_Courtesy/Videos Courtesy/21/Cordialidad/Chao/0.avi",
+        "Videos_Courtesy/Videos Courtesy/30/Cordialidad/Chao/0.avi",
+        "Videos_Courtesy/Videos Courtesy/31/Cordialidad/Chao/0.avi",
+        "Videos_Courtesy/Videos Courtesy/34/Cordialidad/Chao/2.avi"
+      ]
+    },
+    "CINCO": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "17",
+        "21",
+        "28",
+        "32"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/1/Numeros/cinco/0.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/cinco/2.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/cinco/1.avi",
+        "Videos_Numbers/Videos Numbers/17/Numeros/cinco/0.avi",
+        "Videos_Numbers/Videos Numbers/32/Numeros/cinco/1.avi"
+      ]
+    },
+    "CUATRO": {
+      "dataset": "lsc54",
+      "personas": [
+        "21",
+        "27",
+        "28",
+        "30",
+        "31"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/30/Numeros/cuatro/2.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/cuatro/1.avi",
+        "Videos_Numbers/Videos Numbers/31/Numeros/cuatro/0.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/cuatro/1.avi",
+        "Videos_Numbers/Videos Numbers/27/Numeros/cuatro/2.avi"
+      ]
+    },
+    "DENADA": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "17",
+        "22",
+        "3",
+        "31"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/3/Cordialidad/Denada/1.avi",
+        "Videos_Courtesy/Videos Courtesy/22/Cordialidad/Denada/2.avi",
+        "Videos_Courtesy/Videos Courtesy/17/Cordialidad/Denada/1.avi",
+        "Videos_Courtesy/Videos Courtesy/1/Cordialidad/Denada/0.avi",
+        "Videos_Courtesy/Videos Courtesy/31/Cordialidad/Denada/2.avi"
+      ]
+    },
+    "DIES": {
+      "dataset": "lsc54",
+      "personas": [
+        "17",
+        "21",
+        "23",
+        "28",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/23/Numeros/dies/0.avi",
+        "Videos_Numbers/Videos Numbers/34/Numeros/dies/1.avi",
+        "Videos_Numbers/Videos Numbers/17/Numeros/dies/3.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/dies/2.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/dies/2.avi"
+      ]
+    },
+    "DOS": {
+      "dataset": "lsc54",
+      "personas": [
+        "21",
+        "22",
+        "24",
+        "28",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/34/Números/dos/2.avi",
+        "Videos_Numbers/Videos Numbers/24/Numeros/dos/1.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/dos/0.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/dos/1.avi",
+        "Videos_Numbers/Videos Numbers/22/Numeros/dos/2.avi"
+      ]
+    },
+    "HOLA": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "21",
+        "23",
+        "3",
+        "33"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/3/Cordialidad/Hola/1.avi",
+        "Videos_Courtesy/Videos Courtesy/23/Cordialidad/Hola/1.avi",
+        "Videos_Courtesy/Videos Courtesy/1/Cordialidad/Hola/0.avi",
+        "Videos_Courtesy/Videos Courtesy/33/Cordialidad/Hola/0.avi",
+        "Videos_Courtesy/Videos Courtesy/21/Cordialidad/Hola/1.avi"
+      ]
+    },
+    "MAL": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "21",
+        "23",
+        "25",
+        "3"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/3/Cordialidad/Mal/0.avi",
+        "Videos_Courtesy/Videos Courtesy/1/Cordialidad/Mal/1.avi",
+        "Videos_Courtesy/Videos Courtesy/21/Cordialidad/Mal/1.avi",
+        "Videos_Courtesy/Videos Courtesy/23/Cordialidad/Mal/2.avi",
+        "Videos_Courtesy/Videos Courtesy/25/Cordialidad/Mal/0.avi"
+      ]
+    },
+    "NUEVE": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "21",
+        "28",
+        "30",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/34/Numeros/nueve/0.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/nueve/2.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/nueve/2.avi",
+        "Videos_Numbers/Videos Numbers/30/Numeros/nueve/0.avi",
+        "Videos_Numbers/Videos Numbers/1/Numeros/nueve/1.avi"
+      ]
+    },
+    "PERDON": {
+      "dataset": "lsc54",
+      "personas": [
+        "22",
+        "23",
+        "24",
+        "3",
+        "32"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/32/Cordialidad/Perdon/0.avi",
+        "Videos_Courtesy/Videos Courtesy/3/Cordialidad/Perdon/1.avi",
+        "Videos_Courtesy/Videos Courtesy/22/Cordialidad/Perdon/0.avi",
+        "Videos_Courtesy/Videos Courtesy/23/Cordialidad/Perdon/0.avi",
+        "Videos_Courtesy/Videos Courtesy/24/Cordialidad/Perdon/2.avi"
+      ]
+    },
+    "POR_FAVOR": {
+      "dataset": "lsc54",
+      "personas": [
+        "22",
+        "24",
+        "28",
+        "31",
+        "32"
+      ],
+      "origenes": [
+        "Videos_Courtesy/Videos Courtesy/22/Cordialidad/Por favor/0.avi",
+        "Videos_Courtesy/Videos Courtesy/32/Cordialidad/Por favor/0.avi",
+        "Videos_Courtesy/Videos Courtesy/28/Cordialidad/Por favor/1.avi",
+        "Videos_Courtesy/Videos Courtesy/24/Cordialidad/Por favor/0.avi",
+        "Videos_Courtesy/Videos Courtesy/31/Cordialidad/Por favor/1.avi"
+      ]
+    },
+    "SEIS": {
+      "dataset": "lsc54",
+      "personas": [
+        "22",
+        "24",
+        "30",
+        "31",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/30/Numeros/seis/1.avi",
+        "Videos_Courtesy/Videos Courtesy/34/Números/seis/1.avi",
+        "Videos_Numbers/Videos Numbers/24/Numeros/seis/1.avi",
+        "Videos_Numbers/Videos Numbers/22/Numeros/seis/0.avi",
+        "Videos_Numbers/Videos Numbers/31/Numeros/seis/0.avi"
+      ]
+    },
+    "SIETE": {
+      "dataset": "lsc54",
+      "personas": [
+        "17",
+        "21",
+        "27",
+        "28",
+        "32"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/17/Numeros/siete/0.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/siete/2.avi",
+        "Videos_Numbers/Videos Numbers/32/Numeros/siete/0.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/siete/2.avi",
+        "Videos_Numbers/Videos Numbers/27/Numeros/siete/2.avi"
+      ]
+    },
+    "TRES": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "17",
+        "27",
+        "32",
+        "34"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/17/Numeros/tres/0.avi",
+        "Videos_Numbers/Videos Numbers/27/Numeros/tres/2.avi",
+        "Videos_Courtesy/Videos Courtesy/34/Números/tres/1.avi",
+        "Videos_Numbers/Videos Numbers/32/Numeros/tres/0.avi",
+        "Videos_Numbers/Videos Numbers/1/Numeros/tres/0.avi"
+      ]
+    },
+    "UNO": {
+      "dataset": "lsc54",
+      "personas": [
+        "1",
+        "21",
+        "27",
+        "28",
+        "31"
+      ],
+      "origenes": [
+        "Videos_Numbers/Videos Numbers/31/Numeros/uno/1.avi",
+        "Videos_Numbers/Videos Numbers/21/Numeros/uno/0.avi",
+        "Videos_Numbers/Videos Numbers/28/Numeros/uno/2.avi",
+        "Videos_Numbers/Videos Numbers/1/Numeros/uno/2.avi",
+        "Videos_Numbers/Videos Numbers/27/Numeros/uno/1.avi"
+      ]
+    }
+  }
+}

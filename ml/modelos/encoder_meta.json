@@ -1,0 +1,151 @@
+{
+  "fecha": "2026-12-19T22:38:23+00:00",
+  "argumentos": {
+    "datos": "/content/Hackathon-Kiro/ml/data/procesados",
+    "conjuntos": "lsc54,lsc70",
+    "salida": "/content/Hackathon-Kiro/ml/modelos",
+    "episodios": 4000,
+    "n_way": 10,
+    "k_shot": 5,
+    "q_query": 5,
+    "lr": 0.001,
+    "signs_held_out": 15,
+    "val": 10,
+    "min_ejemplos": 10,
+    "min_cuadros_con_manos": 4,
+    "eval_cada": 250,
+    "episodios_val": 100,
+    "semilla": 7,
+    "aumentar": true,
+    "dispositivo": "cuda"
+  },
+  "conjuntos": [
+    "lsc54",
+    "lsc70"
+  ],
+  "secuencias": 4464,
+  "personas": 76,
+  "mejor_precision_validacion": 0.8902,
+  "historial": [
+    {
+      "episodio": 250,
+      "perdida": 0.3676,
+      "acierto_entrenamiento": 0.88,
+      "segundos": 5.8,
+      "precision_validacion": 0.8786
+    },
+    {
+      "episodio": 500,
+      "perdida": 0.3693,
+      "acierto_entrenamiento": 0.9,
+      "segundos": 11.3,
+      "precision_validacion": 0.853
+    },
+    {
+      "episodio": 750,
+      "perdida": 0.219,
+      "acierto_entrenamiento": 0.9,
+      "segundos": 16.7,
+      "precision_validacion": 0.8858
+    },
+    {
+      "episodio": 1000,
+      "perdida": 0.1185,
+      "acierto_entrenamiento": 0.96,
+      "segundos": 22.3,
+      "precision_validacion": 0.8787
+    },
+    {
+      "episodio": 1250,
+      "perdida": 0.0771,
+      "acierto_entrenamiento": 0.98,
+      "segundos": 27.8,
+      "precision_validacion": 0.8735
+    },
+    {
+      "episodio": 1500,
+      "perdida": 0.0542,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 33.3,
+      "precision_validacion": 0.8822
+    },
+    {
+      "episodio": 1750,
+      "perdida": 0.0153,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 38.8,
+      "precision_validacion": 0.8796
+    },
+    {
+      "episodio": 2000,
+      "perdida": 0.0418,
+      "acierto_entrenamiento": 0.98,
+      "segundos": 44.3,
+      "precision_validacion": 0.8871
+    },
+    {
+      "episodio": 2250,
+      "perdida": 0.0643,
+      "acierto_entrenamiento": 0.98,
+      "segundos": 49.9,
+      "precision_validacion": 0.8826
+    },
+    {
+      "episodio": 2500,
+      "perdida": 0.0238,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 55.4,
+      "precision_validacion": 0.8777
+    },
+    {
+      "episodio": 2750,
+      "perdida": 0.0354,
+      "acierto_entrenamiento": 0.98,
+      "segundos": 60.9,
+      "precision_validacion": 0.8882
+    },
+    {
+      "episodio": 3000,
+      "perdida": 0.0091,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 66.4,
+      "precision_validacion": 0.8867
+    },
+    {
+      "episodio": 3250,
+      "perdida": 0.0186,
+      "acierto_entrenamiento": 0.98,
+      "segundos": 71.9,
+      "precision_validacion": 0.8888
+    },
+    {
+      "episodio": 3500,
+      "perdida": 0.0096,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 77.4,
+      "precision_validacion": 0.8902
+    },
+    {
+      "episodio": 3750,
+      "perdida": 0.0039,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 83.0,
+      "precision_validacion": 0.888
+    },
+    {
+      "episodio": 4000,
+      "perdida": 0.0521,
+      "acierto_entrenamiento": 1.0,
+      "segundos": 88.5,
+      "precision_validacion": 0.8882
+    }
+  ],
+  "versiones": {
+    "python": "3.13.18",
+    "numpy": "2.4.6",
+    "torch": "2.14.1+cu130",
+    "sklearn": "1.6.1",
+    "joblib": "1.6.0",
+    "mediapipe": "1.5.0"
+  }
+}

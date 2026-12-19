@@ -1,0 +1,55 @@
+{
+  "version_codificador": "gru-be29a3ea",
+  "division": "/content/Hackathon-Kiro/ml/modelos/division.json",
+  "senas_prueba": [
+    "AYUDAR",
+    "AZUL",
+    "BIEN",
+    "BUENAS",
+    "CAFE",
+    "DIAS",
+    "ESPERAR",
+    "GRACIAS",
+    "MAL",
+    "MORADO",
+    "MUY_MAL",
+    "NO",
+    "ROSADO",
+    "TARDES",
+    "VERDE"
+  ],
+  "resultados": {
+    "plan_b": {
+      "precision": 0.7133,
+      "ic95": [
+        0.7092,
+        0.7174
+      ],
+      "n_way": 15,
+      "k_shot": 5,
+      "episodios": 200,
+      "consultas": 102800,
+      "umbral": 0.35,
+      "tasa_desconocida_conocidas": 0.0096,
+      "tasa_desconocida_nuevas": 0.0096,
+      "dist_aciertos_p95": 0.191,
+      "dist_nuevas_p05": 0.0363
+    },
+    "gru": {
+      "precision": 0.8906,
+      "ic95": [
+        0.8885,
+        0.8927
+      ],
+      "n_way": 15,
+      "k_shot": 5,
+      "episodios": 200,
+      "consultas": 102800,
+      "umbral": 0.35,
+      "tasa_desconocida_conocidas": 0.1273,
+      "tasa_desconocida_nuevas": 0.7122,
+      "dist_aciertos_p95": 0.4287,
+      "dist_nuevas_p05": 0.1444
+    }
+  }
+}

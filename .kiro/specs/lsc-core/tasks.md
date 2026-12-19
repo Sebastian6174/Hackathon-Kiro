@@ -72,7 +72,7 @@ Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` 
   - `test_voz.py`: audio simulado y error → 503.
   - _Requisitos: 3.1, 3.2_
 
-- [ ] 9. Datos de demo: 20 señas de cita médica
+- [x] 9. Datos de demo: 20 señas (LSC-54: cortesía y números)
   - `ml/extraer_puntos_lsc70.py` (o grabaciones de un colaborador sordo) → `backend/data/demo/<GLOSA>/<n>.json`. Documentar la fuente y la licencia en `ml/data/README.md`.
   - `lsc/datos_demo.py`: reutiliza `ensenar` con `origen = dataset:<nombre>` y `estado = validada`; idempotente.
   - `test_datos_demo.py`: 2 glosas sintéticas → validadas; segunda ejecución sin duplicados.
@@ -85,13 +85,13 @@ Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` 
     - _Requisitos: 6.2_
   - `test_practicar.py`: intento idéntico ≥ 95 y sin parte; otra forma de mano → `forma_mano`; desplazado → `posicion`.
 
-- [ ] 11. `POST /deletrear` con letras estáticas
+- [x] 11. `POST /deletrear` con letras estáticas
   - `ml/train_letters.py`: MLP de scikit-learn sobre `normalizar_mano` con LSC70 → `ml/modelos/letras.joblib`. Anotar `scikit-learn` y `joblib` en `tech.md` y `requirements.txt`.
   - `lsc/deletrear.py`: mano dominante (izquierda espejada), estabilidad de 8 cuadros, confianza ≥ 0,6, muñeca casi quieta, repetición solo tras un cambio o una pausa de 5 cuadros, y `palabra_sugerida`. Sin modelo → 503 `letras_no_disponibles`.
   - `test_deletrear.py` con clasificador falso: estable → 1 letra; repetida sin pausa → 1; con pausa → 2; en movimiento → 0.
   - _Requisitos: 7.1, 7.2_
 
-- [ ] 12. Entrenamiento y evaluación del codificador
+- [x] 12. Entrenamiento y evaluación del codificador
   - `ml/episodios.py` y `ml/train_encoder.py`: red prototípica N-way 5-shot sobre puntos normalizados con `backend/lsc/normalizer.py` → `ml/modelos/encoder.pt`.
   - `ml/evaluate.py --signs-held-out 15 --shots 5`: 200 episodios, precisión top 1 con IC 95 % para la GRU y el plan B, y tasa de "desconocida" con el umbral.
   - `lsc/recalcular.py`: recalcula los vectores desde `backend/data/crudos/` cuando cambia `VERSION_CODIFICADOR`.

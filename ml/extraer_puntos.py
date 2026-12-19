@@ -37,13 +37,16 @@ if str(RAIZ_REPO) not in sys.path:
 
 from ml.datasets import ARCHIVO, anexar_jsonl, origenes_existentes, puntos_a_lista
 
+os.environ.setdefault("GLOG_minloglevel", "2")
+os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "3")
+
 URL_MODELO = ("https://storage.googleapis.com/mediapipe-models/holistic_landmarker/"
               "holistic_landmarker/float16/latest/holistic_landmarker.task")
 EXT_VIDEO = (".mp4", ".avi", ".mov", ".mkv", ".webm", ".m4v")
 EXT_IMAGEN = (".jpg", ".jpeg", ".png", ".bmp")
 _GENERICAS = {"frames", "frame", "images", "imagenes", "img", "imgs", "data", "datos", "train", "test", "val",
-              "dataset", "videos", "video", "cuadros"}
-_PATRON_PERSONA = r"(?i)(?:persona|person|sujeto|subject|user|usuario|voluntario|signer|participante|participant|^p|/p|_p)[_\-]?(\d+)"
+              "dataset", "videos", "video", "cuadros", "lsc70", "lsc70an", "lsc70w", "lsc70anh", "lsc54", "lsc50"}
+_PATRON_PERSONA = r"(?i)(?:persona|person|per|sujeto|subject|user|usuario|voluntario|signer|participante|participant|^p|/p|_p)[_\-]?(\d+)"
 
 
 # ───────────── Etiquetas ─────────────
@@ -61,7 +64,7 @@ def etiqueta_y_persona(relativa: str, patron: str | None = None) -> tuple[str, s
     for p in reversed(carpetas):
         if re.fullmatch(r"[\d_\-\s]+", p) or p.lower() in _GENERICAS:
             continue
-        if re.fullmatch(r"(?i)(persona|person|p|sujeto|subject|user|usuario|vol|voluntario|signer|s|participante)[_\-]?\d+", p):
+        if re.fullmatch(r"(?i)(persona|person|per|p|sujeto|subject|user|usuario|vol|voluntario|signer|s|participante)[_\-]?\d+", p):
             continue
         glosa = p
         break
@@ -237,6 +240,12 @@ def listar_secuencias_imagenes(entrada: Path, patron: str | None, max_por_carpet
             rutas = [str(Path(d) / a) for a in archivos]
             rel = Path(rutas[0]).relative_to(entrada).as_posix()
             glosa, persona = etiqueta_y_persona(rel, patron)
+            if prefijo:
+                if not re.search(r"[A-Za-zÑñ]", prefijo) or re.search(_PATRON_PERSONA, "/" + prefijo):
+                    continue   # grupo sin nombre de seña (solo números o nombre de persona): se omite
+                glosa = normalizar_glosa(prefijo)
+            if not glosa or re.fullmatch(r"(?i)(PER|P|PERSONA)_?\d+|LSC\d+\w*", glosa):
+                continue
             parte = "AN" if re.search(r"(?i)LSC70AN(?!H)", rel) else ("W" if re.search(r"(?i)LSC70W", rel) else "")
             if parte == "AN":
                 glosa = normalizar_glosa("DELETREO_" + glosa)

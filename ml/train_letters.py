@@ -30,7 +30,7 @@ from backend.lsc.normalizer import normalizar_mano
 from ml.datasets import ARCHIVO, leer_jsonl, secuencia_desde_dict
 from ml.episodios import PREFIJO_DELETREO
 
-LETRAS_CON_MOVIMIENTO = {"J", "Ñ", "Z", "LL", "RR"}
+LETRAS_CON_MOVIMIENTO = {"J", "Ñ", "NN", "Z", "LL", "RR"}  # LSC70 escribe la Ñ como NN
 
 
 def vector_mano_dominante(cuadro) -> np.ndarray | None:
@@ -53,7 +53,7 @@ def cargar_letras(ruta: Path, fraccion_central: float = 0.5) -> tuple[np.ndarray
         if not glosa.startswith(PREFIJO_DELETREO):
             continue
         letra = glosa[len(PREFIJO_DELETREO):]
-        if not letra.isalpha() or len(letra) > 2 or letra in LETRAS_CON_MOVIMIENTO:
+        if not letra.isalpha() or len(letra) != 1 or letra in LETRAS_CON_MOVIMIENTO:
             continue
         cuadros = secuencia_desde_dict(r["secuencia"]).cuadros
         n = len(cuadros)
@@ -90,7 +90,7 @@ def entrenar(args: argparse.Namespace) -> dict:
     i_tr, i_va = next(separador.split(X, y, grupos))
     clf = make_pipeline(
         StandardScaler(),
-        MLPClassifier(hidden_layer_sizes=(128, 64), alpha=1e-3, max_iter=400, early_stopping=True,
+        MLPClassifier(hidden_layer_sizes=(128, 64), alpha=1e-3, max_iter=300, early_stopping=False,
                       random_state=args.semilla),
     )
     clf.fit(X[i_tr], y[i_tr])

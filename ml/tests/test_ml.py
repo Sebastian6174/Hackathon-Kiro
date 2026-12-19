@@ -131,3 +131,47 @@ def test_resultado_holistic_a_cuadro_del_contrato() -> None:
     cuadro = extraer_puntos.resultado_a_cuadro(r, 66)
     assert cuadro["t_ms"] == 66 and cuadro["mano_izquierda"] is None and len(cuadro["mano_derecha"]) == 21
     Secuencia.model_validate({"cuadros": [cuadro]})
+
+
+def test_etiquetas_lsc70_y_lsc54() -> None:
+    assert extraer_puntos.etiqueta_y_persona("LSC70/LSC70W/Per62/NOCHES/1.jpg") == ("NOCHES", "62")
+    assert extraer_puntos.etiqueta_y_persona("LSC70/LSC70AN/Per07/A/3.jpg") == ("A", "07")
+    patron = r"/(?P<persona>\d+)/[^/]+/(?P<glosa>[^/]+)/[^/]+$"
+    assert extraer_puntos.etiqueta_y_persona("Videos_Colors/Videos Colors/12/Colores/rosado/1.avi", patron) == ("ROSADO", "12")
+
+
+def test_reetiquetar_cambia_persona(tmp_path: Path) -> None:
+    from ml import reetiquetar
+
+    ruta = tmp_path / "lsc54" / datasets.ARCHIVO
+    datasets.anexar_jsonl(ruta, [{"glosa": "ROSADO", "persona": "", "dataset": "lsc54",
+                                  "origen": "Videos_Colors/Videos Colors/3/Colores/rosado/1.avi",
+                                  "secuencia": {"cuadros": []}}])
+    assert reetiquetar.reetiquetar(ruta, r"/(?P<persona>\d+)/[^/]+/(?P<glosa>[^/]+)/[^/]+$") == (1, 1)
+    r = next(datasets.leer_jsonl(ruta))
+    assert r["persona"] == "3" and r["glosa"] == "ROSADO"
+
+
+def test_lineas_danadas_se_saltan(tmp_path: Path) -> None:
+    from ml import reetiquetar
+
+    ruta = tmp_path / "lsc54" / datasets.ARCHIVO
+    datasets.anexar_jsonl(ruta, [{"glosa": "A", "persona": "", "dataset": "lsc54", "origen": "x/2/C/a/1.avi",
+                                  "secuencia": {"cuadros": []}}])
+    with open(ruta, "a", encoding="utf-8") as f:
+        f.write('{"glosa": "B", "secuencia": {"cuad\n')
+    assert len(list(datasets.leer_jsonl(ruta))) == 1
+    assert reetiquetar.reetiquetar(ruta, r"/(?P<persona>\d+)/[^/]+/(?P<glosa>[^/]+)/[^/]+$") == (1, 1)
+
+
+def test_exportar_demo_reemplaza_en_carpeta_enlazada(datos: Path, tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    (real / "VIEJA").mkdir(parents=True)
+    enlace = tmp_path / "demo"
+    try:
+        enlace.symlink_to(real, target_is_directory=True)
+    except OSError:  # Windows sin modo desarrollador no permite crear enlaces
+        pytest.skip("El sistema no permite crear enlaces simbólicos")
+    exportar_demo.main(["--datos", str(datos), "--n-glosas", "2", "--salida", str(enlace), "--reemplazar",
+                        "--meta", str(tmp_path / "demo_meta.json")])
+    assert not (real / "VIEJA").exists() and len(list(real.glob("*/*.json"))) == 10

@@ -84,11 +84,24 @@ def puntos_a_lista(puntos, decimales: int = 5) -> list[dict] | None:
 
 # ───────────── Lectura y escritura ─────────────
 def leer_jsonl(ruta: Path) -> Iterator[dict]:
-    with open(ruta, encoding="utf-8") as f:
+    """Registros del archivo. Las líneas dañadas (p. ej. una escritura cortada en Drive) se saltan con un aviso."""
+    danadas = 0
+    with open(ruta, encoding="utf-8", errors="replace") as f:
         for linea in f:
             linea = linea.strip()
-            if linea:
-                yield json.loads(linea)
+            if not linea:
+                continue
+            try:
+                r = json.loads(linea)
+            except json.JSONDecodeError:
+                danadas += 1
+                continue
+            if isinstance(r, dict):
+                yield r
+            else:
+                danadas += 1
+    if danadas:
+        print(f"Aviso: {danadas} línea(s) dañadas en {ruta}; se saltaron", file=sys.stderr)
 
 
 def anexar_jsonl(ruta: Path, registros: Iterable[dict]) -> int:

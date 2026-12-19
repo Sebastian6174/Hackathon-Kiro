@@ -62,7 +62,12 @@ def exportar(args: argparse.Namespace) -> dict:
 
     destino = Path(args.salida)
     if destino.exists() and args.reemplazar:
-        shutil.rmtree(destino)
+        # Se vacía el contenido, no la carpeta: puede ser un enlace (p. ej. a Drive en Colab)
+        for hijo in destino.iterdir():
+            if hijo.is_dir() and not hijo.is_symlink():
+                shutil.rmtree(hijo)
+            else:
+                hijo.unlink()
     rnd = random.Random(args.semilla)
     meta = {"conjunto": args.conjunto, "glosas": {}}
     for g in glosas:
