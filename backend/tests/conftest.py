@@ -74,6 +74,7 @@ def generar_secuencia(
     desplazamiento: tuple[float, float] = (0.0, 0.0),
     escala: float = 1.0,
     posicion: tuple[float, float] = (0.0, 0.0),
+    recorrido: float = 0.15,
 ) -> Secuencia:
     """Secuencia sintética reproducible.
 
@@ -82,7 +83,7 @@ def generar_secuencia(
     desplazamiento, escala: transformación global de la imagen (no debe cambiar nada tras normalizar).
     """
     rng = np.random.default_rng(semilla)
-    direccion = np.array([np.cos(movimiento), np.sin(movimiento), 0.0]) * 0.15
+    direccion = np.array([np.cos(movimiento), np.sin(movimiento), 0.0]) * recorrido
     con_manos = cuadros if con_manos is None else con_manos
     desp = np.array([*desplazamiento, 0.0])
 

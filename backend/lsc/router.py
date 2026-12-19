@@ -1,5 +1,5 @@
 # Persona 2 · Backend Traductor · spec lsc-core
-# Tareas 5 a 8. Endpoints de LSC según contracts/openapi.yaml. Solo traduce HTTP ↔ funciones de dominio.
+# Tareas 5 a 11. Endpoints de LSC según contracts/openapi.yaml. Solo traduce HTTP ↔ funciones de dominio.
 from __future__ import annotations
 
 from typing import Annotated
@@ -12,14 +12,25 @@ from backend.core.schemas import (
     EstadoSena,
     Frase,
     PeticionFrase,
+    PeticionPractica,
     PeticionVoz,
+    ResultadoDeletreo,
+    ResultadoPractica,
     ResultadoReconocer,
     Secuencia,
     Sena,
     SenaCreada,
     SenaNueva,
 )
-from backend.lsc import ensenar, frase_llm, reconocer, repositorio, voz
+from backend.lsc import (
+    deletrear,
+    ensenar,
+    frase_llm,
+    practicar,
+    reconocer,
+    repositorio,
+    voz,
+)
 
 router = APIRouter(tags=["lsc"])
 
@@ -62,6 +73,16 @@ def get_senas(estado: EstadoSena | None = None, dominio: str | None = None) -> l
 @router.post("/senas/{id}/validar", response_model=Sena)
 def post_validar(id: UUID, x_usuario_id: UsuarioId = None) -> Sena:
     return repositorio.validar(str(id), _usuario(x_usuario_id))
+
+
+@router.post("/practicar", response_model=ResultadoPractica)
+def post_practicar(peticion: PeticionPractica) -> ResultadoPractica:
+    return practicar.practicar(peticion)
+
+
+@router.post("/deletrear", response_model=ResultadoDeletreo)
+def post_deletrear(secuencia: Secuencia) -> ResultadoDeletreo:
+    return deletrear.deletrear(secuencia)
 
 
 @router.get("/senas/{id}/referencia", response_model=Secuencia)
