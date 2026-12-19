@@ -4,38 +4,38 @@ Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` 
 `main` antes de las 3:00. Cada archivo nuevo empieza con el comentario de su tarea. Cada tarea termina con
 `python -m pytest -q backend/tests` en verde.
 
-- [ ] 1. Base compartida (`backend/core/`, `main.py`)
-  - [ ] 1.1 Configuración
+- [x] 1. Base compartida (`backend/core/`, `main.py`)
+  - [x] 1.1 Configuración
     - `core/config.py`: dataclass congelada `Configuracion` y `obtener_config()` en caché, con las variables de la tabla de configuración del diseño y sus valores por defecto.
     - Completar `.env.example` (sin claves) y `docker-compose.yml` (servicio `qdrant`, imagen `qdrant/qdrant`, puerto 6333, volumen `./qdrant_storage`).
     - Agregar `backend/data/crudos/`, `backend/data/demo/` y `qdrant_storage/` a `.gitignore`.
     - Completar `backend/requirements.txt`.
     - Prueba: los valores por defecto y la lectura desde el entorno (`monkeypatch`).
     - _Requisitos: 1.2, 2.2, 8.2_
-  - [ ] 1.2 Contrato, esquemas y errores
+  - [x] 1.2 Contrato, esquemas y errores
     - Escribir en `contracts/openapi.yaml` los esquemas comunes (`Punto`, `Cuadro`, `Secuencia`, `Error`) y los de LSC (`ResultadoReconocer`, `SenaNueva`, `Sena`, `ResultadoPractica`, `ResultadoDeletreo`, `PeticionFrase`, `Frase`, `PeticionVoz`) con las rutas de LSC. Avisar al equipo.
     - `core/schemas.py`: modelos Pydantic v2 espejo del contrato. Pose de 33 puntos, manos de 21 y de 1 a 300 cuadros.
     - `core/errors.py`: `ErrorApi(codigo, mensaje, estado_http)` y los manejadores para `ErrorApi`, `RequestValidationError` (422 `peticion_invalida`) y excepciones no previstas (500 `error_interno`).
     - Pruebas: longitudes inválidas rechazadas y formato `{codigo, mensaje}` en español.
     - _Requisitos: 1.4, 4.3_
-  - [ ] 1.3 Cliente de Qdrant
+  - [x] 1.3 Cliente de Qdrant
     - `core/qdrant.py`: cliente único (`:memory:` si `QDRANT_URL=":memory:"`), constantes de colección, `Vecino`, `crear_colecciones` idempotente con índices de payload, `guardar`, `buscar`, `listar`, `obtener`, `actualizar_payload` y filtros por igualdad.
     - Si Qdrant no responde, lanzar `ErrorApi` 503 `almacen_no_disponible`.
     - `test_qdrant.py`: crear dos veces, guardar y buscar con filtros, actualizar payload, distancia = 1 − similitud.
     - _Requisitos: 8.2_
-  - [ ] 1.4 App FastAPI
+  - [x] 1.4 App FastAPI
     - `main.py`: `lifespan` (crear colecciones sin tumbar la app si Qdrant falla y cargar el codificador), CORS desde `CORS_ORIGENES`, manejadores de error y routers de `lsc` y `playground`.
     - `backend/tests/conftest.py`: `QDRANT_URL=":memory:"`, `DATA_DIR` en `tmp_path`, `TestClient` y generador de secuencias sintéticas con semilla.
     - Prueba: la app arranca y una ruta inexistente responde con el formato de error.
     - _Requisitos: 8.2_
 
-- [ ] 2. Normalizador de puntos clave
+- [x] 2. Normalizador de puntos clave
   - `lsc/normalizer.py`: `cuadro_a_vector` (164 valores), `normalizar` (32 × 164), `normalizar_mano` (63) y `cuadros_con_manos`.
   - Cuerpo centrado en el punto medio de los hombros y escalado por su ancho. Manos relativas a la muñeca y escaladas por muñeca → punto 9. Mano ausente = ceros más marca de presencia. Interpolación de huecos de pose y remuestreo lineal.
   - `test_normalizer.py`: invariancia a traslación y escala, hombros en el origen a distancia 1, mano ausente, remuestreo a 32 y descarte de cuadros sin pose.
   - _Requisitos: 1.1, 8.1_
 
-- [ ] 3. Codificador `embed` con plan B
+- [x] 3. Codificador `embed` con plan B
   - `lsc/encoder.py`: `embed(secuencia) -> list[float]` (128 valores, norma 1) y `VERSION_CODIFICADOR`.
   - Plan B `planb-v1`: promedio de 3 tramos (492) → proyección gaussiana fija (semilla 42) → norma L2.
   - Si existe `ENCODER_PATH`: importar `torch`, cargar la GRU de `ml/modelo.py` en CPU con `weights_only=True` y usar la versión `gru-<hash8>`.
