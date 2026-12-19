@@ -37,9 +37,20 @@ Reparto y reglas de trabajo: [`docs/marco-de-trabajo.md`](docs/marco-de-trabajo.
 ### Skills
 - TODO: `nuevo-endpoint`, `revisar-accesibilidad-sorda`, `cargar-datos-demo`, `documentar-uso-kiro`.
 ### MCP
-- TODO: `aws-docs`, `qdrant-memoria`.
+- `power-figma-figma`: servidor MCP remoto (HTTP) en `https://mcp.figma.com/mcp`, registrado por el Power de Figma
+  en la configuración de usuario de Kiro (`~/.kiro/settings/mcp.json`). Se autentica con la cuenta de Figma por el navegador (OAuth), así que el archivo no
+  guarda claves ni tokens. Lo usamos para leer las pantallas de "Señas Vivas — Pantallas de escritorio".
+- TODO: `aws-docs`, `qdrant-memoria` (confirmar cuáles quedaron configurados).
 ### Powers
-- TODO: AWS Core, Siteimprove Accessibility.
+- **Figma** (instalado): sirve para pasar las pantallas de escritorio diseñadas en Figma a React. Trae tres guías:
+  `implement-design` (diseño a código), `code-connect-components` (enlazar componentes de Figma con código) y
+  `create-design-system-rules` (reglas de diseño del proyecto). Flujo previsto para `frontend/src/pages/`:
+  1. Copiar el enlace de un frame (no de la página completa) en Figma.
+  2. `get_design_context` entrega layout, tipografía, colores y espaciado. `get_screenshot` entrega la imagen de referencia.
+  3. Se traduce a los componentes y tokens del proyecto y se valida contra la captura.
+  4. Se revisa con la skill `revisar-accesibilidad-sorda`.
+  Estado: instalado y registrado en el MCP; falta autenticar la cuenta de Figma antes de la primera implementación.
+- TODO: AWS Core, Siteimprove Accessibility (confirmar con el equipo si se instalaron).
 ### Modos de chat
 - TODO: Spec, Supervised, Bug Fix y Plan: cuándo los usamos.
 

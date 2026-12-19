@@ -1,0 +1,57 @@
+// Tarea 8 · spec frontend-app · pruebas de la lógica de los editores de flujo.
+import { describe, expect, it } from "vitest";
+import { FLUJO_INICIAL, PASOS_INICIALES, PLANTILLAS_NODO, PLANTILLAS_PASO } from "../data/mock";
+import { agregarNodo, agregarPaso, eliminarNodo, moverNodo, quitarPaso, rutaConexion } from "./flujo";
+
+const plantillaEsperar = PLANTILLAS_NODO.find((p) => p.id === "esperar")!;
+
+describe("pasos", () => {
+  it("agrega un paso al final con los textos por defecto", () => {
+    const esperar = PLANTILLAS_PASO.find((p) => p.tipo === "esperar")!;
+    const resultado = agregarPaso(PASOS_INICIALES, esperar, "nuevo");
+    expect(resultado).toHaveLength(5);
+    expect(resultado[4]).toMatchObject({ id: "nuevo", tipo: "esperar", titulo: "1 segundo" });
+  });
+
+  it("quita un paso por id sin tocar los demás", () => {
+    expect(quitarPaso(PASOS_INICIALES, "p2").map((p) => p.id)).toEqual(["p1", "p3", "p4"]);
+  });
+});
+
+describe("nodos", () => {
+  it("agrega el nodo debajo del más bajo y lo conecta con el origen", () => {
+    const resultado = agregarNodo(FLUJO_INICIAL, plantillaEsperar, "n7", { desdeId: "n6" });
+    const nuevo = resultado.nodos.find((n) => n.id === "n7")!;
+    expect(nuevo.y).toBe(452 + 96);
+    expect(resultado.conexiones).toContainEqual({ desde: "n6", hacia: "n7" });
+  });
+
+  it("ignora un origen que no existe", () => {
+    const resultado = agregarNodo(FLUJO_INICIAL, plantillaEsperar, "n7", { desdeId: "no-existe" });
+    expect(resultado.conexiones).toHaveLength(FLUJO_INICIAL.conexiones.length);
+  });
+
+  it("respeta la posición pedida y no admite coordenadas negativas", () => {
+    const resultado = agregarNodo(FLUJO_INICIAL, plantillaEsperar, "n7", { posicion: { x: -10, y: 80.6 } });
+    expect(resultado.nodos.at(-1)).toMatchObject({ x: 0, y: 81 });
+  });
+
+  it("mueve un nodo", () => {
+    const resultado = moverNodo(FLUJO_INICIAL, "n2", 50, 60);
+    expect(resultado.nodos.find((n) => n.id === "n2")).toMatchObject({ x: 50, y: 60 });
+  });
+
+  it("elimina el nodo y sus conexiones", () => {
+    const resultado = eliminarNodo(FLUJO_INICIAL, "n4");
+    expect(resultado.nodos.some((n) => n.id === "n4")).toBe(false);
+    expect(resultado.conexiones.some((c) => c.desde === "n4" || c.hacia === "n4")).toBe(false);
+    expect(resultado.conexiones).toHaveLength(2);
+  });
+
+  it("calcula una curva entre el puerto inferior y el superior", () => {
+    const [a, b] = FLUJO_INICIAL.nodos;
+    const ruta = rutaConexion(a!, b!);
+    expect(ruta.d.startsWith("M 274 96")).toBe(true);
+    expect(ruta.medio).toEqual({ x: 274, y: 116 });
+  });
+});

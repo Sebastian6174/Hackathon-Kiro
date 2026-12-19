@@ -16,6 +16,8 @@ inclusion: always
 | Webhooks | `httpx` con tiempo máximo | Solo desde el playground |
 | Pruebas | `pytest` en el backend, `vitest` en el frontend | |
 | Lint | `ruff` en Python, `eslint` en TypeScript | |
+| Interfaz | `react-router-dom`, `framer-motion`, `@fontsource/inter`, `@fontsource/archivo` | Rutas, animaciones y tipografías servidas localmente (sin CDN). Estilos con CSS Modules, sin Tailwind |
+| Cámara | `navigator.mediaDevices` (getUserMedia) | Cámara del dispositivo con selector. El video no sale de la ventana |
 
 ## Reglas
 - El frontend envía al backend solo puntos clave crudos de MediaPipe, nunca imágenes ni video.

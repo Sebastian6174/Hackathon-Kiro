@@ -1,0 +1,464 @@
+/* Tarea 10 · spec frontend-app · pantalla "7 · Editor visual de flujo" (paleta 220 · lienzo · inspector 280). */
+.pagina {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 640px;
+}
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 133px;
+  padding: 0 24px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.titulo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.volver {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  transition: color 0.2s, transform 0.2s;
+}
+.volver:hover {
+  color: var(--color-text);
+  transform: translateX(-3px);
+}
+.nombre {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 17.5px;
+  line-height: 17.5px;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+}
+.gesto {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  margin-left: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  color: var(--color-accent);
+}
+.gestoNombre {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.gestoCambiar {
+  font-size: 12px;
+  color: var(--color-text-3);
+  transition: color 0.2s;
+}
+.gestoCambiar:hover {
+  color: var(--color-accent);
+}
+.espacio {
+  flex: 1 1 0;
+}
+.acciones {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.editor {
+  flex: 1 1 0;
+  display: flex;
+  min-height: 0;
+  border-top: 1px solid var(--color-line);
+}
+
+/* ---------- Paleta ---------- */
+.paleta {
+  width: 220px;
+  flex-shrink: 0;
+  padding: 16px 14px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  border-right: 1px solid var(--color-line);
+}
+.buscarNodo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-text-3);
+  border: 1px solid transparent;
+  transition: border-color 0.2s;
+}
+.buscarNodo:focus-within {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.buscarNodoEntrada {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--color-text);
+}
+.buscarNodoEntrada::placeholder {
+  color: var(--color-text-3);
+}
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.grupoTitulo {
+  padding: 0 4px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+}
+.plantilla {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--color-text-nav);
+  text-align: left;
+  cursor: grab;
+  transition: background-color 0.15s, color 0.15s;
+}
+.plantilla:hover {
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+}
+.plantilla:active {
+  cursor: grabbing;
+}
+.plantillaNombre {
+  flex: 1 1 auto;
+}
+.plantillaMas {
+  color: var(--color-text-3);
+  transition: transform 0.25s var(--ease-out), color 0.15s;
+}
+.plantilla:hover .plantillaMas {
+  color: var(--color-accent);
+  transform: rotate(90deg);
+}
+
+/* ---------- Lienzo ---------- */
+.lienzoMarco {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.lienzo {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+.lienzoSoltar {
+  outline: 2px dashed var(--color-accent);
+  outline-offset: -8px;
+}
+.escala {
+  position: relative;
+}
+.contenido {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+  background-image: radial-gradient(circle, #34343b 1px, transparent 1.4px);
+  background-size: 24px 24px;
+  background-position: 12px 12px;
+}
+.conexiones {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.etiquetaRama {
+  position: absolute;
+  height: 22px;
+  min-width: 27px;
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 11px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+.nodo {
+  position: absolute;
+  width: 200px;
+  height: 56px;
+  padding-left: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line-strong);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+.nodo:hover {
+  border-color: var(--color-text-3);
+}
+.nodo:active {
+  cursor: grabbing;
+}
+.nodoSeleccionado {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.nodoSeleccionado:hover {
+  border-color: var(--color-accent);
+}
+.nodoActivo {
+  background: #2a3112;
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 5px var(--color-accent-soft), 0 0 24px rgba(212, 255, 58, 0.25);
+}
+.nodoIcono {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9px;
+  background: var(--color-line);
+  color: var(--color-text-2);
+}
+.nodoDisparador .nodoIcono {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.nodoTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-right: 10px;
+}
+.nodoTipo {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  line-height: 11px;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+  white-space: nowrap;
+}
+.nodoTitulo {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 13.5px;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.puerto {
+  position: absolute;
+  left: 94px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--color-bg);
+  border: 2px solid var(--color-line-strong);
+  transition: border-color 0.2s, background-color 0.2s;
+}
+.puertoArriba {
+  top: -5px;
+}
+.puertoAbajo {
+  bottom: -5px;
+}
+.nodoSeleccionado .puerto,
+.nodoActivo .puerto {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+.anadirNodo {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text-2);
+  font-size: 14.5px;
+  transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+}
+.anadirNodo:hover {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.zoom {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  height: 32px;
+  padding: 2px 4px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line);
+  font-size: 11px;
+  color: var(--color-text-2);
+}
+.zoomBoton {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-2);
+  transition: background-color 0.15s, color 0.15s;
+}
+.zoomBoton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--color-text);
+}
+.zoomBoton:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.zoomValor {
+  width: 46px;
+  text-align: center;
+}
+.pista {
+  position: absolute;
+  left: 130px;
+  bottom: 24px;
+  right: 16px;
+  font-size: 11px;
+  color: var(--color-text-3);
+  pointer-events: none;
+}
+
+/* ---------- Inspector ---------- */
+.inspector {
+  width: 280px;
+  flex-shrink: 0;
+  padding: 20px 21px 23px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  overflow-y: auto;
+  border-left: 1px solid var(--color-line);
+}
+.inspectorTitulo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.inspectorNombre {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 14.5px;
+  line-height: 17.5px;
+  color: var(--color-text);
+}
+.inspectorAjuste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.divisor {
+  height: 1px;
+  background: var(--color-line);
+}
+.salida {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.salidaTexto {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-2);
+}
+.relleno {
+  flex: 1 1 0;
+}
+.eliminar {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-danger);
+  border-radius: 8px;
+  transition: opacity 0.2s, transform 0.2s;
+}
+.eliminar:hover:not(:disabled) {
+  transform: translateX(3px);
+}
+.eliminar:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.vacio {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+.areaUrl {
+  width: 100%;
+  min-height: 64px;
+  padding: 10px 14px;
+  resize: none;
+  font-size: 12px;
+  line-height: 1.4;
+  border: 1px solid var(--color-line-strong);
+  border-radius: 10px;
+  background: var(--color-surface);
+  outline: none;
+  color: var(--color-text);
+}
+.areaUrl:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}

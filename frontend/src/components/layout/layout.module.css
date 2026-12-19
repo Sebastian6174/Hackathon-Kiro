@@ -1,0 +1,198 @@
+/* Tarea 5 · spec frontend-app · estructura general (menú lateral 232 px + contenido) y encabezado de página. */
+.app {
+  display: flex;
+  height: 100%;
+  background: var(--color-bg);
+}
+.principal {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.pagina {
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.paginaAncha {
+  padding: 0;
+  gap: 0;
+}
+
+/* ---------- Menú lateral ---------- */
+.menu {
+  width: var(--sidebar-width);
+  flex-shrink: 0;
+  height: 100%;
+  padding: 28px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+  background: var(--color-rail);
+  overflow-y: auto;
+}
+.marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 10px;
+  color: var(--color-accent);
+}
+.marcaTexto {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: var(--color-text);
+  white-space: nowrap;
+}
+.grupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rotuloGrupo {
+  padding: 0 12px 10px;
+}
+.item {
+  position: relative;
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--radius-item);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-nav);
+  text-decoration: none;
+  transition: color 0.2s, background-color 0.2s;
+}
+.item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+.itemActivo {
+  color: var(--color-accent);
+}
+.itemActivo:hover {
+  background: transparent;
+  color: var(--color-accent);
+}
+.itemFondo {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-item);
+  background: var(--color-surface-2);
+}
+.itemContenido {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.itemIcono {
+  transition: transform 0.25s var(--ease-out);
+}
+.item:hover .itemIcono {
+  transform: scale(1.12) rotate(-4deg);
+}
+.itemAjustes {
+  font-weight: 500;
+  color: var(--color-text-2);
+}
+.espacio {
+  flex: 1 1 0;
+  min-height: 8px;
+}
+.camaraEstado {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 12px;
+}
+.camaraNombre {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.camaraDetalle {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+
+/* ---------- Encabezado de página ---------- */
+.cabecera {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+.encabezado {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.titulo {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 26.5px;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+.volver {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  transition: color 0.2s, transform 0.2s;
+}
+.volver:hover {
+  color: var(--color-text);
+  transform: translateX(-3px);
+}
+.acciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---------- Avisos ---------- */
+.avisos {
+  position: fixed;
+  left: calc(var(--sidebar-width) + 24px);
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 100;
+}
+.aviso {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+  color: var(--color-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+}

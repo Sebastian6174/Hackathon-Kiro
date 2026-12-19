@@ -1,0 +1,234 @@
+/* Tarea 9 · spec frontend-app · pantalla "5 · Editor de flujo" (lista de pasos). */
+.pagina {
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 48px;
+  align-items: flex-start;
+}
+.pasos {
+  width: 540px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.disparador {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 83px;
+  padding: 0 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-2);
+  border: 1px solid transparent;
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+.disparadorActivo {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 4px var(--color-accent-soft);
+}
+.disparadorIcono {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.disparadorTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1 1 0;
+}
+.disparadorNombre {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  line-height: 17.5px;
+  color: var(--color-text);
+}
+.regrabar {
+  font-size: 12px;
+  color: var(--color-text-2);
+  padding: 6px 8px;
+  border-radius: 8px;
+  transition: color 0.2s, background-color 0.2s;
+}
+.regrabar:hover {
+  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.07);
+}
+.paso {
+  position: relative;
+  display: flex;
+  min-height: 92px;
+}
+.riel {
+  position: relative;
+  width: 36px;
+  margin-left: 18px;
+  flex-shrink: 0;
+}
+.lineaArriba,
+.lineaAbajo {
+  position: absolute;
+  left: 17px;
+  width: 2px;
+  background: var(--color-line-strong);
+  overflow: hidden;
+}
+.lineaArriba {
+  top: 0;
+  height: 16px;
+}
+.lineaAbajo {
+  top: 52px;
+  bottom: 0;
+}
+.lineaRelleno {
+  width: 100%;
+  background: var(--color-accent);
+}
+.numero {
+  position: absolute;
+  top: 16px;
+  left: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text);
+  background: var(--color-surface-2);
+  border: 1.5px solid var(--color-line-strong);
+}
+.detalle {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: 20px;
+  padding: 16px 44px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pasoTitulo {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--color-text);
+  margin-top: 3px;
+}
+.pasoCodigo {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 12px;
+  line-height: 13.5px;
+  color: var(--color-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quitar {
+  position: absolute;
+  right: 0;
+  top: 14px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-3);
+  opacity: 0;
+  transition: opacity 0.2s, color 0.2s, background-color 0.2s;
+}
+.paso:hover .quitar,
+.quitar:focus-visible {
+  opacity: 1;
+}
+.quitar:hover {
+  color: var(--color-danger);
+  background: rgba(255, 107, 107, 0.12);
+}
+.anadirPaso {
+  align-self: flex-start;
+  height: 36px;
+  margin-left: 74px;
+  padding: 0 10px;
+  margin-top: 0;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  transition: color 0.2s, background-color 0.2s;
+}
+.anadirPaso:hover {
+  color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.panel {
+  width: 380px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.acciones {
+  display: flex;
+  flex-direction: column;
+}
+.accionesRotulo {
+  padding-bottom: 8px;
+}
+.accion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 44px;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--color-line);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-nav);
+  transition: color 0.2s, background-color 0.2s, padding 0.2s;
+}
+.accion:hover {
+  color: var(--color-accent);
+  background: rgba(255, 255, 255, 0.03);
+  padding: 0 10px;
+}
+.accionMas {
+  font-size: 16px;
+  line-height: 1;
+  color: var(--color-text-3);
+  transition: color 0.2s, transform 0.25s var(--ease-out);
+}
+.accion:hover .accionMas {
+  color: var(--color-accent);
+  transform: rotate(90deg);
+}
+.prueba {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-line);
+}
+.pruebaTexto {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-text-2);
+}

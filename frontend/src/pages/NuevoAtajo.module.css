@@ -1,0 +1,350 @@
+/* Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo" (Abrir aplicación y Abrir en navegador). */
+.pagina {
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.cuerpo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 40px;
+  align-items: flex-start;
+}
+.configuracion {
+  width: 588px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.divisor {
+  height: 1px;
+  background: var(--color-line);
+  width: 100%;
+  flex-shrink: 0;
+}
+.gesto {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 61px;
+}
+.gestoVista {
+  width: 88px;
+  height: 60px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+}
+.gestoTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.gestoNombre {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 15px;
+  line-height: 17.5px;
+  color: var(--color-text);
+}
+.gestoDetalle {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.paso {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tipo {
+  position: relative;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-nav);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+}
+.tipo:hover {
+  border-color: var(--color-line-strong);
+  color: #fff;
+}
+.tipoActivo {
+  color: var(--color-on-accent);
+  border-color: transparent;
+}
+.tipoActivo:hover {
+  color: var(--color-on-accent);
+  border-color: transparent;
+}
+.tipoFondo {
+  position: absolute;
+  inset: -1px;
+  border-radius: var(--radius-pill);
+  background: var(--color-text);
+}
+.tipoTexto {
+  position: relative;
+  z-index: 1;
+}
+.detalleTitulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 16px;
+}
+.buscarApp {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--color-text-2);
+  transition: color 0.2s;
+}
+.buscarApp:hover {
+  color: var(--color-accent);
+}
+.apps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.app {
+  height: 64px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+  text-align: left;
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+.app:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-2);
+}
+.appActiva {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.monograma {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 12px;
+  background: var(--color-line-strong);
+  color: var(--color-text);
+}
+.appActiva .monograma {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.opciones {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+.navegadores {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 12px;
+}
+.navegador {
+  height: 84px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+  transition: border-color 0.2s, background-color 0.2s, box-shadow 0.2s;
+}
+.navegador:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-2);
+}
+.navegadorActivo {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+.paginas {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.perfil {
+  font-size: 12px;
+  color: var(--color-text-2);
+  transition: color 0.2s;
+}
+.perfil:hover {
+  color: var(--color-accent);
+}
+.url {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  transition: border-color 0.2s;
+}
+.url:focus-within {
+  border-color: var(--color-accent);
+}
+.urlNumero {
+  width: 10px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.urlEntrada {
+  flex: 1 1 0;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.urlQuitar {
+  color: var(--color-text-3);
+  display: flex;
+  transition: color 0.2s;
+}
+.urlQuitar:hover {
+  color: var(--color-danger);
+}
+.anadirUrl {
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  transition: color 0.2s;
+}
+.anadirUrl:hover {
+  color: var(--color-accent);
+}
+.interruptores {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 28px;
+}
+.interruptorEtiqueta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.aviso {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+
+/* ---------- Vista previa ---------- */
+.vista {
+  width: 340px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.resumen {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.resumenFrase {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 17px;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.resumenPasos {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.resumenPaso {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.resumenNumero {
+  width: 9px;
+  font-size: 11px;
+  line-height: 14.5px;
+  color: var(--color-text-3);
+}
+.probar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: flex-start;
+}
+.probarNota {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.ajustes {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ajuste {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}

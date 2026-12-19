@@ -1,0 +1,112 @@
+﻿/* Tarea 7 · spec frontend-app · pantalla "2 · Registrar seña" (medidas de Figma). */
+.pagina {
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.columnaGrabacion {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.cuenta {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 48px;
+  line-height: 1;
+  color: var(--color-accent);
+  text-shadow: 0 4px 30px rgba(0, 0, 0, 0.55);
+}
+.cuentaTexto {
+  font-size: 12px;
+  color: var(--color-text-soft);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+.control {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.grabar {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.3s;
+}
+.grabar:hover:not(:disabled) {
+  box-shadow: 0 0 0 8px var(--color-accent-soft), 0 8px 30px rgba(212, 255, 58, 0.25);
+}
+.grabar:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.grabarIcono {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+}
+.grabarAnillo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent);
+  pointer-events: none;
+}
+.progreso {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 0;
+  min-width: 0;
+}
+.segmentos {
+  display: flex;
+  gap: 6px;
+}
+.segmento {
+  flex: 1 1 0;
+  height: 6px;
+  border-radius: 3px;
+}
+.leyenda {
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+.formulario {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+.nota {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-text-3);
+}
+.acciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+

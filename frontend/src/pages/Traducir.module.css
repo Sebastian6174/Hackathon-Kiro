@@ -1,0 +1,176 @@
+/* Tarea 6 · spec frontend-app · pantalla "1 · Traducir": la cámara ocupa todo el ancho disponible. */
+.pagina {
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.ajustesRapidos {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  padding-bottom: 2px;
+}
+.ajuste {
+  display: flex;
+  gap: 4px;
+  border-radius: 6px;
+  transition: background-color 0.2s;
+}
+.ajuste:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+.ajusteNombre {
+  color: var(--color-text-2);
+}
+.ajusteValor {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+  align-items: start;
+}
+@media (max-width: 1000px) {
+  .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.columnaCamara {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.captura {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+.grabar {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: box-shadow 0.3s;
+}
+.grabar:hover {
+  box-shadow: 0 0 0 6px var(--color-accent-soft), 0 6px 24px rgba(212, 255, 58, 0.25);
+}
+.grabarAnillo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid var(--color-accent);
+  pointer-events: none;
+}
+.detener {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--color-on-accent);
+}
+.punto {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--color-on-accent);
+}
+.glosasBloque {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.glosasVacio {
+  font-size: 13px;
+  color: var(--color-text-2);
+}
+.columnaTraduccion {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+.traduccion {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.frase {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 24px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+.fraseVacia {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+.fraseEditable {
+  width: 100%;
+  background: none;
+  border: 0;
+  border-bottom: 2px solid var(--color-accent);
+  outline: none;
+  padding: 0 0 6px;
+  resize: none;
+  color: var(--color-text);
+}
+.fraseEditable::placeholder {
+  color: var(--color-disabled);
+}
+.acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nota {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+.bloque {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 18px;
+  border-top: 1px solid var(--color-line);
+}
+.historial {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.historialFila {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.historialTexto {
+  text-align: left;
+  color: inherit;
+  transition: color 0.2s;
+}
+.historialTexto:hover {
+  color: var(--color-accent);
+}
+.hora {
+  color: var(--color-text-3);
+}
