@@ -1,3 +1,121 @@
-# Persona 3 · Backend Gestos · spec playground-acciones
-# Tarea 5. TODO: registrar y reconocer gestos con backend.lsc.encoder.embed y backend.core.qdrant,
-# solo en gestos_personales filtrado por usuario_id; umbral 0,85 (Requisitos 1 y 2).
+# Persona 3 · Backend Gestos · spec playground-acciones · tarea 6.1
+"""Registrar, listar y reconocer gestos personales (requisitos 1.1 a 1.4 y 2.1 a 2.3).
+
+Los gestos viven en SQLite (`almacen`) y sus vectores en `gestos_personales` (`vectores`); el
+repositorio de vectores no recibe la colección como parámetro, así que nunca se escribe en
+`senas_lsc`. Reconocer solo informa el gesto y su acción: nunca ejecuta nada.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import UTC
+
+from backend.core.config import obtener_config
+from backend.core.errors import ErrorApi
+from backend.core.schemas import Secuencia
+from backend.playground.almacen import Almacen, NombreDuplicado
+from backend.playground.dependencias import FuncionEmbed, Reloj, SecuenciaInvalida
+from backend.playground.modelos import (
+    Gesto,
+    GestoCoincidente,
+    GestoNuevo,
+    ResultadoGesto,
+)
+from backend.playground.vectores import RepositorioVectores
+
+log = logging.getLogger(__name__)
+
+MINIMO_GRABACIONES = 5
+LIMITE_BUSQUEDA = 10
+
+
+def _error_secuencia_corta() -> ErrorApi:
+    return ErrorApi("secuencia_corta", "El gesto es muy corto o no se ve el cuerpo", 422)
+
+
+def _embeber(embed: FuncionEmbed, secuencia: Secuencia) -> list[float]:
+    try:
+        return embed(secuencia)
+    except SecuenciaInvalida as exc:
+        raise _error_secuencia_corta() from exc
+
+
+def registrar(
+    almacen: Almacen,
+    vectores: RepositorioVectores,
+    embed: FuncionEmbed,
+    version: str,
+    usuario_id: str,
+    nuevo: GestoNuevo,
+    reloj: Reloj,
+) -> Gesto:
+    """Crea el gesto y guarda un vector por grabación. Si Qdrant falla, no queda nada a medias."""
+    if len(nuevo.grabaciones) < MINIMO_GRABACIONES:
+        raise ErrorApi("grabaciones_insuficientes", "Graba el gesto al menos 5 veces", 422)
+
+    # Todos los vectores se calculan antes de escribir nada.
+    lista_vectores = [_embeber(embed, g) for g in nuevo.grabaciones]
+
+    creado = reloj().astimezone(UTC).isoformat(timespec="microseconds")
+    try:
+        fila = almacen.crear_gesto(usuario_id, nuevo.nombre.strip(), creado, commit=False)
+    except NombreDuplicado as exc:
+        raise ErrorApi("gesto_duplicado", "Ya tienes un gesto con ese nombre", 409) from exc
+
+    gesto_id = str(fila["id"])
+    try:
+        for vector in lista_vectores:
+            vectores.guardar(vector, usuario_id, gesto_id, version)
+    except Exception:
+        almacen.rollback()
+        try:
+            vectores.borrar_gesto(gesto_id)
+        except ErrorApi:  # la compensación no debe tapar el error original
+            log.warning("No se pudieron borrar los vectores del gesto %s", gesto_id)
+        raise
+
+    almacen.commit()
+    return Gesto.model_validate(fila)
+
+
+def listar(almacen: Almacen, usuario_id: str) -> list[Gesto]:
+    """Gestos del usuario con su acción (o null), del más reciente al más antiguo."""
+    return [Gesto.model_validate(f) for f in almacen.listar_gestos(usuario_id)]
+
+
+def reconocer(
+    almacen: Almacen,
+    vectores: RepositorioVectores,
+    embed: FuncionEmbed,
+    version: str,
+    usuario_id: str,
+    secuencia: Secuencia,
+    umbral: float | None = None,
+) -> ResultadoGesto:
+    """Busca solo entre los gestos del usuario. Coincide si la confianza es >= umbral (0,85)."""
+    umbral_accion = obtener_config().umbral_accion if umbral is None else umbral
+    vector = _embeber(embed, secuencia)
+    vecinos = vectores.buscar(vector, usuario_id, version, LIMITE_BUSQUEDA)
+
+    # Confianza de cada gesto = su mejor similitud entre sus grabaciones.
+    mejores: dict[str, float] = {}
+    for vecino in vecinos:
+        gesto_id = str(vecino.payload.get("gesto_id", ""))
+        if gesto_id and vecino.similitud > mejores.get(gesto_id, float("-inf")):
+            mejores[gesto_id] = vecino.similitud
+
+    for gesto_id, similitud in sorted(mejores.items(), key=lambda par: par[1], reverse=True):
+        fila = almacen.obtener_gesto(usuario_id, gesto_id)
+        if fila is None:  # vector huérfano o de otro usuario: se descarta
+            continue
+        confianza = min(1.0, max(0.0, similitud))
+        if confianza < umbral_accion:
+            break
+        gesto = Gesto.model_validate(fila)
+        return ResultadoGesto(
+            estado="coincidencia",
+            umbral=umbral_accion,
+            gesto=GestoCoincidente(id=gesto.id, nombre=gesto.nombre, confianza=confianza),
+            accion=gesto.accion,
+        )
+    return ResultadoGesto(estado="sin_coincidencia", umbral=umbral_accion)
