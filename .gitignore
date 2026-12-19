@@ -16,9 +16,6 @@ dist/
 # Datos y modelos pesados (ver ml/data/README.md)
 ml/data/*
 !ml/data/README.md
-ml/modelos/*.pt
-ml/modelos/*.onnx
-ml/modelos/*.joblib
 qdrant_storage/
 # Puntos clave de personas reales (ver design.md de lsc-core)
 backend/data/crudos/
@@ -38,3 +35,6 @@ Thumbs.db
 
 # WASM de MediaPipe: se copia desde node_modules con npm run modelos (frontend/scripts/modelos.mjs)
 frontend/public/models/wasm/
+
+# Modelos entregados
+entrega_modelos
