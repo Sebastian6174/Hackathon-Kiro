@@ -36,16 +36,16 @@ export const HISTORIAL_DEMO: EntradaHistorial[] = [
 export const CATEGORIAS = ["Cita médica", "Saludos", "Números", "Colores", "Familia"] as const;
 
 // ---------------------------------------------------------------- Biblioteca
-/** Señas del vocabulario que no se muestran en la cuadrícula de ejemplo (el diseño dice 20 · 14 · 6). */
-export const SENAS_OCULTAS = { validadas: 10, pendientes: 4 };
+/** Señas del vocabulario que no se muestran en la cuadrícula de ejemplo (el diseño dice 20 señas). */
+export const SENAS_OCULTAS = 14;
 
 export const MOSAICOS_INICIALES: Mosaico[] = [
   { id: "dolor", glosa: "DOLOR", subtitulo: "dolor, doler", tipo: "sena", estado: "validada" },
   { id: "cabeza", glosa: "CABEZA", subtitulo: "cabeza", tipo: "sena", estado: "validada" },
-  { id: "medicina", glosa: "MEDICINA", subtitulo: "Pendiente de validación", tipo: "sena", estado: "pendiente" },
+  { id: "medicina", glosa: "MEDICINA", subtitulo: "medicina, remedio", tipo: "sena", estado: "validada" },
   { id: "cita", glosa: "CITA", subtitulo: "cita, turno", tipo: "sena", estado: "validada" },
   { id: "gracias", glosa: "GRACIAS", subtitulo: "gracias", tipo: "sena", estado: "validada" },
-  { id: "ayuda", glosa: "AYUDA", subtitulo: "Pendiente de validación", tipo: "sena", estado: "pendiente" },
+  { id: "ayuda", glosa: "AYUDA", subtitulo: "ayuda, auxilio", tipo: "sena", estado: "validada" },
   { id: "palma-arriba", glosa: "PALMA ARRIBA", subtitulo: "Abre Chrome", tipo: "atajo", estado: "validada" },
   { id: "puno-giro", glosa: "PUÑO GIRO", subtitulo: "Flujo · Iniciar clase", tipo: "atajo", estado: "validada" },
 ];

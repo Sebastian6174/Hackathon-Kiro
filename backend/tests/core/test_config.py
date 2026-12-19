@@ -2,6 +2,7 @@
 # Tarea 1.1. Valores por defecto y lectura desde el entorno.
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -62,3 +63,20 @@ def test_dotenv_no_pisa_el_entorno(monkeypatch: pytest.MonkeyPatch, tmp_path: Pa
     config = cargar_config()
     assert config.openrouter_model == "del-entorno"
     assert config.polly_voice_id == "DelEnv"
+
+
+def test_aws_profile_vacio_se_quita(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    env = tmp_path / "prueba.env"
+    env.write_text("AWS_PROFILE=\n", encoding="utf-8")
+    monkeypatch.setattr("backend.core.config.RUTA_ENV", env)
+    monkeypatch.setenv("AWS_PROFILE", "x")
+    monkeypatch.delenv("AWS_PROFILE")  # que monkeypatch la retire al terminar
+    cargar_config()
+    assert "AWS_PROFILE" not in os.environ
+
+
+def test_aws_profile_con_valor_se_conserva(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr("backend.core.config.RUTA_ENV", tmp_path / "no-existe.env")
+    monkeypatch.setenv("AWS_PROFILE", "senas-vivas")
+    cargar_config()
+    assert os.environ["AWS_PROFILE"] == "senas-vivas"

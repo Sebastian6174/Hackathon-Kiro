@@ -87,7 +87,11 @@ def _validar_vector(vector: list[float]) -> None:
 
 
 def crear_colecciones() -> None:
-    """Crea las colecciones y sus índices si no existen. Idempotente."""
+    """Crea las colecciones y los índices que falten. Idempotente.
+
+    Revisa los índices también en colecciones que ya existen: si un arranque anterior se cortó
+    a mitad de camino, la colección queda sin algunos índices y aquí se completan.
+    """
     cliente = obtener_cliente()
     try:
         for nombre in COLECCIONES:
@@ -96,7 +100,9 @@ def crear_colecciones() -> None:
                     nombre,
                     vectors_config=models.VectorParams(size=DIMENSION, distance=models.Distance.COSINE),
                 )
-                for campo, tipo in CAMPOS_INDICE.items():
+            existentes = set(cliente.get_collection(nombre).payload_schema or {})
+            for campo, tipo in CAMPOS_INDICE.items():
+                if campo not in existentes:
                     cliente.create_payload_index(nombre, field_name=campo, field_schema=tipo)
     except ErrorApi:
         raise

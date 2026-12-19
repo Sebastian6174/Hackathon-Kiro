@@ -72,3 +72,29 @@ def test_qdrant_caido_responde_503(monkeypatch: pytest.MonkeyPatch) -> None:
         qdrant.crear_colecciones()
     assert error.value.estado_http == 503
     assert error.value.codigo == "almacen_no_disponible"
+
+
+def test_crear_colecciones_completa_indices_faltantes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Si un arranque anterior se cortó, la colección existe pero le faltan índices."""
+
+    class _Info:
+        def __init__(self, campos: list[str]) -> None:
+            self.payload_schema = dict.fromkeys(campos)
+
+    creados: list[tuple[str, str]] = []
+
+    class _ClienteFalso:
+        def collection_exists(self, nombre: str) -> bool:
+            return True
+
+        def get_collection(self, nombre: str) -> _Info:
+            return _Info(["tipo", "estado"])
+
+        def create_payload_index(self, nombre: str, field_name: str, field_schema: object) -> None:
+            creados.append((nombre, field_name))
+
+    monkeypatch.setattr(qdrant, "obtener_cliente", lambda: _ClienteFalso())
+    qdrant.crear_colecciones()
+    faltantes = set(qdrant.CAMPOS_INDICE) - {"tipo", "estado"}
+    for nombre in qdrant.COLECCIONES:
+        assert {c for n, c in creados if n == nombre} == faltantes

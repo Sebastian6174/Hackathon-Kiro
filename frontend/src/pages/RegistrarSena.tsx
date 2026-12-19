@@ -102,7 +102,7 @@ export function RegistrarSena() {
       if (r.advertencias.length > 0) {
         setCreada(r);
       } else {
-        avisar(`Seña «${r.glosa}» guardada. Queda pendiente de validación.`);
+        avisar(`Seña «${r.glosa}» guardada. Ya se puede reconocer.`);
         navegar("/biblioteca");
       }
     } catch (e) {
@@ -248,7 +248,7 @@ export function RegistrarSena() {
           <p className={estilos.nota}>
             {esGesto
               ? "Un gesto de atajo es solo tuyo y no forma parte de la LSC. Se guarda en tu cuenta y solo tú lo ves."
-              : "Se guarda solo como puntos clave, nunca video. Queda pendiente hasta que otra persona sorda la valide."}
+              : "Se guarda solo como puntos clave, nunca video. Desde que la guardas, la app ya puede reconocerla."}
           </p>
           {errorGuardar ? (
             <div className={estilos.errorCaja} role="alert">

@@ -62,7 +62,8 @@ def post_voz(peticion: PeticionVoz) -> Response:
 
 @router.post("/senas", response_model=SenaCreada, status_code=status.HTTP_201_CREATED)
 def post_senas(nueva: SenaNueva, x_usuario_id: UsuarioId = None) -> SenaCreada:
-    return ensenar.ensenar(nueva, _usuario(x_usuario_id))
+    # La validación comunitaria quedó para trabajo futuro: la seña es reconocible desde que se guarda.
+    return ensenar.ensenar(nueva, _usuario(x_usuario_id), estado="validada")
 
 
 @router.get("/senas", response_model=list[Sena])
@@ -70,6 +71,7 @@ def get_senas(estado: EstadoSena | None = None, dominio: str | None = None) -> l
     return repositorio.listar_senas(estado, dominio)
 
 
+# Trabajo futuro (validación comunitaria). Se conserva por el contrato; el frontend ya no lo usa.
 @router.post("/senas/{id}/validar", response_model=Sena)
 def post_validar(id: UUID, x_usuario_id: UsuarioId = None) -> Sena:
     return repositorio.validar(str(id), _usuario(x_usuario_id))

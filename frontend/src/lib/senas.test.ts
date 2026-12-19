@@ -76,8 +76,7 @@ describe("mejorCandidato", () => {
 describe("mensajeDeError", () => {
   it("traduce los códigos conocidos", () => {
     expect(mensajeDeError(new ErrorApi("secuencia_corta", "x", 422))).toBe("La seña fue muy corta, repítela.");
-    expect(mensajeDeError(new ErrorApi("autovalidacion", "x", 403))).toContain("tu propia seña");
-    expect(mensajeDeError(new ErrorApi("validacion_repetida", "x", 409))).toBe("Ya validaste esta seña.");
+    expect(mensajeDeError(new ErrorApi("sena_duplicada", "x", 409))).toBe("Ya enseñaste esta seña.");
   });
   it("usa el mensaje del servidor si el código no se conoce y uno genérico si no es ErrorApi", () => {
     expect(mensajeDeError(new ErrorApi("otro", "Mensaje del servidor", 500))).toBe("Mensaje del servidor");
@@ -91,12 +90,9 @@ describe("mensajeDeError", () => {
 });
 
 describe("mosaicos de la Biblioteca con datos reales", () => {
-  it("convierte una seña validada y una pendiente", () => {
+  it("convierte una seña con su categoría como subtítulo, sin conteo de validaciones", () => {
     expect(senaAMosaico(sena(), CATEGORIAS)).toMatchObject({ glosa: "DOLOR", estado: "validada", subtitulo: "Cita médica", tipo: "sena" });
-    const pendiente = senaAMosaico(sena({ estado: "pendiente", validaciones: 1 }), CATEGORIAS);
-    expect(pendiente.estado).toBe("pendiente");
-    expect(pendiente.validaciones).toBe(1);
-    expect(pendiente.subtitulo).toBe("Cita médica · 1 de 2 validaciones");
+    expect(senaAMosaico(sena({ validaciones: 0 }), CATEGORIAS).subtitulo).toBe("Cita médica");
   });
 
   it("pone las señas reales primero y descarta cualquier seña que venga en la lista local", () => {

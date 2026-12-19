@@ -3,9 +3,8 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { listarSenas, validarSena } from "../api/client";
+import { listarSenas } from "../api/client";
 import type { Sena } from "../api/types";
-import { usuarioActual } from "../api/usuario";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
@@ -22,13 +21,11 @@ type Carga = { estado: "cargando" } | { estado: "listo"; senas: Sena[] } | { est
 
 export function Biblioteca() {
   const navegar = useNavigate();
-  const { mosaicos: locales, avisar } = useAppState();
+  const { mosaicos: locales } = useAppState();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
   const [pestana, setPestana] = useState<PestanaBiblioteca>("todas");
   const [consulta, setConsulta] = useState("");
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
-  const [validando, setValidando] = useState<string | null>(null);
-  const [errorValidar, setErrorValidar] = useState<string | null>(null);
 
   const cargar = useCallback(async (): Promise<void> => {
     setCarga({ estado: "cargando" });
@@ -58,23 +55,7 @@ export function Biblioteca() {
   const senas = carga.estado === "listo" ? carga.senas : null;
   const mosaicos = useMemo(() => combinarMosaicos(senas ?? [], locales, CATEGORIAS), [senas, locales]);
   const visibles = useMemo(() => filtrarMosaicos(mosaicos, pestana, consulta), [mosaicos, pestana, consulta]);
-  const resumen = useMemo(() => resumenBiblioteca(mosaicos, { validadas: 0, pendientes: 0 }), [mosaicos]);
-
-  const validar = async (id: string, glosa: string) => {
-    setValidando(id);
-    setErrorValidar(null);
-    try {
-      const actualizada = await validarSena(id, usuarioActual());
-      setCarga((previa) =>
-        previa.estado === "listo" ? { estado: "listo", senas: previa.senas.map((s) => (s.id === id ? actualizada : s)) } : previa,
-      );
-      avisar(actualizada.estado === "validada" ? `«${glosa}» quedó validada` : `Validación de «${glosa}» registrada`);
-    } catch (e) {
-      setErrorValidar(mensajeDeError(e, "No se pudo validar la seña."));
-    } finally {
-      setValidando(null);
-    }
-  };
+  const resumen = useMemo(() => resumenBiblioteca(mosaicos), [mosaicos]);
 
   const botonNueva = (
     <Boton variante="acento" onClick={() => navegar("/registrar")}>
@@ -103,7 +84,7 @@ export function Biblioteca() {
           </Boton>
         </EstadoVacio>
       ) : mosaicos.length === 0 ? (
-        <EstadoVacio icono="mano" titulo="Aún no hay señas ni gestos" texto="Graba la primera seña con 5 muestras. Queda pendiente hasta que otra persona la valide.">
+        <EstadoVacio icono="mano" titulo="Aún no hay señas ni gestos" texto="Graba la primera seña con 5 muestras. Desde que la guardas, la app ya puede reconocerla.">
           {botonNueva}
         </EstadoVacio>
       ) : (
@@ -123,12 +104,6 @@ export function Biblioteca() {
             </label>
           </div>
 
-          {errorValidar ? (
-            <p className={estilos.errorValidar} role="alert">
-              {errorValidar}
-            </p>
-          ) : null}
-
           {visibles.length === 0 ? (
             <EstadoVacio
               icono="buscar"
@@ -140,8 +115,7 @@ export function Biblioteca() {
               <AnimatePresence mode="popLayout" initial>
                 {visibles.map((m, i) => {
                   const activo = m.id === seleccionado;
-                  const pendiente = m.tipo === "sena" && m.estado === "pendiente";
-                  const clases = [estilos.mosaico, pendiente ? estilos.mosaicoPendiente : "", activo ? estilos.mosaicoActivo : ""].join(" ");
+                  const clases = [estilos.mosaico, activo ? estilos.mosaicoActivo : ""].join(" ");
                   return (
                     <motion.div
                       key={m.id}
@@ -167,22 +141,6 @@ export function Biblioteca() {
                           <span className={estilos.subtitulo}>{m.subtitulo}</span>
                         </span>
                       </motion.button>
-                      {pendiente ? (
-                        <motion.button
-                          type="button"
-                          className={estilos.validar}
-                          disabled={validando !== null}
-                          initial={{ opacity: 0.0, scale: 0.9 }}
-                          animate={{ opacity: 1, scale: 1 }}
-                          whileHover={{ scale: 1.06 }}
-                          whileTap={{ scale: 0.94 }}
-                          onClick={() => void validar(m.id, m.glosa)}
-                          aria-label={`Validar la seña ${m.glosa}`}
-                        >
-                          <Icon nombre="check" tamano={14} />
-                          {validando === m.id ? "Validando…" : "Validar"}
-                        </motion.button>
-                      ) : null}
                     </motion.div>
                   );
                 })}

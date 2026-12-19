@@ -48,6 +48,10 @@ class Configuracion:
 def cargar_config() -> Configuracion:
     """Lee la configuración del entorno sin caché (útil en pruebas)."""
     load_dotenv(RUTA_ENV, override=False)
+    # `AWS_PROFILE=` vacío en el .env hace que boto3 busque un perfil llamado "" (ProfileNotFound).
+    # Vacío significa "sin perfil": se quita para que boto3 use su cadena de credenciales normal.
+    if os.environ.get("AWS_PROFILE", None) == "":
+        del os.environ["AWS_PROFILE"]
     base = Configuracion()
     origenes = _texto("CORS_ORIGENES", ",".join(base.cors_origenes))
     return Configuracion(

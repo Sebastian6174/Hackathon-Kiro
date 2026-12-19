@@ -133,6 +133,7 @@ export async function listarSenas(filtro: FiltroSenas = {}): Promise<Sena[]> {
   return pedirJson<Sena[]>("/senas", { consulta: { estado: filtro.estado, dominio: filtro.dominio } });
 }
 
+/** Trabajo futuro: validación comunitaria. Ninguna pantalla lo usa por ahora. */
 export async function validarSena(id: string, usuarioId: string): Promise<Sena> {
   if (MODO_DEMO) return mocks.senaValidada;
   return pedirJson<Sena>(`/senas/${encodeURIComponent(id)}/validar`, { metodo: "POST", usuarioId });

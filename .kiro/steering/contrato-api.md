@@ -22,7 +22,7 @@ El contrato es la fuente de verdad: #[[file:contracts/openapi.yaml]]
 | `POST /voz` | Backend LSC | Texto → audio (Polly) |
 | `POST /senas` | Backend LSC | 5 grabaciones + glosa → seña pendiente |
 | `GET /senas` | Backend LSC | Vocabulario con estado |
-| `POST /senas/{id}/validar` | Backend LSC | Validación comunitaria |
+| `POST /senas/{id}/validar` | Backend LSC | Validación comunitaria (trabajo futuro: existe, pero el frontend no lo usa) |
 | `POST /practicar` | Backend LSC | Intento de un oyente → puntaje y diagnóstico |
 | `POST /deletrear` | Backend LSC | Puntos de la mano → letras y palabra sugerida |
 | `POST /gestos` | Playground | 5 grabaciones → gesto personal |

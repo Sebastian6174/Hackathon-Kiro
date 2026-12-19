@@ -52,8 +52,8 @@ def crear_sena(
         qdrant.guardar(C, vector.tolist(), {**comun, "tipo": "grabacion", "ruta_crudos": ruta})
     payload = {**comun, "tipo": "prototipo", "validadores": [], "validaciones": 0,
                "n_grabaciones": len(grabaciones)}
-    if estado == "validada":
-        payload["validaciones"] = VALIDACIONES_NECESARIAS  # cargadas por datos de demo con origen dataset
+    if estado == "validada" and origen.startswith("dataset:"):
+        payload["validaciones"] = VALIDACIONES_NECESARIAS  # datos de demo: se consideran revisados
     qdrant.guardar(C, prototipo.tolist(), payload, id=sena_id)
     return _a_sena(payload)
 

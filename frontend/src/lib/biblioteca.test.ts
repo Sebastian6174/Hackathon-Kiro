@@ -2,22 +2,27 @@
 import { describe, expect, it } from "vitest";
 import { MOSAICOS_INICIALES, SENAS_OCULTAS } from "../data/mock";
 import type { Mosaico } from "../types";
-import { filtrarMosaicos, resumenBiblioteca, textoResumen } from "./biblioteca";
+import { filtrarMosaicos, PESTANAS, resumenBiblioteca, textoResumen } from "./biblioteca";
 
 describe("filtrarMosaicos", () => {
   it("muestra todo en la pestaña Todas", () => {
     expect(filtrarMosaicos(MOSAICOS_INICIALES, "todas", "")).toHaveLength(8);
   });
 
-  it("separa validadas, pendientes y atajos", () => {
-    expect(filtrarMosaicos(MOSAICOS_INICIALES, "validadas", "").map((m) => m.glosa)).toEqual([
+  it("separa señas y atajos", () => {
+    expect(filtrarMosaicos(MOSAICOS_INICIALES, "senas", "").map((m) => m.glosa)).toEqual([
       "DOLOR",
       "CABEZA",
+      "MEDICINA",
       "CITA",
       "GRACIAS",
+      "AYUDA",
     ]);
-    expect(filtrarMosaicos(MOSAICOS_INICIALES, "pendientes", "").map((m) => m.glosa)).toEqual(["MEDICINA", "AYUDA"]);
     expect(filtrarMosaicos(MOSAICOS_INICIALES, "atajos", "").map((m) => m.glosa)).toEqual(["PALMA ARRIBA", "PUÑO GIRO"]);
+  });
+
+  it("no tiene pestañas de validación (trabajo futuro)", () => {
+    expect(PESTANAS.map((p) => p.id)).toEqual(["todas", "senas", "atajos"]);
   });
 
   it("busca por glosa o significado sin importar tildes", () => {
@@ -26,33 +31,32 @@ describe("filtrarMosaicos", () => {
   });
 
   it("combina pestaña y búsqueda", () => {
-    expect(filtrarMosaicos(MOSAICOS_INICIALES, "pendientes", "dolor")).toEqual([]);
+    expect(filtrarMosaicos(MOSAICOS_INICIALES, "atajos", "dolor")).toEqual([]);
   });
 });
 
 describe("filtrarMosaicos con datos reales del backend", () => {
   const reales: Mosaico[] = [
-    { id: "1", glosa: "DOLOR", subtitulo: "Cita médica", tipo: "sena", estado: "validada", validaciones: 2 },
-    { id: "2", glosa: "FIEBRE", subtitulo: "Cita médica · 1 de 2 validaciones", tipo: "sena", estado: "pendiente", validaciones: 1 },
+    { id: "1", glosa: "DOLOR", subtitulo: "Cita médica", tipo: "sena", estado: "validada", validaciones: 0 },
+    { id: "2", glosa: "FIEBRE", subtitulo: "Cita médica", tipo: "sena", estado: "validada", validaciones: 0 },
   ];
-  it("separa validadas y pendientes", () => {
-    expect(filtrarMosaicos(reales, "validadas", "").map((m) => m.glosa)).toEqual(["DOLOR"]);
-    expect(filtrarMosaicos(reales, "pendientes", "").map((m) => m.glosa)).toEqual(["FIEBRE"]);
+  it("muestra todas las señas en la pestaña Señas", () => {
+    expect(filtrarMosaicos(reales, "senas", "").map((m) => m.glosa)).toEqual(["DOLOR", "FIEBRE"]);
   });
   it("el resumen sale solo de los datos, sin señas ocultas", () => {
-    expect(textoResumen(resumenBiblioteca(reales, { validadas: 0, pendientes: 0 }))).toBe("2 señas · 1 validadas · 1 pendientes");
-    expect(textoResumen(resumenBiblioteca([], { validadas: 0, pendientes: 0 }))).toBe("0 señas · 0 validadas · 0 pendientes");
+    expect(textoResumen(resumenBiblioteca(reales))).toBe("2 señas");
+    expect(textoResumen(resumenBiblioteca(reales.slice(0, 1)))).toBe("1 seña");
+    expect(textoResumen(resumenBiblioteca([]))).toBe("0 señas");
   });
 });
 
 describe("resumenBiblioteca", () => {
-  it("reproduce el resumen del diseño: 20 · 14 · 6", () => {
-    const r = resumenBiblioteca(MOSAICOS_INICIALES, SENAS_OCULTAS);
-    expect(textoResumen(r)).toBe("20 señas · 14 validadas · 6 pendientes");
+  it("reproduce el total del diseño: 20 señas", () => {
+    expect(textoResumen(resumenBiblioteca(MOSAICOS_INICIALES, SENAS_OCULTAS))).toBe("20 señas");
   });
 
   it("no cuenta los atajos como señas", () => {
     const soloAtajos = MOSAICOS_INICIALES.filter((m) => m.tipo === "atajo");
-    expect(resumenBiblioteca(soloAtajos, { validadas: 0, pendientes: 0 }).total).toBe(0);
+    expect(resumenBiblioteca(soloAtajos).total).toBe(0);
   });
 });

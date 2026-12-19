@@ -6,5 +6,10 @@ services:
     ports:
       - "127.0.0.1:6333:6333"
     volumes:
-      - ./qdrant_storage:/qdrant/storage
+      # Volumen de Docker y no una carpeta del proyecto: en Windows la carpeta compartida hace que
+      # crear un índice tarde ~4 s (el cliente corta a los 5 s); con el volumen tarda ~0,2 s.
+      - qdrant_datos:/qdrant/storage
     restart: unless-stopped
+
+volumes:
+  qdrant_datos:

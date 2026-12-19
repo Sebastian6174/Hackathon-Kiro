@@ -35,12 +35,14 @@ con un codificador meta-entrenado, los compara con prototipos en Qdrant y traduc
 **Historia:** Como persona sorda, quiero enseñarle una seña al sistema con cinco grabaciones.
 
 #### Criterios de aceptación
-1. CUANDO se reciban 5 grabaciones de una glosa en `POST /senas` EL SISTEMA DEBERÁ guardar un punto por grabación y un prototipo en `senas_lsc` con estado "pendiente".
+1. CUANDO se reciban 5 grabaciones de una glosa en `POST /senas` EL SISTEMA DEBERÁ guardar un punto por grabación y un prototipo en `senas_lsc` con estado "validada" (la validación comunitaria es trabajo futuro).
 2. EL SISTEMA DEBERÁ conservar los puntos clave crudos de cada grabación y guardar `version_codificador` en cada vector.
 3. SI llegan menos de 5 grabaciones ENTONCES EL SISTEMA DEBERÁ rechazar la petición con un mensaje en español.
 4. CUANDO se pida `GET /senas` EL SISTEMA DEBERÁ listar las señas con su estado y número de validaciones.
 
-### Requisito 5: Validación comunitaria
+### Requisito 5: Validación comunitaria (trabajo futuro)
+_Fuera del MVP. El endpoint y su lógica se conservan, pero `POST /senas` guarda las señas ya validadas y el
+frontend no ofrece «Validar»._
 #### Criterios de aceptación
 1. CUANDO una seña pendiente reciba 2 validaciones de personas distintas a su autor en `POST /senas/{id}/validar` EL SISTEMA DEBERÁ cambiar su estado a "validada".
 2. SI el autor intenta validar su propia seña ENTONCES EL SISTEMA DEBERÁ rechazarlo.
