@@ -9,8 +9,8 @@ httpx
 # Letras (tarea 11)
 scikit-learn
 joblib
-# Opcional: solo si se carga el codificador entrenado (ENCODER_PATH). Instalar la versión CPU.
-# torch
+# Codificador entrenado (ENCODER_PATH). En Windows, el torch de PyPI ya es la versión CPU.
+torch
 # Desarrollo
 pytest
 ruff
