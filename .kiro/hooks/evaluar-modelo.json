@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "evaluar-modelo",
+      "description": "Recalcula la precision 5-shot sobre 15 senas no vistas cuando cambia el codigo de ml/ o el normalizador",
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])(ml[\\\\/].*\\.py|backend[\\\\/]lsc[\\\\/]normalizer\\.py)$",
+      "action": { "type": "command", "command": "python ml/evaluate.py --signs-held-out 15 --shots 5" },
+      "timeout": 300
+    }
+  ]
+}

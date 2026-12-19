@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "seguridad-playground",
+      "description": "Revisa las reglas de seguridad del motor de acciones al guardar codigo del playground",
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])backend[\\\\/]playground[\\\\/].*\\.py$",
+      "action": {
+        "type": "agent",
+        "prompt": "Revisa el archivo que acabas de guardar contra .kiro/steering/seguridad-acciones.md: sin subprocess, os.system, eval, exec, pickle ni acceso a archivos; solo los tipos texto, url, webhook y pipeline; URLs solo https y no privadas; tiempos máximos de 5 s por webhook y 10 s por pipeline; nada escrito en la colección senas_lsc. Si encuentras una violación, explícala y corrígela antes de seguir."
+      }
+    }
+  ]
+}

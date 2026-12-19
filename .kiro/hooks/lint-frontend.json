@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "lint-frontend",
+      "description": "Revisa tipos y lint cuando el agente guarda codigo TypeScript del frontend",
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])frontend[\\\\/]src[\\\\/].*\\.(ts|tsx)$",
+      "action": { "type": "command", "command": "npm --prefix frontend run lint" },
+      "timeout": 90
+    }
+  ]
+}

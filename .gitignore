@@ -1,0 +1,31 @@
+# Secretos
+.env
+*.local
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+
+# Datos y modelos pesados (ver ml/data/README.md)
+ml/data/*
+!ml/data/README.md
+ml/modelos/*.pt
+ml/modelos/*.onnx
+qdrant_storage/
+
+# Editor y sistema
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
+
+# Importante: .kiro/ NO se ignora; se sube al repositorio.

@@ -1,0 +1,14 @@
+# Compartido · lo cambia cualquiera avisando al equipo
+# Contrato de la API (OpenAPI 3.1). Fuente de verdad de las tres specs.
+# TODO: info, servers (http://localhost:8000).
+# TODO: esquemas comunes:
+#   Punto {x, y, z, visibilidad?}
+#   Cuadro {t_ms, pose[33] | null, mano_izquierda[21] | null, mano_derecha[21] | null}
+#   Secuencia {cuadros: Cuadro[]}
+#   Error {codigo, mensaje}
+# TODO (lsc-core): POST /reconocer, POST /frase, POST /voz, POST /senas, GET /senas,
+#   POST /senas/{id}/validar, POST /practicar, POST /deletrear
+# TODO (playground-acciones): POST /gestos, POST /gestos/reconocer, PUT /gestos/{id}/accion,
+#   POST /acciones/{id}/ejecutar, GET /acciones/historial
+# TODO: Accion como unión discriminada por 'tipo': texto | url | webhook | pipeline.
+# Congelar a las 2:30. Después, solo cambios que agregan campos opcionales.

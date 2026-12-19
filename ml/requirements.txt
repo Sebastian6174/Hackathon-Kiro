@@ -1,0 +1,2 @@
+# Persona 2 · Backend Traductor · spec lsc-core
+# TODO: torch, numpy, scikit-learn, mediapipe (solo para extraer puntos de LSC70).

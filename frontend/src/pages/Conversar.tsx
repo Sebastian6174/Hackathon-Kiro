@@ -1,0 +1,2 @@
+// Persona 1 · Frontend · spec frontend-app
+// Tarea 6. TODO: Requisito 3 completo.

@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "pruebas-backend",
+      "description": "Corre pytest cuando el agente guarda codigo Python del backend",
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])backend[\\\\/].*\\.py$",
+      "action": { "type": "command", "command": "python -m pytest -q backend/tests" },
+      "timeout": 120
+    }
+  ]
+}

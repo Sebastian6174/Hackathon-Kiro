@@ -1,0 +1,15 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "contrato-sincronizado",
+      "description": "Cuando cambia el contrato, revisa que backend y mocks del frontend coincidan",
+      "trigger": "PostFileSave",
+      "matcher": "(^|[\\\\/])contracts[\\\\/]openapi\\.yaml$",
+      "action": {
+        "type": "agent",
+        "prompt": "El contrato de la API cambió. Compara contracts/openapi.yaml con backend/core/schemas.py, los routers de backend/lsc/ y backend/playground/, y con frontend/src/api/types.ts y frontend/src/api/mocks.ts. Lista cada diferencia (endpoint, campo, tipo) indicando a qué persona del equipo le toca corregirla. No corrijas nada sin preguntar."
+      }
+    }
+  ]
+}

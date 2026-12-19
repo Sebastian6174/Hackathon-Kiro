@@ -1,0 +1,4 @@
+# Persona 2 · Backend Traductor · spec lsc-core
+# TODO: fastapi, uvicorn[standard], pydantic>=2, qdrant-client, numpy, boto3, httpx
+# TODO: torch (CPU) solo si se carga el codificador entrenado
+# TODO: pytest, ruff

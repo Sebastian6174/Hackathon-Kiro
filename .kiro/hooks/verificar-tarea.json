@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "verificar-tarea",
+      "description": "Al terminar una tarea de spec, exige pruebas en verde antes de marcarla como hecha",
+      "trigger": "PostTaskExec",
+      "action": {
+        "type": "agent",
+        "prompt": "Terminaste una tarea de spec. Corre las pruebas del módulo que tocaste (python -m pytest -q backend/tests/<modulo> o npm --prefix frontend run test). Si fallan, no marques la tarea como completada: corrige o explica qué falta. Si pasan, confirma qué criterios de aceptación de requirements.md cumple la tarea."
+      }
+    }
+  ]
+}

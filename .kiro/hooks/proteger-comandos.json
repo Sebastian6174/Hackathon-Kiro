@@ -1,0 +1,13 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "proteger-comandos",
+      "description": "Antes de que el agente ejecute un comando de shell, bloquea borrados recursivos, git push --force, git reset --hard y cambios en ml/data",
+      "trigger": "PreToolUse",
+      "matcher": "(?i)(bash|pwsh|powershell|shell|command)",
+      "action": { "type": "command", "command": "python scripts/guardia_comandos.py" },
+      "timeout": 10
+    }
+  ]
+}
