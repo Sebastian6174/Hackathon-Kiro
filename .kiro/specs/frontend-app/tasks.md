@@ -46,9 +46,9 @@ Interfaz de escritorio de Señas Vivas basada en el diseño de Figma. Las tareas
   - _Requisitos: 6.3, 6.4, 6.5_
 - [x] 12. Pruebas de la lógica pura (`lib/`) y de los errores de cámara
   - _Requisitos: 1.3, 4.2, 6.1, 7.2_
-- [ ] 13. Segmentación de señas con MediaPipe y puntos clave reales (`camera/holistic.ts`, `segmenter.ts`)
+- [x] 13. Segmentación de señas con MediaPipe y puntos clave reales (`camera/holistic.ts`, `segmenter.ts`)
   - _Requisitos: 1.6_
-- [-] 14. Cliente HTTP y mocks desde `contracts/openapi.yaml` (`api/types.ts`, `client.ts`, `mocks.ts`)
+- [x] 14. Cliente HTTP y mocks desde `contracts/openapi.yaml` (`api/types.ts`, `client.ts`, `mocks.ts`)
   - _Requisitos: 2.2, 3.3_
 - [ ] 15. Conectar Traducir, Registrar y Biblioteca con el backend real (punto de control 3:15)
   - _Requisitos: 2.1, 3.3, 4.1_

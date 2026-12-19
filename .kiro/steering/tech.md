@@ -6,7 +6,7 @@ inclusion: always
 | Capa | Tecnología | Notas |
 | --- | --- | --- |
 | Frontend | React + Vite + TypeScript estricto | Carpeta `frontend/` |
-| Puntos clave | `@mediapipe/tasks-vision` (HolisticLandmarker) en el navegador | Modelos y WASM servidos localmente, sin CDN |
+| Puntos clave | `@mediapipe/tasks-vision` ^1.5.0 (HolisticLandmarker; respaldo HandLandmarker + PoseLandmarker) en el navegador | Modelos y WASM servidos localmente desde `frontend/public/models`, sin CDN. `npm run modelos` los deja en su sitio |
 | Backend | Python 3.11 + FastAPI + Pydantic v2 | Carpeta `backend/` |
 | ML | PyTorch. Codificador GRU, vectores de 128 dimensiones, distancia coseno | Carpeta `ml/` |
 | Letras | MLP pequeño (PyTorch o scikit-learn) entrenado con LSC70 | |

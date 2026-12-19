@@ -6,6 +6,23 @@
         "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
         "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
         "timestamp": 1797714518654
+      },
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797714682138
+      }
+    ],
+    "13. Segmentación de señas con MediaPipe y puntos clave reales (`camera/holistic.ts`, `segmenter.ts`)": [
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797714706086
+      },
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797715092007
       }
     ]
   }
