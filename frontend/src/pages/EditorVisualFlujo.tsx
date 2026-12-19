@@ -1,6 +1,9 @@
-﻿// Tarea 10 · spec frontend-app · pantalla "7 · Editor visual de flujo": paleta de nodos, lienzo arrastrable e inspector.
+// Tareas 10 y 15 · spec frontend-app · pantalla "7 · Editor visual de flujo": paleta de nodos, lienzo arrastrable e inspector.
+// El lienzo ocupa todo el área visible y la paleta se arrastra con eventos de puntero (el arrastrar y soltar nativo de HTML5
+// lo intercepta WebView2 en la app de escritorio de Tauri en Windows).
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { Icon } from "../components/icons/Icon";
 import { Boton } from "../components/ui/Boton";
@@ -9,7 +12,7 @@ import { Interruptor } from "../components/ui/Interruptor";
 import { Selector } from "../components/ui/Selector";
 import { DATOS_DEMO } from "../data/config";
 import { FLUJO_INICIAL, PLANTILLAS_NODO } from "../data/mock";
-import { ALTO_NODO, ANCHO_NODO, agregarNodo, eliminarNodo, moverNodo, renombrarNodo, rutaConexion } from "../lib/flujo";
+import { ALTO_NODO, ANCHO_NODO, agregarNodo, dimensionesLienzo, eliminarNodo, moverNodo, posicionEnLienzo, renombrarNodo, rutaConexion, superaUmbralArrastre } from "../lib/flujo";
 import { normalizar } from "../lib/texto";
 import { useAppState } from "../state/AppState";
 import type { CategoriaNodo, EstadoFlujo, NodoFlujo, PlantillaNodo } from "../types";
@@ -20,6 +23,20 @@ const NAVEGADORES = ["Chrome · perfil Univalle", "Firefox", "Edge", "Brave"] as
 const ZOOM_MIN = 0.5;
 const ZOOM_MAX = 1.5;
 const PASO_SIMULACION_MS = 650;
+/** Tiempo tras un arrastre durante el cual se ignora el clic que el navegador pueda disparar. */
+const IGNORAR_CLIC_MS = 350;
+
+interface ArrastrePaleta {
+  plantilla: PlantillaNodo;
+  px: number;
+  py: number;
+  activo: boolean;
+}
+interface Fantasma {
+  plantilla: PlantillaNodo;
+  x: number;
+  y: number;
+}
 
 const FLUJO_VACIO: EstadoFlujo = {
   nodos: [{ id: "n1", plantilla: "gesto", tipo: "Disparador · gesto", titulo: "Elige un gesto", x: 174, y: 40 }],
@@ -61,6 +78,8 @@ export function EditorVisualFlujo() {
   const [busqueda, setBusqueda] = useState("");
   const [gestoIndice, setGestoIndice] = useState(0);
   const [soltando, setSoltando] = useState(false);
+  const [fantasma, setFantasma] = useState<Fantasma | null>(null);
+  const [visible, setVisible] = useState({ ancho: 0, alto: 0 });
   const [activos, setActivos] = useState<string | null>(null);
   const [simulando, setSimulando] = useState(false);
   const [urls, setUrls] = useState<Record<string, string>>(DATOS_DEMO ? { n3: "https://meet.google.com/abc-defg" } : {});
@@ -71,23 +90,33 @@ export function EditorVisualFlujo() {
   const lienzo = useRef<HTMLDivElement>(null);
   const arrastre = useRef<{ id: string; px: number; py: number; nx: number; ny: number } | null>(null);
   const temporizador = useRef<number | null>(null);
+  const limpiarArrastrePaleta = useRef<(() => void) | null>(null);
+  const ignorarClicHasta = useRef(0);
 
   useEffect(
     () => () => {
       if (temporizador.current !== null) window.clearTimeout(temporizador.current);
+      limpiarArrastrePaleta.current?.();
     },
     [],
   );
+
+  // Mide el área visible del lienzo para que el contenido y la cuadrícula la cubran siempre.
+  useEffect(() => {
+    const marco = lienzo.current;
+    if (!marco) return;
+    const medir = () => setVisible({ ancho: marco.clientWidth, alto: marco.clientHeight });
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(marco);
+    return () => observador.disconnect();
+  }, []);
 
   const nodoSeleccionado = flujo.nodos.find((n) => n.id === seleccionado) ?? null;
   const plantillaSeleccionada = nodoSeleccionado ? plantillaDe(nodoSeleccionado.plantilla) : undefined;
   const gestoActual = atajos[gestoIndice]?.nombre ?? "Sin gesto";
 
-  const dimensiones = useMemo(() => {
-    const derecha = Math.max(548, ...flujo.nodos.map((n) => n.x + ANCHO_NODO + 80));
-    const abajo = Math.max(736, ...flujo.nodos.map((n) => n.y + ALTO_NODO + 140));
-    return { ancho: derecha, alto: abajo };
-  }, [flujo.nodos]);
+  const dimensiones = useMemo(() => dimensionesLienzo(flujo.nodos, visible, zoom), [flujo.nodos, visible, zoom]);
 
   const hojas = useMemo(
     () => flujo.nodos.filter((n) => n.plantilla !== "gesto" && !flujo.conexiones.some((c) => c.desde === n.id)),
@@ -124,25 +153,64 @@ export function EditorVisualFlujo() {
     arrastre.current = null;
   };
 
-  // ------------------------------------------------------------ soltar desde la paleta
-  const alArrastrarSobre = (e: DragEvent<HTMLDivElement>) => {
-    if (e.dataTransfer.types.includes("text/plain")) {
-      e.preventDefault();
-      setSoltando(true);
-    }
-  };
-  const alSoltarPlantilla = (e: DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    setSoltando(false);
-    const plantilla = plantillaDe(e.dataTransfer.getData("text/plain"));
+  // ------------------------------------------------------------ arrastrar desde la paleta (eventos de puntero)
+  const sobreElLienzo = (x: number, y: number): boolean => {
     const marco = lienzo.current;
-    if (!plantilla || !marco) return;
+    if (!marco) return false;
     const caja = marco.getBoundingClientRect();
-    const x = (e.clientX - caja.left + marco.scrollLeft) / zoom - ANCHO_NODO / 2;
-    const y = (e.clientY - caja.top + marco.scrollTop) / zoom - ALTO_NODO / 2;
-    anadirDesdePlantilla(plantilla, { posicion: { x, y }, desdeId: seleccionado ?? undefined });
+    return x >= caja.left && x <= caja.right && y >= caja.top && y <= caja.bottom;
   };
 
+  const alPresionarPlantilla = (e: PointerEvent<HTMLButtonElement>, plantilla: PlantillaNodo) => {
+    if (e.button !== 0) return;
+    limpiarArrastrePaleta.current?.();
+    const estado: ArrastrePaleta = { plantilla, px: e.clientX, py: e.clientY, activo: false };
+    const estiloAnterior = document.body.style.userSelect;
+
+    const alMoverVentana = (ev: globalThis.PointerEvent) => {
+      if (!estado.activo) {
+        if (!superaUmbralArrastre(estado.px, estado.py, ev.clientX, ev.clientY)) return;
+        estado.activo = true;
+        document.body.style.userSelect = "none";
+      }
+      setFantasma({ plantilla, x: ev.clientX, y: ev.clientY });
+      setSoltando(sobreElLienzo(ev.clientX, ev.clientY));
+    };
+    const terminar = (ev: globalThis.PointerEvent | null) => {
+      window.removeEventListener("pointermove", alMoverVentana);
+      window.removeEventListener("pointerup", alSoltarVentana);
+      window.removeEventListener("pointercancel", alCancelarVentana);
+      document.body.style.userSelect = estiloAnterior;
+      limpiarArrastrePaleta.current = null;
+      setFantasma(null);
+      setSoltando(false);
+      if (!estado.activo) return;
+      ignorarClicHasta.current = performance.now() + IGNORAR_CLIC_MS;
+      const marco = lienzo.current;
+      if (ev && marco && sobreElLienzo(ev.clientX, ev.clientY)) {
+        const posicion = posicionEnLienzo(ev.clientX, ev.clientY, marco.getBoundingClientRect(), { x: marco.scrollLeft, y: marco.scrollTop }, zoom);
+        anadirDesdePlantilla(plantilla, { posicion, desdeId: seleccionado ?? undefined });
+      }
+    };
+    const alSoltarVentana = (ev: globalThis.PointerEvent) => terminar(ev);
+    const alCancelarVentana = () => terminar(null);
+
+    window.addEventListener("pointermove", alMoverVentana);
+    window.addEventListener("pointerup", alSoltarVentana);
+    window.addEventListener("pointercancel", alCancelarVentana);
+    limpiarArrastrePaleta.current = () => {
+      window.removeEventListener("pointermove", alMoverVentana);
+      window.removeEventListener("pointerup", alSoltarVentana);
+      window.removeEventListener("pointercancel", alCancelarVentana);
+      document.body.style.userSelect = estiloAnterior;
+      limpiarArrastrePaleta.current = null;
+    };
+  };
+
+  const alHacerClicPlantilla = (plantilla: PlantillaNodo) => {
+    if (performance.now() < ignorarClicHasta.current) return; // el clic que sigue a un arrastre no agrega otro nodo
+    anadirDesdePlantilla(plantilla);
+  };
   // ------------------------------------------------------------ simulación del recorrido
   const probar = () => {
     if (simulando) return;
@@ -221,13 +289,8 @@ export function EditorVisualFlujo() {
                     key={p.id}
                     type="button"
                     className={estilos.plantilla}
-                    draggable
-                    onDragStart={(e) => {
-                      e.dataTransfer.setData("text/plain", p.id);
-                      e.dataTransfer.effectAllowed = "copy";
-                    }}
-                    onDragEnd={() => setSoltando(false)}
-                    onClick={() => anadirDesdePlantilla(p)}
+                    onPointerDown={(e) => alPresionarPlantilla(e, p)}
+                    onClick={() => alHacerClicPlantilla(p)}
                     aria-label={`Agregar nodo: ${p.nombre}`}
                   >
                     <Icon nombre={p.icono} tamano={16} />
@@ -245,14 +308,12 @@ export function EditorVisualFlujo() {
           <div
             ref={lienzo}
             className={[estilos.lienzo, soltando ? estilos.lienzoSoltar : ""].join(" ")}
-            onDragOver={alArrastrarSobre}
-            onDragLeave={() => setSoltando(false)}
-            onDrop={alSoltarPlantilla}
+            style={{ backgroundSize: `${24 * zoom}px ${24 * zoom}px`, backgroundPosition: `${12 * zoom}px ${12 * zoom}px` }}
             onPointerDown={(e) => {
               if (e.target === e.currentTarget || (e.target as HTMLElement).dataset.fondo) setSeleccionado(null);
             }}
           >
-            <div className={estilos.escala} style={{ width: dimensiones.ancho * zoom, height: dimensiones.alto * zoom }}>
+            <div className={estilos.escala} data-fondo="true" style={{ width: dimensiones.ancho * zoom, height: dimensiones.alto * zoom }}>
               <div
                 className={estilos.contenido}
                 data-fondo="true"
@@ -376,18 +437,19 @@ export function EditorVisualFlujo() {
             </div>
           </div>
 
-          <div className={estilos.zoom} role="group" aria-label="Zoom del lienzo">
-            <button type="button" className={estilos.zoomBoton} disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Math.round((z - 0.1) * 10) / 10))} aria-label="Alejar">
-              <Icon nombre="menos" tamano={16} />
-            </button>
-            <span className={estilos.zoomValor}>{Math.round(zoom * 100)} %</span>
-            <button type="button" className={estilos.zoomBoton} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Math.round((z + 0.1) * 10) / 10))} aria-label="Acercar">
-              <Icon nombre="mas" tamano={16} />
-            </button>
+          <div className={estilos.pie}>
+            <div className={estilos.zoom} role="group" aria-label="Zoom del lienzo">
+              <button type="button" className={estilos.zoomBoton} disabled={zoom <= ZOOM_MIN} onClick={() => setZoom((z) => Math.max(ZOOM_MIN, Math.round((z - 0.1) * 10) / 10))} aria-label="Alejar">
+                <Icon nombre="menos" tamano={16} />
+              </button>
+              <span className={estilos.zoomValor}>{Math.round(zoom * 100)} %</span>
+              <button type="button" className={estilos.zoomBoton} disabled={zoom >= ZOOM_MAX} onClick={() => setZoom((z) => Math.min(ZOOM_MAX, Math.round((z + 0.1) * 10) / 10))} aria-label="Acercar">
+                <Icon nombre="mas" tamano={16} />
+              </button>
+            </div>
+            <p className={estilos.pista}>Arrastra nodos desde la paleta y suéltalos en el lienzo. Mueve los nodos para ordenarlos.</p>
           </div>
-          <p className={estilos.pista}>Arrastra nodos desde la paleta y suéltalos en el lienzo. Mueve los nodos para ordenarlos.</p>
         </div>
-
         {/* ---------------- Inspector ---------------- */}
         <aside className={estilos.inspector} aria-label="Nodo seleccionado">
           <AnimatePresence mode="wait" initial={false}>
@@ -465,6 +527,15 @@ export function EditorVisualFlujo() {
           </AnimatePresence>
         </aside>
       </div>
+      {fantasma
+        ? createPortal(
+            <div className={estilos.fantasma} style={{ left: fantasma.x, top: fantasma.y }} aria-hidden="true">
+              <Icon nombre={fantasma.plantilla.icono} tamano={16} />
+              {fantasma.plantilla.nombre}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

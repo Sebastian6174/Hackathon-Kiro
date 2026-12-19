@@ -50,7 +50,7 @@ Interfaz de escritorio de Señas Vivas basada en el diseño de Figma. Las tareas
   - _Requisitos: 1.6_
 - [x] 14. Cliente HTTP y mocks desde `contracts/openapi.yaml` (`api/types.ts`, `client.ts`, `mocks.ts`)
   - _Requisitos: 2.2, 3.3_
-- [ ] 15. Conectar Traducir, Registrar y Biblioteca con el backend real (punto de control 3:15)
+- [x] 15. Conectar Traducir, Registrar y Biblioteca con el backend real (punto de control 3:15)
   - _Requisitos: 2.1, 3.3, 4.1_
 
 ## Notes

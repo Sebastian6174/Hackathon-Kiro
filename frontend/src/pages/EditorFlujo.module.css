@@ -1,5 +1,6 @@
 /* Tarea 9 · spec frontend-app · pantalla "5 · Editor de flujo" (lista de pasos). */
 .pagina {
+  flex: 1 1 auto;
   min-height: 100%;
   padding: var(--content-pad-y) var(--content-pad-x);
   display: flex;
@@ -7,14 +8,20 @@
   gap: 28px;
 }
 .cuerpo {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
   gap: 48px;
-  align-items: flex-start;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
 }
 .pasos {
-  width: 540px;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
 }
@@ -180,8 +187,8 @@
   background: var(--color-accent-soft);
 }
 .panel {
-  width: 380px;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 32px;

@@ -10,6 +10,8 @@ export interface Mosaico {
   subtitulo: string;
   tipo: "sena" | "atajo";
   estado: EstadoSena;
+  /** Solo en señas del backend: cuántas validaciones lleva. */
+  validaciones?: number;
 }
 
 export interface Atajo {

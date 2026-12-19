@@ -25,6 +25,18 @@ Reparto y reglas de trabajo: [`docs/marco-de-trabajo.md`](docs/marco-de-trabajo.
 3. `pip install -r backend/requirements.txt` y `uvicorn backend.main:app --reload --port 8000`
 4. `npm --prefix frontend install` y `npm --prefix frontend run dev`
 
+## Ejecutar
+
+**Web**
+1. `docker compose up -d qdrant`
+2. `uvicorn backend.main:app --reload --port 8000`
+3. `npm --prefix frontend install` y `npm --prefix frontend run dev` (http://localhost:5173)
+
+**Escritorio (Windows)**
+1. Instala Rust con [rustup](https://rustup.rs) y las *Microsoft C++ Build Tools* (MSVC).
+2. `npm install` en la raíz y `npm --prefix frontend install`.
+3. `npm run escritorio` (en desarrollo) o `npm run escritorio:compilar` (instalador). El backend y Qdrant deben estar encendidos.
+
 ## Cómo usamos Kiro
 > TODO: completar con la skill `documentar-uso-kiro` antes de entregar. Solo uso real.
 

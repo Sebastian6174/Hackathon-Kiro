@@ -1,5 +1,6 @@
 /* Tarea 6 · spec frontend-app · pantalla "1 · Traducir": la cámara ocupa todo el ancho disponible. */
 .pagina {
+  flex: 1 1 auto;
   min-height: 100%;
   padding: var(--content-pad-y) var(--content-pad-x);
   display: flex;
@@ -173,4 +174,98 @@
 }
 .hora {
   color: var(--color-text-3);
+}
+
+/* ---------- Tarea 15: reconocimiento real ---------- */
+.ajusteFijo {
+  display: flex;
+  gap: 4px;
+}
+.glosasLista {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  letter-spacing: -0.01em;
+  color: var(--color-text);
+  text-transform: uppercase;
+}
+.glosa {
+  overflow-wrap: anywhere;
+}
+.separador {
+  color: var(--color-separator);
+  font-weight: 500;
+}
+.glosasError {
+  font-size: 13px;
+  color: var(--color-danger);
+}
+.fallo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-danger);
+  background: rgba(255, 107, 107, 0.08);
+  font-size: 13px;
+  color: var(--color-text);
+}
+.candidatos {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.candidato {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.candidatoGlosa {
+  font-weight: 600;
+  color: var(--color-text-2);
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.candidatoMejor {
+  color: var(--color-accent);
+}
+.candidatoValor {
+  text-align: right;
+  color: var(--color-text-soft);
+}
+.desconocida {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.desconocidaTitulo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--color-text);
+}
+.enlace {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.grabar:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }

@@ -1,4 +1,4 @@
-﻿// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
+// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
 import { AnimatePresence, motion } from "framer-motion";
 import { useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
@@ -6,6 +6,7 @@ import { Icon, type NombreIcono } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
 import { Casilla } from "../components/ui/Casilla";
+import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { Interruptor } from "../components/ui/Interruptor";
 import { CONFIANZA_MINIMA, TEXTO_MODO_ESCUCHA } from "../data/mock";
 import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
@@ -83,7 +84,11 @@ export function Atajos() {
       <div className={estilos.cuerpo}>
         <div className={estilos.lista}>
           {atajos.length === 0 ? (
-            <p className={estilos.vacio}>Aún no tienes atajos. Crea el primero con «+ Nuevo atajo».</p>
+            <EstadoVacio icono="rayo" titulo="Aún no tienes atajos" texto="Un atajo une un gesto tuyo con una acción o un flujo de varios pasos.">
+              <Boton variante="acento" onClick={() => navegar("/atajos/nuevo/aplicacion")}>
+                + Nuevo atajo
+              </Boton>
+            </EstadoVacio>
           ) : null}
           <AnimatePresence initial>
             {atajos.map((a, i) => (
@@ -116,16 +121,18 @@ export function Atajos() {
             ))}
           </AnimatePresence>
 
-          <motion.button
-            type="button"
-            className={estilos.anadir}
-            onClick={() => navegar("/atajos/nuevo/aplicacion")}
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.99 }}
-          >
-            <span className={estilos.anadirTexto}>+ Añadir atajo</span>
-            <span className={estilos.anadirNota}>· acción simple o flujo</span>
-          </motion.button>
+          {atajos.length > 0 ? (
+            <motion.button
+              type="button"
+              className={estilos.anadir}
+              onClick={() => navegar("/atajos/nuevo/aplicacion")}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.99 }}
+            >
+              <span className={estilos.anadirTexto}>+ Añadir atajo</span>
+              <span className={estilos.anadirNota}>· acción simple o flujo</span>
+            </motion.button>
+          ) : null}
         </div>
 
         <aside className={estilos.panel} aria-label="Ajustes de los atajos">

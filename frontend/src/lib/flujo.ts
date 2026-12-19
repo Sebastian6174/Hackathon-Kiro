@@ -90,3 +90,40 @@ export function rutaConexion(desde: NodoFlujo, hacia: NodoFlujo): RutaConexion {
     medio: { x: (sx + ex) / 2, y: (sy + ey) / 2 },
   };
 }
+
+// ------------------------------------------------------------ lienzo y arrastre desde la paleta
+export const MARGEN_LIENZO = 120;
+export const UMBRAL_ARRASTRE_PX = 5;
+
+/** El puntero se movió lo bastante para considerar que es un arrastre y no un clic. */
+export function superaUmbralArrastre(x0: number, y0: number, x1: number, y1: number): boolean {
+  return Math.hypot(x1 - x0, y1 - y0) >= UMBRAL_ARRASTRE_PX;
+}
+
+/** Tamaño del contenido del lienzo: el área visible (ya dividida por el zoom) o el extremo de los nodos más un margen. */
+export function dimensionesLienzo(
+  nodos: NodoFlujo[],
+  visible: { ancho: number; alto: number },
+  zoom: number,
+): { ancho: number; alto: number } {
+  const extremoX = nodos.reduce((m, n) => Math.max(m, n.x + ANCHO_NODO), 0) + MARGEN_LIENZO;
+  const extremoY = nodos.reduce((m, n) => Math.max(m, n.y + ALTO_NODO), 0) + MARGEN_LIENZO;
+  return {
+    ancho: Math.ceil(Math.max(visible.ancho / zoom, extremoX)),
+    alto: Math.ceil(Math.max(visible.alto / zoom, extremoY)),
+  };
+}
+
+/** Convierte una posición de pantalla en coordenadas del contenido, con scroll y zoom. */
+export function posicionEnLienzo(
+  clienteX: number,
+  clienteY: number,
+  caja: { left: number; top: number },
+  scroll: { x: number; y: number },
+  zoom: number,
+): { x: number; y: number } {
+  return {
+    x: (clienteX - caja.left + scroll.x) / zoom - ANCHO_NODO / 2,
+    y: (clienteY - caja.top + scroll.y) / zoom - ALTO_NODO / 2,
+  };
+}

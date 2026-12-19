@@ -1,7 +1,7 @@
 // Tarea 8 · spec frontend-app · pruebas de la lógica de los editores de flujo.
 import { describe, expect, it } from "vitest";
 import { FLUJO_INICIAL, PASOS_INICIALES, PLANTILLAS_NODO, PLANTILLAS_PASO } from "../data/mock";
-import { agregarNodo, agregarPaso, eliminarNodo, moverNodo, quitarPaso, rutaConexion } from "./flujo";
+import { agregarNodo, agregarPaso, ALTO_NODO, ANCHO_NODO, dimensionesLienzo, eliminarNodo, moverNodo, posicionEnLienzo, quitarPaso, rutaConexion, superaUmbralArrastre } from "./flujo";
 
 const plantillaEsperar = PLANTILLAS_NODO.find((p) => p.id === "esperar")!;
 
@@ -53,5 +53,22 @@ describe("nodos", () => {
     const ruta = rutaConexion(a!, b!);
     expect(ruta.d.startsWith("M 274 96")).toBe(true);
     expect(ruta.medio).toEqual({ x: 274, y: 116 });
+  });
+});
+
+describe("lienzo y arrastre", () => {
+  it("el umbral es de 5 px", () => {
+    expect(superaUmbralArrastre(0, 0, 3, 3)).toBe(false);
+    expect(superaUmbralArrastre(0, 0, 5, 0)).toBe(true);
+  });
+  it("las dimensiones cubren el área visible o los nodos", () => {
+    expect(dimensionesLienzo([], { ancho: 1000, alto: 600 }, 2)).toEqual({ ancho: 500, alto: 300 });
+    const lejos = dimensionesLienzo([{ id: "a", plantilla: "x", tipo: "", titulo: "", x: 2000, y: 0 }], { ancho: 800, alto: 600 }, 1);
+    expect(lejos.ancho).toBeGreaterThan(2000 + ANCHO_NODO);
+    expect(lejos.alto).toBe(600);
+  });
+  it("la posición considera scroll y zoom", () => {
+    const p = posicionEnLienzo(300, 200, { left: 100, top: 100 }, { x: 50, y: 0 }, 2);
+    expect(p).toEqual({ x: 125 - ANCHO_NODO / 2, y: 50 - ALTO_NODO / 2 });
   });
 });

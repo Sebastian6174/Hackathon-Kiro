@@ -1,6 +1,7 @@
 // Tarea 5 · spec frontend-app · pruebas de filtros y conteos de la Biblioteca.
 import { describe, expect, it } from "vitest";
 import { MOSAICOS_INICIALES, SENAS_OCULTAS } from "../data/mock";
+import type { Mosaico } from "../types";
 import { filtrarMosaicos, resumenBiblioteca, textoResumen } from "./biblioteca";
 
 describe("filtrarMosaicos", () => {
@@ -26,6 +27,21 @@ describe("filtrarMosaicos", () => {
 
   it("combina pestaña y búsqueda", () => {
     expect(filtrarMosaicos(MOSAICOS_INICIALES, "pendientes", "dolor")).toEqual([]);
+  });
+});
+
+describe("filtrarMosaicos con datos reales del backend", () => {
+  const reales: Mosaico[] = [
+    { id: "1", glosa: "DOLOR", subtitulo: "Cita médica", tipo: "sena", estado: "validada", validaciones: 2 },
+    { id: "2", glosa: "FIEBRE", subtitulo: "Cita médica · 1 de 2 validaciones", tipo: "sena", estado: "pendiente", validaciones: 1 },
+  ];
+  it("separa validadas y pendientes", () => {
+    expect(filtrarMosaicos(reales, "validadas", "").map((m) => m.glosa)).toEqual(["DOLOR"]);
+    expect(filtrarMosaicos(reales, "pendientes", "").map((m) => m.glosa)).toEqual(["FIEBRE"]);
+  });
+  it("el resumen sale solo de los datos, sin señas ocultas", () => {
+    expect(textoResumen(resumenBiblioteca(reales, { validadas: 0, pendientes: 0 }))).toBe("2 señas · 1 validadas · 1 pendientes");
+    expect(textoResumen(resumenBiblioteca([], { validadas: 0, pendientes: 0 }))).toBe("0 señas · 0 validadas · 0 pendientes");
   });
 });
 

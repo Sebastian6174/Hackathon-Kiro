@@ -320,3 +320,57 @@
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
+
+/* ---------- Tarea 15: estado vacío, cargando o con error ---------- */
+.vacio {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 24px;
+  text-align: center;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-surface-muted);
+}
+.vacioError {
+  border-color: var(--color-danger);
+  border-style: solid;
+  background: rgba(255, 107, 107, 0.06);
+}
+.vacioIcono {
+  width: 64px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+}
+.vacioError .vacioIcono {
+  color: var(--color-danger);
+}
+.vacioTitulo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 18px;
+  color: var(--color-text);
+}
+.vacioTexto {
+  max-width: 420px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+.vacioAccion {
+  margin-top: 8px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: center;
+}

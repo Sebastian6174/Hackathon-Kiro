@@ -20,7 +20,7 @@ export function AppShell() {
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={claveTransicion}
-            style={{ minHeight: "100%" }}
+            style={{ minHeight: "100%", display: "flex", flexDirection: "column" }}
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}

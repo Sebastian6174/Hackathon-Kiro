@@ -1,7 +1,12 @@
-﻿// Tarea 7 · spec frontend-app · pantalla "2 · Registrar seña": 5 muestras con la cámara y datos de la seña.
+// Tareas 7 y 15 · spec frontend-app · pantalla "2 · Registrar seña": 5 muestras reales de la cámara (solo puntos clave)
+// y guardado con POST /senas. El gesto de atajo todavía no tiene backend y se guarda solo en este equipo.
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { crearSena } from "../api/client";
+import type { Secuencia, SenaCreada } from "../api/types";
+import { usuarioActual } from "../api/usuario";
+import { useSignCapture } from "../camera/useSignCapture";
 import { CameraView } from "../components/camara/CameraView";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
@@ -10,59 +15,103 @@ import { CampoLinea } from "../components/ui/CampoLinea";
 import { Segmentado } from "../components/ui/Segmentado";
 import { Selector } from "../components/ui/Selector";
 import { CATEGORIAS } from "../data/mock";
+import { dominioDeCategoria, esFalloDeConexion, glosaValida, mensajeDeError, normalizarGlosa } from "../lib/senas";
 import { useAppState } from "../state/AppState";
 import estilos from "./RegistrarSena.module.css";
 
 const MUESTRAS_TOTALES = 5;
-const DURACION_MUESTRA_MS = 1600;
+const MENSAJE_CORTA = "Esa muestra fue muy corta o no se vieron tus manos, y no se contó. Grábala otra vez.";
+const MENSAJE_GLOSA = "La glosa solo puede tener letras, números, guion y guion bajo (hasta 40 caracteres).";
 
 type Uso = "palabra" | "gesto";
 
 export function RegistrarSena() {
   const navegar = useNavigate();
-  const { agregarSena, agregarAtajo, avisar } = useAppState();
+  const { agregarAtajo, avisar } = useAppState();
+  const captura = useSignCapture({ modo: "boton" });
+  const { onSegmento, onDescarte, grabando } = captura;
   const [uso, setUso] = useState<Uso>("palabra");
   const [glosa, setGlosa] = useState("");
   const [significa, setSignifica] = useState("");
   const [categoria, setCategoria] = useState<string>(CATEGORIAS[0]);
-  const [grabadas, setGrabadas] = useState(0);
-  const [grabando, setGrabando] = useState(false);
-  const temporizador = useRef<number | null>(null);
+  const [muestras, setMuestras] = useState<Secuencia[]>([]);
+  const [avisoMuestra, setAvisoMuestra] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [errorGuardar, setErrorGuardar] = useState<{ mensaje: string; conexion: boolean } | null>(null);
+  const [creada, setCreada] = useState<SenaCreada | null>(null);
 
-  useEffect(
-    () => () => {
-      if (temporizador.current !== null) window.clearTimeout(temporizador.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    const quitarSegmento = onSegmento((secuencia) => {
+      setAvisoMuestra(null);
+      setMuestras((previas) => (previas.length >= MUESTRAS_TOTALES ? previas : [...previas, secuencia]));
+    });
+    const quitarDescarte = onDescarte(() => {
+      setAvisoMuestra(MENSAJE_CORTA);
+    });
+    return () => {
+      quitarSegmento();
+      quitarDescarte();
+    };
+  }, [onSegmento, onDescarte]);
 
+  const grabadas = muestras.length;
   const completas = grabadas >= MUESTRAS_TOTALES;
   const muestraActual = Math.min(grabadas + 1, MUESTRAS_TOTALES);
   const esGesto = uso === "gesto";
 
-  const grabarMuestra = () => {
-    if (grabando || completas) return;
-    setGrabando(true);
-    temporizador.current = window.setTimeout(() => {
-      setGrabando(false);
-      setGrabadas((n) => Math.min(n + 1, MUESTRAS_TOTALES));
-    }, DURACION_MUESTRA_MS);
+  const alternarGrabacion = () => {
+    if (completas) return;
+    setAvisoMuestra(null);
+    if (grabando) captura.terminar();
+    else captura.iniciar();
   };
 
-  const puedeGuardar = completas && glosa.trim().length > 0;
+  const rehacer = () => {
+    setMuestras([]);
+    setAvisoMuestra(null);
+    setErrorGuardar(null);
+  };
 
-  const guardar = () => {
+  const glosaLimpia = normalizarGlosa(glosa);
+  const puedeGuardar = completas && glosa.trim().length > 0 && !guardando;
+
+  const guardar = async () => {
     if (!puedeGuardar) return;
+    setErrorGuardar(null);
     if (esGesto) {
       agregarAtajo(glosa.trim(), significa.trim() || "Sin acción asignada");
-      avisar(`Gesto «${glosa.trim()}» guardado`);
+      avisar(`Gesto «${glosa.trim()}» guardado solo en este equipo.`);
       navegar("/atajos");
       return;
     }
-    agregarSena(glosa, significa);
-    avisar(`Seña «${glosa.trim().toUpperCase()}» guardada. Queda pendiente de validación.`);
-    navegar("/biblioteca");
+    if (!glosaValida(glosaLimpia)) {
+      setErrorGuardar({ mensaje: MENSAJE_GLOSA, conexion: false });
+      return;
+    }
+    setGuardando(true);
+    try {
+      const r = await crearSena({ glosa: glosaLimpia, dominio: dominioDeCategoria(categoria), grabaciones: muestras }, usuarioActual());
+      if (r.advertencias.length > 0) {
+        setCreada(r);
+      } else {
+        avisar(`Seña «${r.glosa}» guardada. Queda pendiente de validación.`);
+        navegar("/biblioteca");
+      }
+    } catch (e) {
+      setErrorGuardar({ mensaje: mensajeDeError(e, "No se pudo guardar la seña."), conexion: esFalloDeConexion(e) });
+    } finally {
+      setGuardando(false);
+    }
   };
+
+  const estadoCamara = (() => {
+    if (captura.error) return captura.error;
+    if (captura.cargando) return "Cargando el modelo de manos…";
+    if (!captura.listo) return "Activa la cámara para grabar.";
+    if (grabando) return captura.manosDetectadas === 0 ? "No veo tus manos. Ponlas frente a la cámara." : "Grabando. Pulsa otra vez al terminar la seña.";
+    if (completas) return "Ya tienes las 5 muestras.";
+    return "Pulsa el botón, haz la seña y vuelve a pulsarlo al terminar.";
+  })();
 
   return (
     <div className={estilos.pagina}>
@@ -70,7 +119,13 @@ export function RegistrarSena() {
 
       <div className={estilos.cuerpo}>
         <div className={estilos.columnaGrabacion}>
-          <CameraView variante="registrar" rotuloExtra={grabando ? "grabando" : undefined}>
+          <CameraView
+            variante="registrar"
+            rotuloExtra={grabando ? "grabando" : undefined}
+            videoRef={captura.videoRef}
+            cuadro={captura.ultimoCuadro}
+            cargandoModelo={captura.cargando}
+          >
             <AnimatePresence mode="wait" initial={false}>
               {completas ? (
                 <motion.span
@@ -104,9 +159,10 @@ export function RegistrarSena() {
             <motion.button
               type="button"
               className={estilos.grabar}
-              onClick={grabarMuestra}
-              disabled={completas}
-              aria-label={grabando ? "Grabando muestra" : "Grabar muestra"}
+              onClick={alternarGrabacion}
+              disabled={completas || (!grabando && !captura.listo)}
+              aria-pressed={grabando}
+              aria-label={grabando ? "Terminar la muestra" : "Grabar muestra"}
               whileHover={completas ? undefined : { scale: 1.06 }}
               whileTap={completas ? undefined : { scale: 0.92 }}
             >
@@ -142,6 +198,19 @@ export function RegistrarSena() {
               <p className={estilos.leyenda}>
                 {grabadas} de {MUESTRAS_TOTALES} muestras grabadas
               </p>
+              <p className={captura.error ? estilos.error : estilos.leyenda} role={captura.error ? "alert" : "status"}>
+                {estadoCamara}
+              </p>
+              {avisoMuestra ? (
+                <p className={estilos.error} role="alert">
+                  {avisoMuestra}
+                </p>
+              ) : null}
+              {grabadas > 0 ? (
+                <button type="button" className={estilos.rehacer} onClick={rehacer} disabled={grabando}>
+                  Rehacer las muestras
+                </button>
+              ) : null}
             </div>
           </div>
         </div>
@@ -163,26 +232,47 @@ export function RegistrarSena() {
             variante="glosa"
             placeholder={esGesto ? "Ej.: PALMA ARRIBA" : "Ej.: MEDICINA"}
           />
-          <CampoLinea
-            etiqueta={esGesto ? "Qué hace" : "Significa"}
-            valor={significa}
-            onChange={setSignifica}
-            placeholder={esGesto ? "Ej.: abrir Google Chrome" : "Ej.: medicina, medicamento"}
-          />
-          <Selector etiqueta="Categoría" opciones={CATEGORIAS} valor={categoria} onChange={setCategoria} />
+          {esGesto ? (
+            <CampoLinea etiqueta="Qué hace" valor={significa} onChange={setSignifica} placeholder="Ej.: abrir Google Chrome" />
+          ) : (
+            <Selector etiqueta="Categoría" opciones={CATEGORIAS} valor={categoria} onChange={setCategoria} />
+          )}
           <p className={estilos.nota}>
             {esGesto
-              ? "Un gesto de atajo es solo tuyo y no forma parte de la LSC. Se guarda como puntos clave, nunca video."
+              ? "Un gesto de atajo es solo tuyo y no forma parte de la LSC. Se guarda solo en este equipo por ahora."
               : "Se guarda solo como puntos clave, nunca video. Queda pendiente hasta que otra persona sorda la valide."}
           </p>
+          {errorGuardar ? (
+            <div className={estilos.errorCaja} role="alert">
+              <span>{errorGuardar.mensaje}</span>
+              {errorGuardar.conexion ? (
+                <Boton variante="acento" compacto icono="regrabar" onClick={() => void guardar()}>
+                  Reintentar
+                </Boton>
+              ) : null}
+            </div>
+          ) : null}
+          {creada ? (
+            <div className={estilos.avisosCaja} role="status">
+              <p className={estilos.avisosTitulo}>Seña «{creada.glosa}» guardada. Queda pendiente de validación.</p>
+              <ul className={estilos.avisosLista}>
+                {creada.advertencias.map((a) => (
+                  <li key={a}>{a}</li>
+                ))}
+              </ul>
+              <Boton variante="claro" compacto onClick={() => navegar("/biblioteca")}>
+                Ir a la Biblioteca
+              </Boton>
+            </div>
+          ) : null}
           <div className={estilos.acciones}>
             <Boton
               variante="claro"
-              disabled={!puedeGuardar}
-              onClick={guardar}
+              disabled={!puedeGuardar || creada !== null}
+              onClick={() => void guardar()}
               title={puedeGuardar ? undefined : "Graba las 5 muestras y escribe la glosa para guardar"}
             >
-              {esGesto ? "Guardar gesto" : "Guardar seña"}
+              {guardando ? "Guardando…" : esGesto ? "Guardar gesto" : "Guardar seña"}
             </Boton>
             <Boton variante="fantasma" onClick={() => navegar("/biblioteca")}>
               Cancelar

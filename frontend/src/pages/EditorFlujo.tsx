@@ -1,10 +1,11 @@
-﻿// Tarea 9 · spec frontend-app · pantalla "5 · Editor de flujo": pasos en orden y catálogo de acciones disponibles.
+// Tarea 9 · spec frontend-app · pantalla "5 · Editor de flujo": pasos en orden y catálogo de acciones disponibles.
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
+import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { DATOS_DEMO } from "../data/config";
 import { PASOS_INICIALES, PLANTILLAS_PASO } from "../data/mock";
 import { agregarPaso, quitarPaso } from "../lib/flujo";
@@ -164,9 +165,17 @@ export function EditorFlujo() {
             })}
           </AnimatePresence>
 
-          <motion.button layout type="button" className={estilos.anadirPaso} onClick={() => anadir(5)} whileTap={{ scale: 0.97 }}>
-            + Añadir paso
-          </motion.button>
+          {pasos.length === 0 ? (
+            <EstadoVacio icono="flujos" titulo="Este flujo no tiene pasos" texto="Elige una acción de la lista de la derecha o añade un primer paso.">
+              <Boton variante="acento" onClick={() => anadir(5)}>
+                + Añadir paso
+              </Boton>
+            </EstadoVacio>
+          ) : (
+            <motion.button layout type="button" className={estilos.anadirPaso} onClick={() => anadir(5)} whileTap={{ scale: 0.97 }}>
+              + Añadir paso
+            </motion.button>
+          )}
         </div>
 
         <aside className={estilos.panel} aria-label="Acciones disponibles">

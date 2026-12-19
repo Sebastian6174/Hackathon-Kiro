@@ -16,6 +16,8 @@ import type {
 
 export const URL_API_POR_DEFECTO = "http://localhost:8000";
 export const TIEMPO_MAXIMO_MS = 3000;
+/** Llamadas que mueven más datos o esperan al LLM y a Polly: enviar 5 grabaciones, formar la frase y sintetizar voz. */
+export const TIEMPO_LARGO_MS = 10000;
 
 const MENSAJE_RED = "No pudimos conectar con el servidor. Revisa que esté encendido e inténtalo de nuevo.";
 const MENSAJE_TIEMPO = "El servidor tardó demasiado en responder. Inténtalo de nuevo.";
@@ -55,6 +57,8 @@ interface Opciones {
   cuerpo?: unknown;
   usuarioId?: string;
   consulta?: Record<string, string | undefined>;
+  /** Tiempo máximo de esta llamada; por defecto TIEMPO_MAXIMO_MS. */
+  tiempoMaximoMs?: number;
 }
 
 function esError(valor: unknown): valor is { codigo: string; mensaje: string } {
@@ -78,7 +82,7 @@ async function leerError(respuesta: Response): Promise<ErrorApi> {
 
 async function pedir(ruta: string, opciones: Opciones = {}): Promise<Response> {
   const control = new AbortController();
-  const temporizador = setTimeout(() => control.abort(), TIEMPO_MAXIMO_MS);
+  const temporizador = setTimeout(() => control.abort(), opciones.tiempoMaximoMs ?? TIEMPO_MAXIMO_MS);
   const encabezados: Record<string, string> = {};
   if (opciones.cuerpo !== undefined) encabezados["Content-Type"] = "application/json";
   if (opciones.usuarioId !== undefined) encabezados["X-Usuario-Id"] = opciones.usuarioId;
@@ -114,7 +118,7 @@ export async function reconocer(secuencia: Secuencia): Promise<ResultadoReconoce
 
 export async function crearSena(nueva: SenaNueva, usuarioId: string): Promise<SenaCreada> {
   if (MODO_DEMO) return mocks.senaCreada;
-  return pedirJson<SenaCreada>("/senas", { metodo: "POST", cuerpo: nueva, usuarioId });
+  return pedirJson<SenaCreada>("/senas", { metodo: "POST", cuerpo: nueva, usuarioId, tiempoMaximoMs: TIEMPO_LARGO_MS });
 }
 
 export async function listarSenas(filtro: FiltroSenas = {}): Promise<Sena[]> {
@@ -134,12 +138,12 @@ export async function obtenerReferencia(id: string): Promise<Secuencia> {
 
 export async function formarFrase(peticion: PeticionFrase): Promise<Frase> {
   if (MODO_DEMO) return mocks.frase;
-  return pedirJson<Frase>("/frase", { metodo: "POST", cuerpo: peticion });
+  return pedirJson<Frase>("/frase", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
 }
 
 /** Devuelve el audio MP3. Si responde 503 (voz_no_disponible) la app usa speechSynthesis. */
 export async function sintetizarVoz(peticion: PeticionVoz): Promise<Blob> {
   if (MODO_DEMO) throw new ErrorApi("voz_no_disponible", "La voz del servidor no está disponible; usa la del navegador.", 503);
-  const respuesta = await pedir("/voz", { metodo: "POST", cuerpo: peticion });
+  const respuesta = await pedir("/voz", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
   return respuesta.blob();
 }

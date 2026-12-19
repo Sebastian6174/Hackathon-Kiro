@@ -1,38 +1,165 @@
-// Tarea 6 · spec frontend-app · pantalla "1 · Traducir": cámara, glosas reconocidas y frase en español.
-// No hay datos inventados: hasta que el reconocimiento esté conectado (tareas 13 a 15), la frase se puede escribir con «Corregir».
+// Tareas 6 y 15 · spec frontend-app · pantalla "1 · Traducir": cámara real, reconocimiento de señas con el backend,
+// frase en español (LLM) y lectura en voz alta. Sin datos de ejemplo: si el backend no responde se muestra el error.
 import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { ErrorApi, formarFrase, reconocer } from "../api/client";
+import type { ResultadoReconocer, Secuencia } from "../api/types";
+import { useSignCapture } from "../camera/useSignCapture";
 import { CameraView } from "../components/camara/CameraView";
 import { PageHeader } from "../components/layout/PageHeader";
+import { BarraValor } from "../components/ui/BarraValor";
 import { Boton } from "../components/ui/Boton";
+import { agregarGlosa, esFalloDeConexion, mejorCandidato, mensajeDeError } from "../lib/senas";
+import { formatearDecimal } from "../lib/texto";
 import { detenerVoz, hablar } from "../speech/speak";
 import { useAppState } from "../state/AppState";
 import estilos from "./Traducir.module.css";
 
-const VOCES = ["Natural · es-CO", "Clara · es-MX", "Suave · es-ES"] as const;
-const FINES_DE_SENA = ["pausa", "botón"] as const;
+interface Fallo {
+  mensaje: string;
+  /** Si hay, se muestra «Reintentar». */
+  reintentar?: () => void;
+}
+
+const MENSAJE_CORTA = "La seña fue muy corta, repítela.";
 
 export function Traducir() {
   const { historial, agregarHistorial, avisar } = useAppState();
+  const captura = useSignCapture({ modo: "pausa" });
+  const { onSegmento, onDescarte } = captura;
+
   const [capturando, setCapturando] = useState(false);
-  const [voz, setVoz] = useState(0);
-  const [finDeSena, setFinDeSena] = useState(0);
+  const [glosas, setGlosas] = useState<string[]>([]);
+  const [ultimo, setUltimo] = useState<ResultadoReconocer | null>(null);
+  const [reconociendo, setReconociendo] = useState(false);
   const [frase, setFrase] = useState("");
-  const [editando, setEditando] = useState(false);
+  const [formando, setFormando] = useState(false);
   const [leyendo, setLeyendo] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  const campo = useRef<HTMLTextAreaElement>(null);
+  const [fallo, setFallo] = useState<Fallo | null>(null);
+
+  const capturandoRef = useRef(false);
+  const glosasRef = useRef<string[]>([]);
+  const cola = useRef<Promise<void>>(Promise.resolve());
+  const montado = useRef(true);
 
   useEffect(() => {
-    if (editando) campo.current?.focus();
-  }, [editando]);
+    montado.current = true;
+    return () => {
+      montado.current = false;
+      detenerVoz();
+    };
+  }, []);
 
-  useEffect(() => detenerVoz, []);
+  const fijarGlosas = (siguientes: string[]) => {
+    glosasRef.current = siguientes;
+    setGlosas(siguientes);
+  };
 
+  // ---------------------------------------------------------------- frase
+  const formar = async (): Promise<void> => {
+    const lista = glosasRef.current;
+    if (lista.length === 0) return;
+    setFormando(true);
+    setFallo(null);
+    try {
+      const r = await formarFrase({ glosas: lista });
+      if (!montado.current) return;
+      setFrase(r.frase);
+      agregarHistorial(r.frase);
+    } catch (e) {
+      if (!montado.current) return;
+      setFallo({
+        mensaje: esFalloDeConexion(e)
+          ? "No pudimos conectar con el servidor para formar la frase."
+          : mensajeDeError(e, "No se pudo formar la frase."),
+        reintentar: () => void accionesRef.current.formar(),
+      });
+    } finally {
+      if (montado.current) setFormando(false);
+    }
+  };
+
+  // ---------------------------------------------------------------- reconocimiento
+  const reconocerSecuencia = async (secuencia: Secuencia): Promise<void> => {
+    if (!montado.current) return;
+    setReconociendo(true);
+    try {
+      const r = await reconocer(secuencia);
+      if (!montado.current) return;
+      setUltimo(r);
+      setFallo(null);
+      const mejor = mejorCandidato(r.estado, r.candidatos);
+      if (mejor) fijarGlosas(agregarGlosa(glosasRef.current, mejor.glosa));
+    } catch (e) {
+      if (!montado.current) return;
+      if (e instanceof ErrorApi && e.codigo === "secuencia_corta") {
+        setFallo({ mensaje: MENSAJE_CORTA });
+      } else {
+        setFallo({
+          mensaje: esFalloDeConexion(e)
+            ? "No pudimos conectar con el servidor. Revisa que esté encendido."
+            : mensajeDeError(e, "No se pudo reconocer la seña."),
+          reintentar: () => {
+            cola.current = cola.current.then(() => accionesRef.current.reconocerSecuencia(secuencia));
+          },
+        });
+      }
+    } finally {
+      if (montado.current) setReconociendo(false);
+    }
+  };
+
+  // Los receptores de la cámara usan siempre la versión más reciente de estas funciones.
+  const accionesRef = useRef({ formar, reconocerSecuencia });
+  useEffect(() => {
+    accionesRef.current = { formar, reconocerSecuencia };
+  });
+
+  useEffect(() => {
+    const quitarSegmento = onSegmento((secuencia) => {
+      if (!capturandoRef.current) return;
+      cola.current = cola.current.then(() => accionesRef.current.reconocerSecuencia(secuencia));
+    });
+    const quitarDescarte = onDescarte(() => {
+      if (capturandoRef.current) setFallo({ mensaje: MENSAJE_CORTA });
+    });
+    return () => {
+      quitarSegmento();
+      quitarDescarte();
+    };
+  }, [onSegmento, onDescarte]);
+
+  const alternarCaptura = () => {
+    if (capturando) {
+      capturandoRef.current = false;
+      setCapturando(false);
+      // Espera a que terminen los reconocimientos en curso y forma la frase con lo capturado.
+      cola.current = cola.current.then(() => (montado.current ? accionesRef.current.formar() : undefined));
+    } else {
+      capturandoRef.current = true;
+      setCapturando(true);
+      setFallo(null);
+    }
+  };
+
+  const limpiar = () => {
+    detenerVoz();
+    setLeyendo(false);
+    fijarGlosas([]);
+    setFrase("");
+    setUltimo(null);
+    setFallo(null);
+  };
+
+  // ---------------------------------------------------------------- voz y copia
   const leerEnVozAlta = () => {
     if (!frase.trim()) return;
     setLeyendo(true);
-    hablar(frase, () => setLeyendo(false));
+    void hablar(frase, () => {
+      if (montado.current) setLeyendo(false);
+    });
   };
 
   const copiar = async () => {
@@ -47,11 +174,19 @@ export function Traducir() {
     }
   };
 
-  const terminarEdicion = () => {
-    setEditando(false);
-    const limpia = frase.trim();
-    if (limpia) agregarHistorial(limpia);
-  };
+  // ---------------------------------------------------------------- mensajes de estado de la captura
+  const estadoCaptura = (() => {
+    if (!capturando) return "Pulsa el botón para empezar a capturar.";
+    if (captura.error) return captura.error;
+    if (captura.cargando) return "Cargando el modelo de manos…";
+    if (!captura.listo) return "Esperando la cámara…";
+    if (reconociendo) return "Reconociendo la seña…";
+    if (captura.manosDetectadas === 0) return "No veo tus manos. Ponlas frente a la cámara.";
+    return "Haz una seña y baja las manos para terminarla.";
+  })();
+  const hayProblemaCaptura = capturando && captura.error !== null;
+  const mejor = ultimo ? mejorCandidato(ultimo.estado, ultimo.candidatos) : null;
+  const desconocida = ultimo?.estado === "desconocida";
 
   return (
     <div className={estilos.pagina}>
@@ -60,29 +195,33 @@ export function Traducir() {
         titulo="Traducir"
         acciones={
           <div className={estilos.ajustesRapidos}>
-            <button type="button" className={estilos.ajuste} onClick={() => setVoz((v) => (v + 1) % VOCES.length)} aria-label={`Voz de salida: ${VOCES[voz]}. Cambiar`}>
-              <span className={estilos.ajusteNombre}>Voz de salida:</span>
-              <span className={estilos.ajusteValor}>{VOCES[voz]}</span>
-            </button>
-            <button type="button" className={estilos.ajuste} onClick={() => setFinDeSena((v) => (v + 1) % FINES_DE_SENA.length)} aria-label={`Fin de seña: ${FINES_DE_SENA[finDeSena]}. Cambiar`}>
+            <span className={estilos.ajusteFijo}>
               <span className={estilos.ajusteNombre}>Fin de seña:</span>
-              <span className={estilos.ajusteValor}>{FINES_DE_SENA[finDeSena]}</span>
-            </button>
+              <span className={estilos.ajusteValor}>pausa de 0,6 s</span>
+            </span>
           </div>
         }
       />
 
       <div className={estilos.cuerpo}>
         <div className={estilos.columnaCamara}>
-          <CameraView variante="traducir" rotuloExtra={capturando ? "capturando" : "en pausa"} />
+          <CameraView
+            variante="traducir"
+            rotuloExtra={capturando ? "capturando" : "en pausa"}
+            videoRef={captura.videoRef}
+            cuadro={captura.ultimoCuadro}
+            cargandoModelo={captura.cargando}
+          />
 
           <div className={estilos.captura}>
             <motion.button
               type="button"
               className={estilos.grabar}
-              onClick={() => setCapturando((v) => !v)}
+              onClick={alternarCaptura}
+              disabled={!capturando && !captura.listo}
               aria-pressed={capturando}
               aria-label={capturando ? "Detener la captura" : "Empezar a capturar señas"}
+              title={!capturando && !captura.listo ? "Activa la cámara y espera a que cargue el modelo" : undefined}
               whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.92 }}
             >
@@ -107,55 +246,94 @@ export function Traducir() {
 
             <div className={estilos.glosasBloque}>
               <p className="rotulo">{capturando ? "Capturando · glosas reconocidas" : "Glosas reconocidas"}</p>
-              <p className={estilos.glosasVacio} aria-live="polite">
-                {capturando
-                  ? "Haz una seña frente a la cámara."
-                  : "Pulsa el botón para empezar a capturar."}
+              {glosas.length > 0 ? (
+                <p className={estilos.glosasLista} aria-live="polite">
+                  {glosas.map((g, i) => (
+                    <Fragment key={`${i}-${g}`}>
+                      {i > 0 ? (
+                        <span className={estilos.separador} aria-hidden="true">
+                          /
+                        </span>
+                      ) : null}
+                      <motion.span className={estilos.glosa} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+                        {g}
+                      </motion.span>
+                    </Fragment>
+                  ))}
+                </p>
+              ) : null}
+              <p className={hayProblemaCaptura ? estilos.glosasError : estilos.glosasVacio} role={hayProblemaCaptura ? "alert" : "status"}>
+                {estadoCaptura}
               </p>
             </div>
           </div>
+
+          {fallo ? (
+            <div className={estilos.fallo} role="alert">
+              <span>{fallo.mensaje}</span>
+              {fallo.reintentar ? (
+                <Boton variante="acento" compacto icono="regrabar" onClick={fallo.reintentar}>
+                  Reintentar
+                </Boton>
+              ) : null}
+            </div>
+          ) : null}
+
+          {ultimo ? (
+            <div className={estilos.bloque}>
+              <p className="rotulo">{desconocida ? "Última seña" : "Más parecidas a la última seña"}</p>
+              {desconocida ? (
+                <div className={estilos.desconocida}>
+                  <p className={estilos.desconocidaTitulo}>No conozco esta seña</p>
+                  <Link to="/registrar" className={estilos.enlace}>
+                    Enséñamela
+                  </Link>
+                </div>
+              ) : (
+                <ul className={estilos.candidatos}>
+                  {ultimo.candidatos.map((c) => (
+                    <li key={c.sena_id} className={estilos.candidato}>
+                      <span className={[estilos.candidatoGlosa, c.sena_id === mejor?.sena_id ? estilos.candidatoMejor : ""].join(" ")}>{c.glosa}</span>
+                      <BarraValor valor={c.confianza} alto={4} etiqueta={`Confianza de ${c.glosa}`} />
+                      <span className={estilos.candidatoValor}>{formatearDecimal(c.confianza)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className={estilos.nota}>
+                Una seña se acepta cuando su distancia coseno es de {formatearDecimal(ultimo.umbral)} o menos, es decir, con una confianza de{" "}
+                {formatearDecimal(1 - ultimo.umbral)} o más. Si no llega, el sistema dice que no la conoce.
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <div className={estilos.columnaTraduccion}>
           <div className={estilos.traduccion}>
             <p className="rotulo">Traducción</p>
-            {editando ? (
-              <textarea
-                ref={campo}
-                className={[estilos.frase, estilos.fraseEditable].join(" ")}
-                rows={3}
-                value={frase}
-                placeholder="Escribe la frase…"
-                aria-label="Escribir o corregir la frase"
-                onChange={(e) => setFrase(e.target.value)}
-                onBlur={terminarEdicion}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    terminarEdicion();
-                  }
-                  if (e.key === "Escape") setEditando(false);
-                }}
-              />
-            ) : frase ? (
-              <motion.p className={estilos.frase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
+            {frase ? (
+              <motion.p className={estilos.frase} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} aria-live="polite">
                 {frase}
               </motion.p>
             ) : (
-              <p className={estilos.fraseVacia}>Aquí aparecerá la traducción de tus señas.</p>
+              <p className={estilos.fraseVacia}>
+                {formando ? "Formando la frase…" : "Aquí aparecerá la traducción de tus señas."}
+              </p>
             )}
             <div className={estilos.acciones}>
+              <Boton variante="acento" compacto disabled={glosas.length === 0 || formando} onClick={() => void formar()}>
+                {formando ? "Formando…" : "Formar frase"}
+              </Boton>
               <Boton variante="claro" compacto icono={leyendo ? "volumen" : undefined} disabled={!frase.trim()} onClick={leerEnVozAlta}>
                 {leyendo ? "Leyendo…" : "Leer en voz alta"}
               </Boton>
-              <Boton variante="fantasma" compacto disabled={!frase.trim()} onClick={copiar}>
+              <Boton variante="fantasma" compacto disabled={!frase.trim()} onClick={() => void copiar()}>
                 {copiado ? "¡Copiado!" : "Copiar"}
               </Boton>
-              <Boton variante="fantasma" compacto onClick={() => (editando ? terminarEdicion() : setEditando(true))}>
-                {editando ? "Listo" : frase ? "Corregir" : "Escribir"}
+              <Boton variante="fantasma" compacto disabled={glosas.length === 0 && !frase && !ultimo} onClick={limpiar}>
+                Limpiar
               </Boton>
             </div>
-            <p className={estilos.nota}>El reconocimiento automático de señas todavía no está conectado. Mientras tanto puedes escribir la frase.</p>
           </div>
 
           {historial.length > 0 ? (

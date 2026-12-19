@@ -1,5 +1,6 @@
-﻿/* Tarea 7 · spec frontend-app · pantalla "2 · Registrar seña" (medidas de Figma). */
+/* Tarea 7 · spec frontend-app · pantalla "2 · Registrar seña" (medidas de Figma). */
 .pagina {
+  flex: 1 1 auto;
   min-height: 100%;
   padding: var(--content-pad-y) var(--content-pad-x);
   display: flex;
@@ -110,3 +111,59 @@
   gap: 10px;
 }
 
+
+/* ---------- Tarea 15: grabación real y guardado ---------- */
+.error {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-danger);
+}
+.rehacer {
+  align-self: flex-start;
+  font-size: 12px;
+  color: var(--color-text-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transition: color 0.2s;
+}
+.rehacer:hover:not(:disabled) {
+  color: var(--color-text);
+}
+.rehacer:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.errorCaja {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-danger);
+  background: rgba(255, 107, 107, 0.08);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text);
+}
+.avisosCaja {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent-soft);
+  font-size: 12px;
+  color: var(--color-text);
+}
+.avisosTitulo {
+  font-weight: 600;
+}
+.avisosLista {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.5;
+  color: var(--color-text-soft);
+}

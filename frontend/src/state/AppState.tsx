@@ -1,4 +1,4 @@
-﻿// Tarea 5 · spec frontend-app · estado compartido entre pantallas (datos de ejemplo mientras no hay backend).
+// Tareas 5 y 15 · spec frontend-app · estado compartido entre pantallas. Las señas viven en el backend; aquí solo quedan atajos y gestos locales.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { DATOS_DEMO } from "../data/config";
 import { ATAJOS_INICIALES, HISTORIAL_DEMO, MOSAICOS_INICIALES } from "../data/mock";
@@ -12,8 +12,6 @@ interface EstadoApp {
   modoEscucha: boolean;
   aviso: { id: number; texto: string } | null;
   avisar: (texto: string) => void;
-  agregarSena: (glosa: string, significados: string) => void;
-  validarSena: (id: string) => void;
   agregarAtajo: (nombre: string, descripcion: string, esFlujo?: boolean) => void;
   alternarAtajo: (id: string) => void;
   agregarHistorial: (texto: string) => void;
@@ -27,7 +25,7 @@ function crearId(prefijo: string): string {
 }
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
-  const [mosaicos, setMosaicos] = useState<Mosaico[]>(DATOS_DEMO ? MOSAICOS_INICIALES : []);
+  const [mosaicos, setMosaicos] = useState<Mosaico[]>(DATOS_DEMO ? MOSAICOS_INICIALES.filter((m) => m.tipo === "atajo") : []);
   const [atajos, setAtajos] = useState<Atajo[]>(DATOS_DEMO ? ATAJOS_INICIALES : []);
   const [historial, setHistorial] = useState<EntradaHistorial[]>(DATOS_DEMO ? HISTORIAL_DEMO : []);
   const [modoEscucha, setModoEscucha] = useState(true);
@@ -46,22 +44,6 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
-
-  const agregarSena = useCallback((glosa: string, significados: string) => {
-    const limpia = glosa.trim().toUpperCase();
-    if (!limpia) return;
-    setMosaicos((previos) => [
-      ...previos,
-      { id: crearId("sena"), glosa: limpia, subtitulo: "Pendiente de validación", tipo: "sena", estado: "pendiente" },
-    ]);
-    void significados;
-  }, []);
-
-  const validarSena = useCallback((id: string) => {
-    setMosaicos((previos) =>
-      previos.map((m) => (m.id === id ? { ...m, estado: "validada", subtitulo: m.glosa.toLowerCase() } : m)),
-    );
-  }, []);
 
   const agregarAtajo = useCallback((nombre: string, descripcion: string, esFlujo = false) => {
     const id = crearId("atajo");
@@ -90,14 +72,12 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       modoEscucha,
       aviso,
       avisar,
-      agregarSena,
-      validarSena,
       agregarAtajo,
       alternarAtajo,
       agregarHistorial,
       alternarModoEscucha,
     }),
-    [mosaicos, atajos, historial, modoEscucha, aviso, avisar, agregarSena, validarSena, agregarAtajo, alternarAtajo, agregarHistorial, alternarModoEscucha],
+    [mosaicos, atajos, historial, modoEscucha, aviso, avisar, agregarAtajo, alternarAtajo, agregarHistorial, alternarModoEscucha],
   );
 
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
