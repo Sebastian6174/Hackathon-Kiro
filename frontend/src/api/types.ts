@@ -114,13 +114,13 @@ export interface AccionWebhook {
   tipo: "webhook";
   url: string;
   metodo?: "POST" | "GET";
-  cuerpo?: Record<string, string>;
+  cuerpo?: Record<string, string> | null;
 }
 /** Un paso de pipeline no puede ser otro pipeline. */
 export type PasoPipeline = AccionTexto | AccionUrl | AccionWebhook;
 export interface AccionPipeline {
   tipo: "pipeline";
-  nombre?: string;
+  nombre?: string | null;
   /** De 1 a 5 pasos */
   pasos: PasoPipeline[];
 }
@@ -169,7 +169,7 @@ export interface ResultadoUrl {
 export interface ResultadoWebhook {
   tipo: "webhook";
   ok: boolean;
-  codigo_http: number | null;
+  codigo_http?: number | null;
 }
 export interface ResultadoPipeline {
   tipo: "pipeline";

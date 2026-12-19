@@ -239,3 +239,14 @@
   line-height: 16px;
   color: var(--color-text-2);
 }
+
+/* Tarea 15 · contenido editable de un paso */
+input.pasoCodigo {
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-item);
+}

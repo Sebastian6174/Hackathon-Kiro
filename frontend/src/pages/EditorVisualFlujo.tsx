@@ -1,10 +1,13 @@
-// Tareas 10 y 15 · spec frontend-app · pantalla "7 · Editor visual de flujo": paleta de nodos, lienzo arrastrable e inspector.
+﻿// Tareas 10 y 15 · spec frontend-app · pantalla "7 · Editor visual de flujo": paleta de nodos, lienzo arrastrable e inspector.
 // El lienzo ocupa todo el área visible y la paleta se arrastra con eventos de puntero (el arrastrar y soltar nativo de HTML5
 // lo intercepta WebView2 en la app de escritorio de Tauri en Windows).
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { asociarAccion, listarGestos } from "../api/client";
+import type { Gesto } from "../api/types";
+import { usuarioActual } from "../api/usuario";
 import { Icon } from "../components/icons/Icon";
 import { Boton } from "../components/ui/Boton";
 import { CampoLinea } from "../components/ui/CampoLinea";
@@ -13,6 +16,8 @@ import { Selector } from "../components/ui/Selector";
 import { DATOS_DEMO } from "../data/config";
 import { FLUJO_INICIAL, PLANTILLAS_NODO } from "../data/mock";
 import { ALTO_NODO, ANCHO_NODO, agregarNodo, dimensionesLienzo, eliminarNodo, moverNodo, posicionEnLienzo, renombrarNodo, rutaConexion, superaUmbralArrastre } from "../lib/flujo";
+import { ETIQUETA_NO_DISPONIBLE, armarPipeline, esDisponible } from "../lib/accionFlujo";
+import { mensajePlayground } from "../lib/playground";
 import { normalizar } from "../lib/texto";
 import { useAppState } from "../state/AppState";
 import type { CategoriaNodo, EstadoFlujo, NodoFlujo, PlantillaNodo } from "../types";
@@ -71,7 +76,10 @@ function recorrido(flujo: EstadoFlujo): string[] {
 }
 
 export function EditorVisualFlujo() {
-  const { atajos, avisar } = useAppState();
+  const { avisar } = useAppState();
+  const navegar = useNavigate();
+  const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [guardando, setGuardando] = useState(false);
   const [flujo, setFlujo] = useState<EstadoFlujo>(DATOS_DEMO ? FLUJO_INICIAL : FLUJO_VACIO);
   const [seleccionado, setSeleccionado] = useState<string | null>(DATOS_DEMO ? "n3" : "n1");
   const [zoom, setZoom] = useState(1);
@@ -114,7 +122,48 @@ export function EditorVisualFlujo() {
 
   const nodoSeleccionado = flujo.nodos.find((n) => n.id === seleccionado) ?? null;
   const plantillaSeleccionada = nodoSeleccionado ? plantillaDe(nodoSeleccionado.plantilla) : undefined;
-  const gestoActual = atajos[gestoIndice]?.nombre ?? "Sin gesto";
+  const gestoSeleccionado = gestos[gestoIndice];
+  const gestoActual = gestoSeleccionado?.nombre ?? "Sin gesto";
+
+  useEffect(() => {
+    let vigente = true;
+    listarGestos(usuarioActual())
+      .then((r) => vigente && setGestos(r))
+      .catch((e: unknown) => vigente && avisar(mensajePlayground(e, "No pudimos cargar tus gestos.")));
+    return () => {
+      vigente = false;
+    };
+  }, [avisar]);
+
+  const guardar = async () => {
+    if (!gestoSeleccionado) {
+      avisar("Primero graba un gesto en Registrar seña y elígelo aquí.");
+      return;
+    }
+    const ids = recorrido(flujo);
+    const entradas = ids
+      .map((nid) => flujo.nodos.find((n) => n.id === nid))
+      .filter((n): n is NodoFlujo => n !== undefined && n.plantilla !== "gesto")
+      .map((n) => ({
+        clave: n.plantilla,
+        valor: n.plantilla === "abrir-url" ? (urls[n.id] ?? "") : n.titulo === "Sin configurar" ? "" : n.titulo,
+      }));
+    const { accion, omitidos } = armarPipeline(entradas, gestoSeleccionado.nombre);
+    if (!accion) {
+      avisar("Ningún nodo se puede guardar: usa Abrir URL (https), Escribir texto, Hablar texto o Notificación.");
+      return;
+    }
+    setGuardando(true);
+    try {
+      await asociarAccion(gestoSeleccionado.id, accion, usuarioActual());
+      avisar(omitidos > 0 ? `Flujo guardado. ${omitidos} ${omitidos === 1 ? "nodo no se envió" : "nodos no se enviaron"}.` : "Flujo guardado");
+      navegar("/atajos");
+    } catch (e) {
+      avisar(mensajePlayground(e, "No se pudo guardar el flujo."));
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   const dimensiones = useMemo(() => dimensionesLienzo(flujo.nodos, visible, zoom), [flujo.nodos, visible, zoom]);
 
@@ -249,7 +298,7 @@ export function EditorVisualFlujo() {
         <div className={estilos.gesto}>
           <Icon nombre="mano" tamano={18} />
           <span className={estilos.gestoNombre}>{gestoActual}</span>
-          <button type="button" className={estilos.gestoCambiar} onClick={() => setGestoIndice((i) => (i + 1) % Math.max(1, atajos.length))}>
+          <button type="button" className={estilos.gestoCambiar} onClick={() => setGestoIndice((i) => (i + 1) % Math.max(1, gestos.length))}>
             cambiar
           </button>
         </div>
@@ -258,7 +307,7 @@ export function EditorVisualFlujo() {
           <Boton variante="contorno" compacto icono="reproducir" disabled={simulando} onClick={probar}>
             {simulando ? "Probando…" : "Probar"}
           </Boton>
-          <Boton variante="claro" compacto onClick={() => avisar("Flujo guardado")}>
+          <Boton variante="claro" compacto disabled={guardando} onClick={() => void guardar()}>
             Guardar
           </Boton>
         </div>
@@ -407,6 +456,7 @@ export function EditorVisualFlujo() {
                         <span className={estilos.nodoTextos}>
                           <span className={estilos.nodoTipo}>{n.tipo}</span>
                           <span className={estilos.nodoTitulo}>{n.titulo}</span>
+                          {!esDisponible(n.plantilla) && !esDisparador ? <span className={estilos.nodoTipo}>{ETIQUETA_NO_DISPONIBLE}</span> : null}
                         </span>
                         <span className={[estilos.puerto, estilos.puertoAbajo].join(" ")} />
                       </motion.div>
@@ -505,6 +555,9 @@ export function EditorVisualFlujo() {
                 <div className={estilos.salida}>
                   <p className="rotulo">Salida</p>
                   <p className={estilos.salidaTexto}>{textoSalida(nodoSeleccionado.plantilla)}</p>
+                  {!esDisponible(nodoSeleccionado.plantilla) && nodoSeleccionado.plantilla !== "gesto" ? (
+                    <p className={estilos.salidaTexto}>{ETIQUETA_NO_DISPONIBLE}: este nodo no está en la lista blanca y no se envía al guardar.</p>
+                  ) : null}
                 </div>
 
                 <div className={estilos.relleno} />
@@ -539,4 +592,5 @@ export function EditorVisualFlujo() {
     </div>
   );
 }
+
 

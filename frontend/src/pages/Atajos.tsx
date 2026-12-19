@@ -1,10 +1,13 @@
-// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
+﻿// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
-import { ejecutarAccion, listarGestos } from "../api/client";
-import type { Gesto, ResultadoEjecucion } from "../api/types";
+import { asociarAccion, historialAcciones, listarGestos, reconocerGesto } from "../api/client";
+import type { Gesto, RegistroHistorial } from "../api/types";
 import { usuarioActual } from "../api/usuario";
+import { useSignCapture } from "../camera/useSignCapture";
+import { CameraView } from "../components/camara/CameraView";
+import { TarjetaResultado } from "../components/playground/TarjetaResultado";
 import { Icon, type NombreIcono } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
@@ -12,7 +15,8 @@ import { Casilla } from "../components/ui/Casilla";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { CONFIANZA_MINIMA, TEXTO_MODO_ESCUCHA } from "../data/mock";
 import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
-import { descripcionAccion, mensajePlayground } from "../lib/playground";
+import { useEjecucion } from "../hooks/useEjecucion";
+import { NOMBRE_GESTO_AYUDA, descripcionAccion, mensajePlayground, pipelineAyuda } from "../lib/playground";
 import { formatearDecimal } from "../lib/texto";
 import { useAppState } from "../state/AppState";
 import estilos from "./Atajos.module.css";
@@ -34,8 +38,9 @@ export function Atajos() {
   const [estado, setEstado] = useState<"cargando" | "listo" | "error">("cargando");
   const [mensajeError, setMensajeError] = useState("");
   const [recarga, setRecarga] = useState(0);
-  const [porConfirmar, setPorConfirmar] = useState<{ gesto: Gesto; accionId: string; mensaje: string } | null>(null);
-  const [segundos, setSegundos] = useState(2);
+  const [registros, setRegistros] = useState<RegistroHistorial[]>([]);
+  const [errorHistorial, setErrorHistorial] = useState("");
+  const [recargaHistorial, setRecargaHistorial] = useState(0);
 
   useEffect(() => {
     let vigente = true;
@@ -56,52 +61,70 @@ export function Atajos() {
     };
   }, [recarga]);
 
-  const mostrarResultado = useCallback(
-    (r: ResultadoEjecucion) => {
-      if (r.resultado?.tipo === "url") window.open(r.resultado.url, "_blank", "noopener,noreferrer");
-      avisar(r.mensaje);
-    },
-    [avisar],
-  );
-
-  const probar = async (gesto: Gesto) => {
-    if (!gesto.accion) return;
-    try {
-      const r = await ejecutarAccion(gesto.accion.id, { gesto_id: gesto.id }, usuarioActual());
-      if (r.estado === "requiere_confirmacion") {
-        setSegundos(2);
-        setPorConfirmar({ gesto, accionId: gesto.accion.id, mensaje: r.mensaje });
-      } else {
-        mostrarResultado(r);
-      }
-    } catch (e) {
-      avisar(mensajePlayground(e, "No se pudo ejecutar la acción."));
-    }
-  };
-
-  // Aviso de 2 s antes de ejecutar webhook o pipeline; Cancelar lo detiene y queda en el historial.
   useEffect(() => {
-    if (!porConfirmar) return;
-    if (segundos <= 0) {
-      const { gesto, accionId } = porConfirmar;
-      setPorConfirmar(null);
-      ejecutarAccion(accionId, { confirmado: true, gesto_id: gesto.id }, usuarioActual())
-        .then(mostrarResultado)
-        .catch((e: unknown) => avisar(mensajePlayground(e, "No se pudo ejecutar la acción.")));
-      return;
-    }
-    const t = setTimeout(() => setSegundos((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [porConfirmar, segundos, mostrarResultado, avisar]);
+    let vigente = true;
+    historialAcciones(usuarioActual(), 8)
+      .then((r) => {
+        if (!vigente) return;
+        setRegistros(r);
+        setErrorHistorial("");
+      })
+      .catch((e: unknown) => {
+        if (vigente) setErrorHistorial(mensajePlayground(e, "No pudimos cargar el historial."));
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [recargaHistorial]);
 
-  const cancelar = () => {
-    if (!porConfirmar) return;
-    const { gesto, accionId } = porConfirmar;
-    setPorConfirmar(null);
-    ejecutarAccion(accionId, { cancelado: true, gesto_id: gesto.id }, usuarioActual())
-      .then(() => avisar("Acción cancelada."))
-      .catch((e: unknown) => avisar(mensajePlayground(e, "No se pudo registrar la cancelación.")));
+  const refrescarHistorial = useCallback(() => setRecargaHistorial((n) => n + 1), []);
+  const ejecucion = useEjecucion(refrescarHistorial, avisar);
+  const { porConfirmar, segundos, cancelar, resultado, cerrarResultado } = ejecucion;
+
+  const probar = (gesto: Gesto) => {
+    if (!gesto.accion) return;
+    void ejecucion.ejecutar({ id: gesto.id, nombre: gesto.nombre, accionId: gesto.accion.id });
   };
+
+  const asignarDemoAyuda = async (gesto: Gesto) => {
+    try {
+      const url = import.meta.env.VITE_WEBHOOK_DEMO_URL;
+      await asociarAccion(gesto.id, pipelineAyuda(typeof url === "string" ? url : undefined), usuarioActual());
+      avisar("Demo AYUDA lista en este gesto.");
+      setRecarga((n) => n + 1);
+    } catch (e) {
+      avisar(mensajePlayground(e, "No se pudo cargar la demo AYUDA."));
+    }
+  };
+
+  // Modo escucha: cada segmento de la cámara se compara solo con los gestos del usuario.
+  const captura = useSignCapture({ modo: "pausa" });
+  const { onSegmento } = captura;
+  const ajustes = useRef({ modoEscucha, confianza, ejecutar: ejecucion.ejecutar });
+  ajustes.current = { modoEscucha, confianza, ejecutar: ejecucion.ejecutar };
+  const [ultimaEscucha, setUltimaEscucha] = useState("");
+  useEffect(
+    () =>
+      onSegmento((secuencia) => {
+        if (!ajustes.current.modoEscucha) return;
+        reconocerGesto(secuencia, usuarioActual())
+          .then((r) => {
+            const minima = Math.max(r.umbral, ajustes.current.confianza / 100);
+            if (r.estado !== "coincidencia" || !r.gesto || r.gesto.confianza < minima) {
+              setUltimaEscucha("No reconocí ningún atajo.");
+              return;
+            }
+            if (!r.accion) {
+              setUltimaEscucha(`Reconocí «${r.gesto.nombre}», pero no tiene acción.`);
+              return;
+            }
+            setUltimaEscucha(`Reconocí «${r.gesto.nombre}» (${formatearDecimal(r.gesto.confianza)}).`);
+            void ajustes.current.ejecutar({ id: r.gesto.id, nombre: r.gesto.nombre, accionId: r.accion.id });
+          })
+          .catch((e: unknown) => setUltimaEscucha(mensajePlayground(e, "No pudimos reconocer el gesto.")));
+      }),
+    [onSegmento],
+  );
   useCerrarAlExterior(ancla, menuAbierto, () => setMenuAbierto(false));
 
   const abrir = (g: Gesto) => navegar("/atajos/nuevo/navegador", { state: { gesto: g.nombre, gestoId: g.id } });
@@ -165,6 +188,7 @@ export function Atajos() {
               </Boton>
             </div>
           ) : null}
+          {resultado ? <TarjetaResultado datos={resultado} onCerrar={cerrarResultado} /> : null}
           {estado === "cargando" ? <EstadoVacio icono="rayo" titulo="Cargando tus atajos…" /> : null}
           {estado === "error" ? (
             <EstadoVacio icono="rayo" tono="error" titulo={mensajeError}>
@@ -174,7 +198,7 @@ export function Atajos() {
             </EstadoVacio>
           ) : null}
           {estado === "listo" && gestos.length === 0 ? (
-            <EstadoVacio icono="rayo" titulo="Aún no tienes atajos" texto="Graba un gesto en Registrar seña y luego dale una acción aquí.">
+            <EstadoVacio icono="rayo" titulo="Aún no tienes atajos" texto="Graba un gesto en Registrar seña (Gesto de atajo). Si lo llamas AYUDA, aquí podrás cargar la demo AYUDA con un botón.">
               <Boton variante="acento" onClick={() => navegar("/registrar")}>
                 Registrar un gesto
               </Boton>
@@ -207,8 +231,12 @@ export function Atajos() {
                       </span>
                     </button>
                     {g.accion ? (
-                      <Boton variante="contorno" compacto onClick={() => void probar(g)}>
+                      <Boton variante="contorno" compacto disabled={ejecucion.ocupado} onClick={() => probar(g)}>
                         Probar
+                      </Boton>
+                    ) : g.nombre.trim().toUpperCase() === NOMBRE_GESTO_AYUDA ? (
+                      <Boton variante="contorno" compacto onClick={() => void asignarDemoAyuda(g)}>
+                        Cargar demo AYUDA
                       </Boton>
                     ) : null}
                   </motion.div>
@@ -226,7 +254,8 @@ export function Atajos() {
               <span className={estilos.anadirTexto}>+ Añadir atajo</span>
               <span className={estilos.anadirNota}>· texto o páginas</span>
             </motion.button>
-          ) : null}        </div>
+          ) : null}
+        </div>
 
         <aside className={estilos.panel} aria-label="Ajustes de los atajos">
           <section className={estilos.seccion}>
@@ -246,6 +275,19 @@ export function Atajos() {
               {modoEscucha ? "Activo" : "En pausa"}
             </button>
             <p className={estilos.textoPanel}>{TEXTO_MODO_ESCUCHA}</p>
+            {modoEscucha ? (
+              <div className={estilos.camaraEscucha}>
+                <CameraView
+                  variante="traducir"
+                  rotuloExtra="escuchando"
+                  videoRef={captura.videoRef}
+                  cuadro={captura.ultimoCuadro}
+                  cargandoModelo={captura.cargando}
+                />
+              </div>
+            ) : null}
+            {modoEscucha && captura.error ? <p className={estilos.textoPanel} role="alert">{captura.error}</p> : null}
+            {modoEscucha && ultimaEscucha ? <p className={estilos.textoPanel} aria-live="polite">{ultimaEscucha}</p> : null}
           </section>
 
           <section className={[estilos.seccion, estilos.seccionLinea].join(" ")}>
@@ -276,11 +318,30 @@ export function Atajos() {
             </div>
           </section>
 
-
+          <section className={[estilos.seccion, estilos.seccionLinea].join(" ")} aria-label="Historial de ejecuciones">
+            <p className="rotulo">Historial</p>
+            {errorHistorial ? <p className={estilos.textoPanel} role="alert">{errorHistorial}</p> : null}
+            {!errorHistorial && registros.length === 0 ? <p className={estilos.textoPanel}>Aún no has ejecutado ningún atajo.</p> : null}
+            <ul className={estilos.historial}>
+              {registros.map((r) => (
+                <li key={r.id} className={estilos.registro}>
+                  <span className={[estilos.registroEstado, r.estado === "ejecutada" ? "" : estilos.registroFallo].join(" ")}>
+                    {r.estado === "ejecutada" ? "Ejecutada" : r.estado === "cancelada" ? "Cancelada" : "Fallida"}
+                  </span>
+                  <span className={estilos.registroNombre}>{r.gesto_nombre ?? r.tipo}</span>
+                  <span className={estilos.registroDetalle}>
+                    {r.detalle} · {new Date(r.fecha).toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
         </aside>
       </div>
     </div>
   );
 }
+
+
 
 

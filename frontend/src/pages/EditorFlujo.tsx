@@ -1,10 +1,16 @@
-// Tarea 9 · spec frontend-app · pantalla "5 · Editor de flujo": pasos en orden y catálogo de acciones disponibles.
+﻿// Tarea 9 · spec frontend-app · pantalla "5 · Editor de flujo": pasos en orden y catálogo de acciones disponibles.
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
+import { asociarAccion, listarGestos } from "../api/client";
+import type { Gesto } from "../api/types";
+import { usuarioActual } from "../api/usuario";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
+import { Selector } from "../components/ui/Selector";
+import { ETIQUETA_NO_DISPONIBLE, armarPipeline, esDisponible } from "../lib/accionFlujo";
+import { mensajePlayground } from "../lib/playground";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { DATOS_DEMO } from "../data/config";
 import { PASOS_INICIALES, PLANTILLAS_PASO } from "../data/mock";
@@ -18,13 +24,56 @@ let contadorPasos = 100;
 export function EditorFlujo() {
   const navegar = useNavigate();
   const { id } = useParams();
-  const { atajos, avisar } = useAppState();
-  const nombre = atajos.find((a) => a.id === id)?.nombre ?? "Nuevo flujo";
+  const { avisar } = useAppState();
+  const nombre = "Nuevo flujo";
   const [pasos, setPasos] = useState(DATOS_DEMO ? PASOS_INICIALES : []);
   // -1 = sin prueba; 0 = disparador; 1..n = paso en curso; n+1 = terminó
   const [progreso, setProgreso] = useState(-1);
   const [probado, setProbado] = useState<number | null>(null);
   const temporizador = useRef<number | null>(null);
+  const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [gestoNombre, setGestoNombre] = useState("");
+  const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    let vigente = true;
+    listarGestos(usuarioActual())
+      .then((r) => {
+        if (!vigente) return;
+        setGestos(r);
+        setGestoNombre((actual) => actual || (r.find((g) => g.id === id) ?? r[0])?.nombre || "");
+      })
+      .catch((e: unknown) => vigente && avisar(mensajePlayground(e, "No pudimos cargar tus gestos.")));
+    return () => {
+      vigente = false;
+    };
+  }, [id, avisar]);
+
+  const guardar = async () => {
+    const gesto = gestos.find((g) => g.nombre === gestoNombre);
+    if (!gesto) {
+      avisar("Primero graba un gesto en Registrar seña y elígelo aquí.");
+      return;
+    }
+    const { accion, omitidos } = armarPipeline(
+      pasos.map((p) => ({ clave: p.tipo, valor: p.detalle })),
+      gestoNombre,
+    );
+    if (!accion) {
+      avisar("Ningún paso se puede guardar: usa texto, voz o una dirección https.");
+      return;
+    }
+    setGuardando(true);
+    try {
+      await asociarAccion(gesto.id, accion, usuarioActual());
+      avisar(omitidos > 0 ? `Flujo guardado. ${omitidos} ${omitidos === 1 ? "paso no se envió" : "pasos no se enviaron"}.` : `Flujo «${nombre}» guardado`);
+      navegar("/atajos");
+    } catch (e) {
+      avisar(mensajePlayground(e, "No se pudo guardar el flujo."));
+    } finally {
+      setGuardando(false);
+    }
+  };
 
   useEffect(
     () => () => {
@@ -78,13 +127,7 @@ export function EditorFlujo() {
             <Boton variante="contorno" icono="reproducir" disabled={probando} onClick={probarFlujo}>
               Probar flujo
             </Boton>
-            <Boton
-              variante="claro"
-              onClick={() => {
-                avisar(`Flujo «${nombre}» guardado`);
-                navegar("/atajos");
-              }}
-            >
+            <Boton variante="claro" disabled={guardando} onClick={() => void guardar()}>
               Guardar
             </Boton>
           </>
@@ -103,7 +146,8 @@ export function EditorFlujo() {
             </span>
             <span className={estilos.disparadorTextos}>
               <span className="rotulo">Cuando hago el gesto</span>
-              <span className={estilos.disparadorNombre}>{atajos.find((a) => a.id === id)?.nombre ?? "Sin gesto"}</span>
+              <span className={estilos.disparadorNombre}>{gestoNombre || "Sin gesto"}</span>
+              {gestos.length > 0 ? <Selector etiqueta="Gesto" caja opciones={gestos.map((g) => g.nombre)} valor={gestoNombre} onChange={setGestoNombre} /> : null}
             </span>
             <button type="button" className={estilos.regrabar} onClick={() => navegar("/registrar")}>
               Regrabar
@@ -150,7 +194,19 @@ export function EditorFlujo() {
                   <div className={estilos.detalle}>
                     <span className="rotulo">{paso.rotulo}</span>
                     <span className={estilos.pasoTitulo}>{paso.titulo}</span>
-                    <span className={estilos.pasoCodigo}>{paso.detalle}</span>
+                    {esDisponible(paso.tipo) ? (
+                      <input
+                        className={estilos.pasoCodigo}
+                        aria-label={`Contenido del paso ${numero}`}
+                        value={paso.detalle}
+                        onChange={(e) => setPasos((previos) => previos.map((p) => (p.id === paso.id ? { ...p, detalle: e.target.value } : p)))}
+                      />
+                    ) : (
+                      <>
+                        <span className={estilos.pasoCodigo}>{paso.detalle}</span>
+                        <span className="rotulo">{ETIQUETA_NO_DISPONIBLE} · no se envía</span>
+                      </>
+                    )}
                     <button
                       type="button"
                       className={estilos.quitar}
@@ -212,4 +268,6 @@ export function EditorFlujo() {
     </div>
   );
 }
+
+
 

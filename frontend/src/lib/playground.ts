@@ -1,7 +1,7 @@
 ﻿// Tarea 15 · spec frontend-app · conexión del playground: mensaje cuando el servidor aún no tiene el endpoint
 // y mapeo de los tipos de la interfaz a la lista blanca del contrato.
 import { ErrorApi } from "../api/client";
-import type { Accion } from "../api/types";
+import type { Accion, AccionPipeline } from "../api/types";
 import { mensajeDeError } from "./senas";
 
 export const MENSAJE_NO_DISPONIBLE = "Esta función aún no está disponible en el servidor";
@@ -34,6 +34,18 @@ export function accionDeInterfaz(tipo: string, entrada: { texto: string; urls: s
     return { tipo: "pipeline", pasos: urls.map((url) => ({ tipo: "url" as const, url })) };
   }
   return null;
+}
+
+export const NOMBRE_GESTO_AYUDA = "AYUDA";
+
+/** Pipeline de la demo «AYUDA» (igual al de backend/playground/demo_ayuda.py); el webhook solo va si hay una URL https. */
+export function pipelineAyuda(webhookUrl?: string): Accion {
+  const pasos: AccionPipeline["pasos"] = [{ tipo: "texto", texto: "Necesito ayuda, soy sorda", modo: "pantalla_grande" }];
+  const url = (webhookUrl ?? "").trim();
+  if (url.toLowerCase().startsWith("https://")) {
+    pasos.push({ tipo: "webhook", url, metodo: "POST", cuerpo: { mensaje: "{{usuario.nombre}} necesita ayuda" } });
+  }
+  return { tipo: "pipeline", nombre: NOMBRE_GESTO_AYUDA, pasos };
 }
 
 export function descripcionAccion(accion: Accion | null | undefined): string {

@@ -319,3 +319,39 @@
   border-radius: 12px;
   color: #f4f4f5;
 }
+
+/* Tarea 15 · modo escucha e historial */
+.camaraEscucha {
+  height: 220px;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-camera);
+}
+.historial {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.registro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.registroEstado {
+  font-size: 12px;
+  color: var(--color-accent);
+}
+.registroFallo {
+  color: var(--color-danger);
+}
+.registroNombre {
+  font-size: 14px;
+  color: var(--color-text);
+}
+.registroDetalle {
+  font-size: 12px;
+  color: var(--color-text-3);
+}
