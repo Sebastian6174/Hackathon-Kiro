@@ -9,28 +9,28 @@ con `# Persona 3 · Backend Gestos · spec playground-acciones` y su número de 
 
 ## Tasks
 
-- [ ] 1. Base: dependencias, modelos y almacenamiento
-  - [ ] 1.1 Agregar Hypothesis como dependencia de desarrollo
+- [x] 1. Base: dependencias, modelos y almacenamiento
+  - [x] 1.1 Agregar Hypothesis como dependencia de desarrollo
     - Agregar `hypothesis` a `backend/requirements.txt` y una fila en la tabla de `.kiro/steering/tech.md`
     - Agregar `backend/data/playground.db` a `.gitignore`
     - _Requirements: 3.1, 3.3, 4.5_
-  - [ ] 1.2 Modelos Pydantic en `backend/playground/modelos.py`
+  - [x] 1.2 Modelos Pydantic en `backend/playground/modelos.py`
     - Espejo de los esquemas del playground del contrato, heredando de `backend.core.schemas.Modelo`
     - `Accion` como unión discriminada por `tipo`; `GestoNuevo.grabaciones` con máximo 10
     - _Requirements: 3.1, 4.1, 4.2_
-  - [ ] 1.3 `Almacen` SQLite en `backend/playground/almacen.py`
+  - [x] 1.3 `Almacen` SQLite en `backend/playground/almacen.py`
     - Tablas `gestos` (sin `accion_id`), `acciones` (`gesto_id UNIQUE`, `confirmada`) e `historial`
     - Gestos con `LEFT JOIN` a su acción; reemplazar una acción conserva el `id` y pone `confirmada = 0`
     - Restricción `UNIQUE (usuario_id, nombre_normalizado)`
     - _Requirements: 1.3, 1.4, 6.1_
-  - [ ] 1.4 Dependencias inyectables en `backend/playground/dependencias.py`
+  - [x] 1.4 Dependencias inyectables en `backend/playground/dependencias.py`
     - `obtener_usuario_id` (400 `usuario_requerido`), `obtener_embed`, `obtener_version`, `obtener_vectores`, `obtener_almacen`, `obtener_cliente_http`, `obtener_resolvedor`, `obtener_reloj`, `obtener_tiempos`
     - Único archivo que importa `backend.lsc.encoder`
     - _Requirements: 1.1, 2.1, 4.3, 4.4_
-  - [ ] 1.5 `RepositorioVectores`, `RepositorioQdrant` y `RepositorioEnMemoria` en `backend/playground/vectores.py`
+  - [x] 1.5 `RepositorioVectores`, `RepositorioQdrant` y `RepositorioEnMemoria` en `backend/playground/vectores.py`
     - La colección queda fija en `COLECCION_GESTOS`, con payload `{usuario_id, gesto_id, version_codificador}` y `borrar_gesto`
     - _Requirements: 1.1, 1.2, 2.1_
-  - [ ] 1.6 Fixtures del playground en `backend/tests/playground/conftest.py`
+  - [x] 1.6 Fixtures del playground en `backend/tests/playground/conftest.py`
     - `embed_falso`, `RepositorioEnMemoria`, `MockTransport`, reloj, `Tiempos` cortos y un cliente con `dependency_overrides`
     - _Requirements: 1.1, 4.3, 4.4_
   - [ ]* 1.7 Pruebas de ejemplo de `Almacen` y de las dependencias

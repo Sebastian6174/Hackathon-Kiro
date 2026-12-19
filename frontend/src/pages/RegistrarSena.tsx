@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { crearSena } from "../api/client";
+import { crearGesto, crearSena } from "../api/client";
 import type { Secuencia, SenaCreada } from "../api/types";
 import { usuarioActual } from "../api/usuario";
 import { useSignCapture } from "../camera/useSignCapture";
@@ -15,6 +15,7 @@ import { CampoLinea } from "../components/ui/CampoLinea";
 import { Segmentado } from "../components/ui/Segmentado";
 import { Selector } from "../components/ui/Selector";
 import { CATEGORIAS } from "../data/mock";
+import { mensajePlayground } from "../lib/playground";
 import { dominioDeCategoria, esFalloDeConexion, glosaValida, mensajeDeError, normalizarGlosa } from "../lib/senas";
 import { useAppState } from "../state/AppState";
 import estilos from "./RegistrarSena.module.css";
@@ -27,12 +28,11 @@ type Uso = "palabra" | "gesto";
 
 export function RegistrarSena() {
   const navegar = useNavigate();
-  const { agregarAtajo, avisar } = useAppState();
+  const { avisar } = useAppState();
   const captura = useSignCapture({ modo: "boton" });
   const { onSegmento, onDescarte, grabando } = captura;
   const [uso, setUso] = useState<Uso>("palabra");
   const [glosa, setGlosa] = useState("");
-  const [significa, setSignifica] = useState("");
   const [categoria, setCategoria] = useState<string>(CATEGORIAS[0]);
   const [muestras, setMuestras] = useState<Secuencia[]>([]);
   const [avisoMuestra, setAvisoMuestra] = useState<string | null>(null);
@@ -79,9 +79,17 @@ export function RegistrarSena() {
     if (!puedeGuardar) return;
     setErrorGuardar(null);
     if (esGesto) {
-      agregarAtajo(glosa.trim(), significa.trim() || "Sin acción asignada");
-      avisar(`Gesto «${glosa.trim()}» guardado solo en este equipo.`);
-      navegar("/atajos");
+      const nombre = glosa.trim().slice(0, 40);
+      setGuardando(true);
+      try {
+        await crearGesto({ nombre, grabaciones: muestras }, usuarioActual());
+        avisar(`Gesto «${nombre}» guardado. Ahora puedes darle una acción en Atajos.`);
+        navegar("/atajos");
+      } catch (e) {
+        setErrorGuardar({ mensaje: mensajePlayground(e, "No se pudo guardar el gesto."), conexion: esFalloDeConexion(e) });
+      } finally {
+        setGuardando(false);
+      }
       return;
     }
     if (!glosaValida(glosaLimpia)) {
@@ -233,13 +241,13 @@ export function RegistrarSena() {
             placeholder={esGesto ? "Ej.: PALMA ARRIBA" : "Ej.: MEDICINA"}
           />
           {esGesto ? (
-            <CampoLinea etiqueta="Qué hace" valor={significa} onChange={setSignifica} placeholder="Ej.: abrir Google Chrome" />
+            <p className={estilos.nota}>La acción se asigna después, en Atajos.</p>
           ) : (
             <Selector etiqueta="Categoría" opciones={CATEGORIAS} valor={categoria} onChange={setCategoria} />
           )}
           <p className={estilos.nota}>
             {esGesto
-              ? "Un gesto de atajo es solo tuyo y no forma parte de la LSC. Se guarda solo en este equipo por ahora."
+              ? "Un gesto de atajo es solo tuyo y no forma parte de la LSC. Se guarda en tu cuenta y solo tú lo ves."
               : "Se guarda solo como puntos clave, nunca video. Queda pendiente hasta que otra persona sorda la valide."}
           </p>
           {errorGuardar ? (

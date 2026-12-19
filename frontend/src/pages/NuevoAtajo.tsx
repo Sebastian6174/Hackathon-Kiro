@@ -1,7 +1,10 @@
-﻿// Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo": configurar la acción de un gesto con vista previa.
+// Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo": configurar la acción de un gesto con vista previa.
 import { AnimatePresence, motion } from "framer-motion";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { asociarAccion, listarGestos } from "../api/client";
+import type { Gesto } from "../api/types";
+import { usuarioActual } from "../api/usuario";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
@@ -15,6 +18,7 @@ import {
   TIPOS_ACCION,
 } from "../data/mock";
 import { resumenAplicacion, resumenNavegador, resumenSimple } from "../lib/atajo";
+import { accionDeInterfaz, mensajePlayground, NOTA_ESCRITORIO, tipoPermitido } from "../lib/playground";
 import { normalizar } from "../lib/texto";
 import { useAppState } from "../state/AppState";
 import type { TipoAccion } from "../types";
@@ -42,10 +46,30 @@ export function NuevoAtajo() {
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const { tipo: tipoUrl } = useParams();
-  const { agregarAtajo, avisar } = useAppState();
+  const { avisar } = useAppState();
 
-  const tipo: TipoAccion = esTipoAccion(tipoUrl) ? tipoUrl : "aplicacion";
-  const gesto = (ubicacion.state as { gesto?: string } | null)?.gesto ?? "";
+  const tipo: TipoAccion = esTipoAccion(tipoUrl) ? tipoUrl : "navegador";
+  const estadoUbicacion = ubicacion.state as { gesto?: string; gestoId?: string } | null;
+  const [gestoId, setGestoId] = useState(estadoUbicacion?.gestoId ?? "");
+  const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [errorGestos, setErrorGestos] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [errorGuardar, setErrorGuardar] = useState("");
+  const gesto = gestos.find((g) => g.id === gestoId)?.nombre ?? estadoUbicacion?.gesto ?? "";
+
+  useEffect(() => {
+    let vigente = true;
+    listarGestos(usuarioActual())
+      .then((r) => {
+        if (vigente) setGestos(r);
+      })
+      .catch((e: unknown) => {
+        if (vigente) setErrorGestos(mensajePlayground(e, "No pudimos cargar tus gestos."));
+      });
+    return () => {
+      vigente = false;
+    };
+  }, []);
 
   const [appId, setAppId] = useState("vscode");
   const [consultaApp, setConsultaApp] = useState<string | null>(null);
@@ -85,15 +109,27 @@ export function NuevoAtajo() {
   }, [tipo, gesto, app, argumentos, siAbierta, navegador, perfil, urls, valorSimple]);
 
   const cambiarTipo = (nuevo: TipoAccion) => {
-    navegar(`/atajos/nuevo/${nuevo}`, { replace: true, state: { gesto } });
+    navegar(`/atajos/nuevo/${nuevo}`, { replace: true, state: { gesto, gestoId } });
   };
 
-  const guardar = () => {
-    agregarAtajo(gesto || "Atajo nuevo", resumen.pasos[0] ?? "Sin acción");
-    avisar(`Atajo «${gesto || "nuevo"}» guardado`);
-    navegar("/atajos");
-  };
+  const accion = accionDeInterfaz(tipo, { texto: valorSimple.texto ?? "", urls });
+  const permitido = tipoPermitido(tipo);
+  const puedeGuardar = permitido && gestoId !== "" && accion !== null && !guardando;
 
+  const guardar = async () => {
+    if (!puedeGuardar || accion === null) return;
+    setErrorGuardar("");
+    setGuardando(true);
+    try {
+      await asociarAccion(gestoId, accion, usuarioActual());
+      avisar(`Atajo «${gesto}» guardado`);
+      navegar("/atajos");
+    } catch (e) {
+      setErrorGuardar(mensajePlayground(e, "No se pudo guardar el atajo."));
+    } finally {
+      setGuardando(false);
+    }
+  };
   const cambiarUrl = (i: number, valor: string) => setUrls((previas) => previas.map((u, j) => (j === i ? valor : u)));
 
   return (
@@ -106,8 +142,8 @@ export function NuevoAtajo() {
             <Boton variante="fantasma" onClick={() => navegar("/atajos")}>
               Cancelar
             </Boton>
-            <Boton variante="claro" onClick={guardar}>
-              Guardar atajo
+            <Boton variante="claro" disabled={!puedeGuardar} onClick={() => void guardar()}>
+              {guardando ? "Guardando…" : "Guardar atajo"}
             </Boton>
           </>
         }
@@ -122,13 +158,21 @@ export function NuevoAtajo() {
             <span className={estilos.gestoTextos}>
               <span className="rotulo">1 · Gesto</span>
               <span className={estilos.gestoNombre}>{gesto || "Sin gesto"}</span>
-              <span className={estilos.gestoDetalle}>{gesto ? "Gesto seleccionado" : "Aún no has grabado un gesto"}</span>
+              <span className={estilos.gestoDetalle}>{errorGestos || (gesto ? "Gesto seleccionado" : gestos.length === 0 ? "Aún no has grabado un gesto" : "Elige un gesto")}</span>
             </span>
             <Boton variante="contorno" icono="regrabar" onClick={() => navegar("/registrar")}>
               Regrabar
             </Boton>
           </section>
 
+          {gestoId === "" && gestos.length > 0 ? (
+            <Selector
+              etiqueta="Gesto"
+              opciones={gestos.map((g) => g.nombre)}
+              valor=""
+              onChange={(nombre) => setGestoId(gestos.find((g) => g.nombre === nombre)?.id ?? "")}
+            />
+          ) : null}
           <div className={estilos.divisor} />
 
           <section className={estilos.paso}>
@@ -142,6 +186,8 @@ export function NuevoAtajo() {
                     type="button"
                     role="radio"
                     aria-checked={activo}
+                    disabled={!tipoPermitido(t.id)}
+                    title={tipoPermitido(t.id) ? undefined : NOTA_ESCRITORIO}
                     className={[estilos.tipo, activo ? estilos.tipoActivo : ""].join(" ")}
                     onClick={() => cambiarTipo(t.id)}
                     whileTap={{ scale: 0.96 }}
@@ -150,6 +196,7 @@ export function NuevoAtajo() {
                       <motion.span layoutId="tipo-activo" className={estilos.tipoFondo} transition={{ type: "spring", stiffness: 500, damping: 36 }} />
                     ) : null}
                     <span className={estilos.tipoTexto}>{t.nombre}</span>
+                    {tipoPermitido(t.id) ? null : <span className={estilos.aviso}>{NOTA_ESCRITORIO}</span>}
                   </motion.button>
                 );
               })}
@@ -165,7 +212,13 @@ export function NuevoAtajo() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.16 }}
             >
-              {tipo === "aplicacion" ? (
+              {!permitido ? <p className={estilos.aviso}>{NOTA_ESCRITORIO}. En el servidor solo se permiten texto y páginas web.</p> : null}
+              {errorGuardar ? (
+                <p className={estilos.aviso} role="alert">
+                  {errorGuardar}
+                </p>
+              ) : null}
+              {tipo === "aplicacion" && permitido ? (
                 <>
                   <div className={estilos.detalleTitulo}>
                     <p className="rotulo">3 · Aplicación</p>
@@ -280,7 +333,7 @@ export function NuevoAtajo() {
                 </>
               ) : null}
 
-              {tipo === "teclado" || tipo === "texto" || tipo === "comando" ? (
+              {tipo === "texto" ? (
                 <>
                   <p className="rotulo">3 · {CONFIG_SIMPLE[tipo].titulo}</p>
                   <CampoLinea

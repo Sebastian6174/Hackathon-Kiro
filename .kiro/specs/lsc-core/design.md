@@ -241,9 +241,10 @@ Entrada `{sena_id, intento: Secuencia}`. Salida:
    `d = 0,35` (el umbral) → 50, `d ≥ 0,70` → 0.
 3. **Diagnóstico por parte:** se normalizan el intento y las 5 grabaciones crudas (32 cuadros) y se compara
    con la grabación más cercana:
-   - `forma_mano`: distancia media de las manos relativas a la muñeca (126 valores, solo manos presentes).
-   - `movimiento`: distancia media de las velocidades de las muñecas (diferencias entre cuadros).
-   - `posicion`: distancia media de las muñecas respecto al torso.
+   - `forma_mano`: distancia media de las manos relativas a la muñeca (126 valores).
+   - `posicion`: distancia entre el lugar medio de las muñecas respecto al torso.
+   - `movimiento`: distancia media de la trayectoria de las muñecas restado ese lugar medio, para separar
+     "dónde" de "cómo se mueve".
    Cada distancia se divide por la variación entre las 5 grabaciones del autor para esa parte (`razon`).
    `parte = 100 · clamp(1 − (razon − 1) / 3, 0, 1)`. `parte_a_mejorar` = la de mayor `razon`, o `null` si
    `puntaje ≥ 85`.

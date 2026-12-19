@@ -1,2 +1,10 @@
 # Persona 2 · Backend Traductor · spec lsc-core
-# TODO: torch, numpy, scikit-learn, mediapipe (solo para extraer puntos de LSC70).
+# Entrenamiento y evaluación (ml/). Además de backend/requirements.txt.
+torch
+numpy
+scikit-learn
+joblib
+tqdm
+# Solo para extraer puntos clave (ml/extraer_puntos.py). Debe coincidir con @mediapipe/tasks-vision del frontend.
+mediapipe==1.5.0
+opencv-python-headless

@@ -3,7 +3,14 @@
 // Tiempo máximo de 3 s con AbortController. Los errores {codigo, mensaje} se vuelven ErrorApi.
 import { MODO_DEMO, mocks } from "./mocks";
 import type {
+  Accion,
   Frase,
+  Gesto,
+  GestoNuevo,
+  PeticionEjecucion,
+  RegistroHistorial,
+  ResultadoEjecucion,
+  ResultadoGesto,
   FiltroSenas,
   PeticionFrase,
   PeticionVoz,
@@ -146,4 +153,38 @@ export async function sintetizarVoz(peticion: PeticionVoz): Promise<Blob> {
   if (MODO_DEMO) throw new ErrorApi("voz_no_disponible", "La voz del servidor no está disponible; usa la del navegador.", 503);
   const respuesta = await pedir("/voz", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
   return respuesta.blob();
+}
+
+// ───────────── Playground (gestos y acciones) ─────────────
+export async function listarGestos(usuarioId: string): Promise<Gesto[]> {
+  return pedirJson<Gesto[]>("/gestos", { usuarioId });
+}
+
+export async function crearGesto(nuevo: GestoNuevo, usuarioId: string): Promise<Gesto> {
+  return pedirJson<Gesto>("/gestos", { metodo: "POST", cuerpo: nuevo, usuarioId, tiempoMaximoMs: TIEMPO_LARGO_MS });
+}
+
+export async function reconocerGesto(secuencia: Secuencia, usuarioId: string): Promise<ResultadoGesto> {
+  return pedirJson<ResultadoGesto>("/gestos/reconocer", { metodo: "POST", cuerpo: secuencia, usuarioId });
+}
+
+export async function asociarAccion(gestoId: string, accion: Accion, usuarioId: string): Promise<Gesto> {
+  return pedirJson<Gesto>(`/gestos/${encodeURIComponent(gestoId)}/accion`, { metodo: "PUT", cuerpo: accion, usuarioId });
+}
+
+/** Webhook y pipeline responden `requiere_confirmacion` la primera vez; se repite con `confirmado: true` o `cancelado: true`. */
+export async function ejecutarAccion(accionId: string, peticion: PeticionEjecucion, usuarioId: string): Promise<ResultadoEjecucion> {
+  return pedirJson<ResultadoEjecucion>(`/acciones/${encodeURIComponent(accionId)}/ejecutar`, {
+    metodo: "POST",
+    cuerpo: { confirmado: false, cancelado: false, ...peticion },
+    usuarioId,
+    tiempoMaximoMs: TIEMPO_LARGO_MS,
+  });
+}
+
+export async function historialAcciones(usuarioId: string, limite?: number): Promise<RegistroHistorial[]> {
+  return pedirJson<RegistroHistorial[]>("/acciones/historial", {
+    usuarioId,
+    consulta: { limite: limite === undefined ? undefined : String(limite) },
+  });
 }

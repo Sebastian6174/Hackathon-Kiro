@@ -78,10 +78,10 @@ Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` 
   - `test_datos_demo.py`: 2 glosas sintéticas → validadas; segunda ejecución sin duplicados.
   - _Requisitos: 10.1_
 
-- [ ] 10. `POST /practicar` con puntaje y diagnóstico
-  - [ ] 10.1 Puntaje global: `round(100 · clamp(1 − d / (2 · umbral), 0, 1))`; 404 si la seña no existe o no está validada; 422 con intento corto.
+- [x] 10. `POST /practicar` con puntaje y diagnóstico
+  - [x] 10.1 Puntaje global: `round(100 · clamp(1 − d / (2 · umbral), 0, 1))`; 404 si la seña no existe o no está validada; 422 con intento corto.
     - _Requisitos: 6.1_
-  - [ ] 10.2 Diagnóstico por parte (`forma_mano`, `movimiento`, `posicion`) contra la grabación más cercana, dividido por la variación entre grabaciones; `null` si el puntaje es ≥ 85; mensaje en español. Se recorta primero si falta tiempo.
+  - [x] 10.2 Diagnóstico por parte (`forma_mano`, `movimiento`, `posicion`) contra la grabación más cercana, dividido por la variación entre grabaciones; `null` si el puntaje es ≥ 85; mensaje en español. Se recorta primero si falta tiempo.
     - _Requisitos: 6.2_
   - `test_practicar.py`: intento idéntico ≥ 95 y sin parte; otra forma de mano → `forma_mano`; desplazado → `posicion`.
 

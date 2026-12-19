@@ -97,3 +97,100 @@ export interface PeticionVoz {
   /** De 1 a 300 caracteres */
   texto: string;
 }
+
+// ───────────── Playground (gestos y acciones) ─────────────
+export interface AccionTexto {
+  tipo: "texto";
+  /** De 1 a 500 caracteres */
+  texto: string;
+  modo: "pantalla_grande" | "voz";
+}
+export interface AccionUrl {
+  tipo: "url";
+  /** Solo https:// */
+  url: string;
+}
+export interface AccionWebhook {
+  tipo: "webhook";
+  url: string;
+  metodo?: "POST" | "GET";
+  cuerpo?: Record<string, string>;
+}
+/** Un paso de pipeline no puede ser otro pipeline. */
+export type PasoPipeline = AccionTexto | AccionUrl | AccionWebhook;
+export interface AccionPipeline {
+  tipo: "pipeline";
+  nombre?: string;
+  /** De 1 a 5 pasos */
+  pasos: PasoPipeline[];
+}
+export type Accion = AccionTexto | AccionUrl | AccionWebhook | AccionPipeline;
+export type TipoAccionContrato = Accion["tipo"];
+export interface AccionGuardada {
+  id: string;
+  accion: Accion;
+  /** true si ya se confirmó una vez (webhook y pipeline) */
+  confirmada: boolean;
+}
+export interface GestoNuevo {
+  /** De 1 a 40 caracteres */
+  nombre: string;
+  /** De 5 a 10 grabaciones */
+  grabaciones: Secuencia[];
+}
+export interface Gesto {
+  id: string;
+  nombre: string;
+  accion: AccionGuardada | null;
+  creado: string;
+}
+export interface ResultadoGesto {
+  estado: "coincidencia" | "sin_coincidencia";
+  /** Confianza mínima (0,85) */
+  umbral: number;
+  gesto?: { id: string; nombre: string; confianza: number };
+  accion?: AccionGuardada | null;
+}
+export interface PeticionEjecucion {
+  confirmado?: boolean;
+  cancelado?: boolean;
+  gesto_id?: string;
+}
+export type EstadoEjecucion = "ejecutada" | "requiere_confirmacion" | "fallida" | "cancelada";
+export interface ResultadoTexto {
+  tipo: "texto";
+  texto: string;
+  modo: "pantalla_grande" | "voz";
+}
+export interface ResultadoUrl {
+  tipo: "url";
+  url: string;
+}
+export interface ResultadoWebhook {
+  tipo: "webhook";
+  ok: boolean;
+  codigo_http: number | null;
+}
+export interface ResultadoPipeline {
+  tipo: "pipeline";
+  pasos: (ResultadoTexto | ResultadoUrl | ResultadoWebhook)[];
+}
+export type ResultadoAccion = ResultadoTexto | ResultadoUrl | ResultadoWebhook | ResultadoPipeline;
+export interface ResultadoEjecucion {
+  estado: EstadoEjecucion;
+  tipo: TipoAccionContrato;
+  mensaje: string;
+  /** null cuando estado = requiere_confirmacion */
+  historial_id: string | null;
+  resultado: ResultadoAccion | null;
+}
+export interface RegistroHistorial {
+  id: string;
+  fecha: string;
+  accion_id: string;
+  gesto_id: string | null;
+  gesto_nombre: string | null;
+  tipo: TipoAccionContrato;
+  estado: "ejecutada" | "fallida" | "cancelada";
+  detalle: string;
+}

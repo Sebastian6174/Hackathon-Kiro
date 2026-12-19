@@ -3,10 +3,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   armarUrl,
+  asociarAccion,
+  crearGesto,
   crearSena,
+  ejecutarAccion,
+  historialAcciones,
+  listarGestos,
   ErrorApi,
   listarSenas,
   reconocer,
+  reconocerGesto,
   sintetizarVoz,
   TIEMPO_MAXIMO_MS,
   urlBase,
@@ -100,5 +106,44 @@ describe("api/client", () => {
     fetchSimulado.mockResolvedValue(new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
     const audio = await sintetizarVoz({ texto: "Hola" });
     expect(audio.size).toBe(3);
+  });
+});
+
+describe("api/client · playground", () => {
+  const fetchSimulado = vi.fn();
+  beforeEach(() => {
+    fetchSimulado.mockReset();
+    vi.stubGlobal("fetch", fetchSimulado);
+    vi.stubEnv("VITE_API_URL", "");
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("llama a cada endpoint con método, ruta y X-Usuario-Id del contrato", async () => {
+    fetchSimulado.mockImplementation(() => Promise.resolve(json([])));
+    await listarGestos("u_1");
+    await crearGesto({ nombre: "PALMA", grabaciones: [secuencia, secuencia, secuencia, secuencia, secuencia] }, "u_1");
+    await reconocerGesto(secuencia, "u_1");
+    await asociarAccion("g1", { tipo: "texto", texto: "Hola", modo: "pantalla_grande" }, "u_1");
+    await ejecutarAccion("a1", { confirmado: true }, "u_1");
+    await historialAcciones("u_1", 10);
+    const llamadas = fetchSimulado.mock.calls as [string, RequestInit][];
+    expect(llamadas.map(([url, init]) => `${init.method} ${url.replace("http://localhost:8000", "")}`)).toEqual([
+      "GET /gestos",
+      "POST /gestos",
+      "POST /gestos/reconocer",
+      "PUT /gestos/g1/accion",
+      "POST /acciones/a1/ejecutar",
+      "GET /acciones/historial?limite=10",
+    ]);
+    for (const [, init] of llamadas) expect(init.headers).toMatchObject({ "X-Usuario-Id": "u_1" });
+    expect(JSON.parse(llamadas[4]![1].body as string)).toMatchObject({ confirmado: true, cancelado: false });
+  });
+
+  it("un 404 sin cuerpo del contrato queda como error_http con estado 404", async () => {
+    fetchSimulado.mockResolvedValue(json({ detail: "Not Found" }, 404));
+    await expect(listarGestos("u_1")).rejects.toMatchObject({ codigo: "error_http", estado: 404 });
   });
 });

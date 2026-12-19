@@ -1,4 +1,4 @@
-# Compartido · lo cambia cualquiera avisando al equipo
+# Merge: en las zonas en conflicto (playground) se tomo la version de hackaton/main, que coincide con backend/playground/modelos.py. lsc-core se conserva integro.
 # Contrato de la API (OpenAPI 3.1). Fuente de verdad de las tres specs.
 # Congelar a las 2:30. Después, solo cambios que agregan campos opcionales (skill nuevo-endpoint).
 openapi: 3.1.0
@@ -228,8 +228,7 @@ paths:
     post:
       tags: [playground]
       operationId: registrarGesto
-      summary: Registra un gesto personal a partir de 5 grabaciones
-      description: Guarda en la colección gestos_personales, nunca en senas_lsc.
+      summary: Registra un gesto personal con 5 grabaciones (colección gestos_personales)
       parameters:
         - $ref: '#/components/parameters/UsuarioId'
       requestBody:
@@ -239,23 +238,35 @@ paths:
             schema: { $ref: '#/components/schemas/GestoNuevo' }
       responses:
         '201':
-          description: Gesto registrado
+          description: Gesto creado, sin acción
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Gesto' }
-        '409':
-          $ref: '#/components/responses/Conflicto'        # nombre_duplicado
-        '422':
-          $ref: '#/components/responses/ErrorValidacion'  # usuario_requerido, grabaciones_invalidas
+        '400': { $ref: '#/components/responses/UsuarioRequerido' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/ErrorValidacion' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+    get:
+      tags: [playground]
+      operationId: listarGestos
+      summary: Lista "Mis gestos" del usuario
+      parameters:
+        - $ref: '#/components/parameters/UsuarioId'
+      responses:
+        '200':
+          description: Gestos del usuario
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Gesto' }
+        '400': { $ref: '#/components/responses/UsuarioRequerido' }
 
   /gestos/reconocer:
     post:
       tags: [playground]
       operationId: reconocerGesto
-      summary: Busca el gesto más cercano entre los del mismo usuario
-      description: >
-        Si la confianza es >= 0,85 devuelve el gesto con su acción. Si es menor responde
-        estado "sin_coincidencia" y no ejecuta nada.
+      summary: Busca solo entre los gestos del usuario; umbral de confianza 0,85. No ejecuta nada
       parameters:
         - $ref: '#/components/parameters/UsuarioId'
       requestBody:
@@ -265,88 +276,101 @@ paths:
             schema: { $ref: '#/components/schemas/Secuencia' }
       responses:
         '200':
-          description: Resultado del reconocimiento
+          description: Gesto y acción asociada, o sin_coincidencia
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ResultadoReconocimientoGesto' }
-        '422':
-          $ref: '#/components/responses/ErrorValidacion'
+              schema: { $ref: '#/components/schemas/ResultadoGesto' }
+        '400': { $ref: '#/components/responses/UsuarioRequerido' }
+        '422': { $ref: '#/components/responses/ErrorValidacion' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
 
   /gestos/{id}/accion:
     put:
       tags: [playground]
       operationId: asociarAccion
-      summary: Asocia (o reemplaza) la acción de un gesto
-      description: >
-        Solo tipos de la lista blanca. Las URL deben usar https:// y no pueden apuntar a
-        localhost ni a IP privadas (lo valida el backend). Un pipeline tiene de 1 a 5 pasos
-        y ningún paso puede ser otro pipeline.
+      summary: Asocia (o reemplaza) la acción de un gesto. Solo tipos de la lista blanca
       parameters:
         - $ref: '#/components/parameters/UsuarioId'
-        - $ref: '#/components/parameters/GestoId'
+        - $ref: '#/components/parameters/IdRuta'
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: '#/components/schemas/Accion' }
+            examples:
+              texto:
+                value: { tipo: texto, texto: Necesito ayuda, soy sorda, modo: pantalla_grande }
+              pipeline:
+                value:
+                  tipo: pipeline
+                  pasos:
+                    - { tipo: texto, texto: Necesito ayuda, soy sorda, modo: pantalla_grande }
+                    - { tipo: webhook, url: 'https://ejemplo.com/avisos', metodo: POST, cuerpo: { mensaje: '{{usuario.nombre}} necesita ayuda' } }
       responses:
         '200':
-          description: Gesto con la acción asociada
+          description: Gesto con su acción
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Gesto' }
-        '404':
-          $ref: '#/components/responses/NoEncontrado'     # gesto_no_encontrado
-        '422':
-          $ref: '#/components/responses/ErrorValidacion'  # url_no_permitida, pipeline_anidado, pipeline_muy_largo
+        '400': { $ref: '#/components/responses/UsuarioRequerido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
+        '422': { $ref: '#/components/responses/ErrorValidacion' }
 
   /acciones/{id}/ejecutar:
     post:
       tags: [playground]
       operationId: ejecutarAccion
-      summary: Ejecuta una acción, pidiendo confirmación si es webhook o pipeline
-      description: >
-        Webhook y pipeline responden "requiere_confirmacion" si no llega confirmado=true.
-        El webhook tiene un tiempo máximo de 5 s y el pipeline de 10 s. Si se supera, la
-        ejecución queda "fallida" y se registra en el historial.
+      summary: Ejecuta una acción. webhook y pipeline piden confirmación la primera vez
+      description: |
+        Primera ejecución de webhook o pipeline: responde `requiere_confirmacion` sin ejecutar.
+        Se repite con `confirmado = true` para ejecutar, o con `cancelado = true` para registrar la cancelación.
       parameters:
         - $ref: '#/components/parameters/UsuarioId'
-        - $ref: '#/components/parameters/AccionId'
+        - $ref: '#/components/parameters/IdRuta'
       requestBody:
         required: false
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/SolicitudEjecucion' }
+            schema: { $ref: '#/components/schemas/PeticionEjecucion' }
       responses:
         '200':
-          description: Resultado de la ejecución
+          description: Resultado de la ejecución (también fallida o cancelada)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ResultadoEjecucion' }
-        '404':
-          $ref: '#/components/responses/NoEncontrado'     # accion_no_encontrada
-        '422':
-          $ref: '#/components/responses/ErrorValidacion'
+              examples:
+                requiereConfirmacion:
+                  value: { estado: requiere_confirmacion, tipo: webhook, mensaje: Confirma antes de enviar el aviso, historial_id: null, resultado: null }
+                texto:
+                  value:
+                    estado: ejecutada
+                    tipo: texto
+                    mensaje: Listo
+                    historial_id: 5d1c0e9a-2b3f-4c5d-8e6f-778899aabbcc
+                    resultado: { tipo: texto, texto: Necesito ayuda, soy sorda, modo: pantalla_grande }
+        '400': { $ref: '#/components/responses/UsuarioRequerido' }
+        '404': { $ref: '#/components/responses/NoEncontrado' }
 
   /acciones/historial:
     get:
       tags: [playground]
-      operationId: obtenerHistorial
+      operationId: historialAcciones
       summary: Ejecuciones del usuario, de la más reciente a la más antigua
       parameters:
         - $ref: '#/components/parameters/UsuarioId'
         - name: limite
           in: query
           required: false
-          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+          schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
       responses:
         '200':
           description: Historial
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Historial' }
-        '422':
-          $ref: '#/components/responses/ErrorValidacion'
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RegistroHistorial' }
+        '400': { $ref: '#/components/responses/UsuarioRequerido' }
 
 components:
   parameters:
@@ -361,23 +385,10 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
-    GestoId:
-      name: id
-      in: path
-      required: true
-      schema: { type: string }
-    AccionId:
-      name: id
-      in: path
-      required: true
-      schema: { type: string }
 
   responses:
     ErrorValidacion:
-      description: >
-        Petición inválida. lsc: peticion_invalida, secuencia_corta, grabaciones_insuficientes,
-        grabacion_corta, glosa_invalida. playground: usuario_requerido, grabaciones_invalidas,
-        url_no_permitida, pipeline_anidado, pipeline_muy_largo.
+      description: Petición inválida (peticion_invalida, secuencia_corta, grabaciones_insuficientes, grabacion_corta, glosa_invalida, accion_no_permitida, url_no_permitida, pipeline_invalido)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -401,7 +412,7 @@ components:
           schema: { $ref: '#/components/schemas/Error' }
           example: { codigo: sena_no_encontrada, mensaje: No encontramos esa seña }
     Conflicto:
-      description: Conflicto (sena_duplicada, validacion_repetida, nombre_duplicado)
+      description: Conflicto (sena_duplicada, validacion_repetida, gesto_duplicado)
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
@@ -604,7 +615,7 @@ components:
           items: { $ref: '#/components/schemas/Letra' }
         palabra_sugerida: { type: string }
 
-    # ---------- Playground: gestos ----------
+    # ───────────── playground-acciones ─────────────
     GestoNuevo:
       type: object
       required: [nombre, grabaciones]
@@ -613,49 +624,106 @@ components:
         grabaciones:
           type: array
           minItems: 5
-          maxItems: 5
+          maxItems: 10
           items: { $ref: '#/components/schemas/Secuencia' }
+
     Gesto:
       type: object
-      required: [id, nombre, accion_id, accion, creado_en]
+      required: [id, nombre, accion, creado]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }
         nombre: { type: string }
-        accion_id: { type: [string, 'null'] }
         accion:
           oneOf:
-            - { $ref: '#/components/schemas/Accion' }
-            - { type: 'null' }
-        creado_en: { type: string, format: date-time }
-    ResultadoReconocimientoGesto:
-      oneOf:
-        - $ref: '#/components/schemas/GestoReconocido'
-        - $ref: '#/components/schemas/SinCoincidencia'
-      discriminator:
-        propertyName: estado
-        mapping:
-          coincidencia: '#/components/schemas/GestoReconocido'
-          sin_coincidencia: '#/components/schemas/SinCoincidencia'
-    GestoReconocido:
-      type: object
-      required: [estado, confianza, gesto]
-      properties:
-        estado: { type: string, const: coincidencia }
-        confianza: { type: number, minimum: 0.85, maximum: 1 }
-        gesto: { $ref: '#/components/schemas/Gesto' }
-    SinCoincidencia:
-      type: object
-      required: [estado, confianza, mensaje]
-      properties:
-        estado: { type: string, const: sin_coincidencia }
-        confianza: { type: number, minimum: 0, maximum: 1 }
-        mensaje: { type: string, examples: ['No reconozco este gesto.'] }
+            - $ref: '#/components/schemas/AccionGuardada'
+            - type: 'null'
+        creado: { type: string, format: date-time }
 
-    # ---------- Playground: acciones ----------
-    TipoAccion:
+    ResultadoGesto:
+      type: object
+      required: [estado, umbral]
+      properties:
+        estado: { type: string, enum: [coincidencia, sin_coincidencia] }
+        umbral: { type: number, description: Confianza mínima (0,85) }
+        gesto:
+          type: object
+          description: Solo cuando estado = coincidencia
+          required: [id, nombre, confianza]
+          properties:
+            id: { type: string, format: uuid }
+            nombre: { type: string }
+            confianza: { type: number, minimum: 0, maximum: 1 }
+        accion:
+          description: Acción asociada, o null si el gesto no tiene acción
+          oneOf:
+            - $ref: '#/components/schemas/AccionGuardada'
+            - type: 'null'
+
+    UrlSegura:
       type: string
-      enum: [texto, url, webhook, pipeline]
+      format: uri
+      pattern: '^https://'
+      maxLength: 2000
+      description: Solo https; el backend rechaza localhost, IPs privadas y esquemas como file o javascript
+
+    AccionTexto:
+      type: object
+      required: [tipo, texto, modo]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, const: texto }
+        texto: { type: string, minLength: 1, maxLength: 500 }
+        modo: { type: string, enum: [pantalla_grande, voz] }
+
+    AccionUrl:
+      type: object
+      required: [tipo, url]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, const: url }
+        url: { $ref: '#/components/schemas/UrlSegura' }
+
+    AccionWebhook:
+      type: object
+      required: [tipo, url]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, const: webhook }
+        url: { $ref: '#/components/schemas/UrlSegura' }
+        metodo: { type: string, enum: [POST, GET], default: POST }
+        cuerpo:
+          type: object
+          additionalProperties: { type: string, maxLength: 500 }
+          description: Solo se sustituyen variables conocidas, como {{usuario.nombre}}; nunca se evalúan expresiones
+
+    PasoPipeline:
+      description: Un paso de pipeline; no puede ser otro pipeline
+      oneOf:
+        - $ref: '#/components/schemas/AccionTexto'
+        - $ref: '#/components/schemas/AccionUrl'
+        - $ref: '#/components/schemas/AccionWebhook'
+      discriminator:
+        propertyName: tipo
+        mapping:
+          texto: '#/components/schemas/AccionTexto'
+          url: '#/components/schemas/AccionUrl'
+          webhook: '#/components/schemas/AccionWebhook'
+
+    AccionPipeline:
+      type: object
+      required: [tipo, pasos]
+      additionalProperties: false
+      properties:
+        tipo: { type: string, const: pipeline }
+        nombre: { type: string, maxLength: 40 }
+        pasos:
+          type: array
+          minItems: 1
+          maxItems: 5
+          items: { $ref: '#/components/schemas/PasoPipeline' }
+
     Accion:
+      description: Lista blanca de acciones, discriminada por 'tipo'
       oneOf:
         - $ref: '#/components/schemas/AccionTexto'
         - $ref: '#/components/schemas/AccionUrl'
@@ -668,116 +736,29 @@ components:
           url: '#/components/schemas/AccionUrl'
           webhook: '#/components/schemas/AccionWebhook'
           pipeline: '#/components/schemas/AccionPipeline'
-    PasoPipeline:
-      description: Igual que Accion pero sin pipeline, así no hay pipelines anidados.
-      oneOf:
-        - $ref: '#/components/schemas/AccionTexto'
-        - $ref: '#/components/schemas/AccionUrl'
-        - $ref: '#/components/schemas/AccionWebhook'
-      discriminator:
-        propertyName: tipo
-        mapping:
-          texto: '#/components/schemas/AccionTexto'
-          url: '#/components/schemas/AccionUrl'
-          webhook: '#/components/schemas/AccionWebhook'
-    AccionTexto:
-      type: object
-      required: [tipo, texto, modo]
-      properties:
-        tipo: { type: string, const: texto }
-        texto: { type: string, minLength: 1, maxLength: 500 }
-        modo: { type: string, enum: [pantalla_grande, voz] }
-    AccionUrl:
-      type: object
-      required: [tipo, url]
-      properties:
-        tipo: { type: string, const: url }
-        url: { type: string, format: uri, pattern: '^https://' }
-    AccionWebhook:
-      type: object
-      required: [tipo, url]
-      properties:
-        tipo: { type: string, const: webhook }
-        url: { type: string, format: uri, pattern: '^https://' }
-        metodo: { type: string, enum: [GET, POST], default: POST }
-        cuerpo:
-          type: string
-          maxLength: 2000
-          description: Plantilla. Solo se sustituyen variables conocidas como {{usuario.nombre}}.
-    AccionPipeline:
-      type: object
-      required: [tipo, pasos]
-      properties:
-        tipo: { type: string, const: pipeline }
-        pasos:
-          type: array
-          minItems: 1
-          maxItems: 5
-          items: { $ref: '#/components/schemas/PasoPipeline' }
 
-    # ---------- Playground: ejecución ----------
-    SolicitudEjecucion:
+    AccionGuardada:
+      description: Acción con su id (el que usa /acciones/{id}/ejecutar)
+      type: object
+      required: [id, accion, confirmada]
+      properties:
+        id: { type: string, format: uuid }
+        accion: { $ref: '#/components/schemas/Accion' }
+        confirmada:
+          type: boolean
+          description: true si ya se confirmó una vez (webhook y pipeline)
+
+    PeticionEjecucion:
       type: object
       properties:
         confirmado: { type: boolean, default: false }
-    ResultadoEjecucion:
-      oneOf:
-        - $ref: '#/components/schemas/EjecucionCompletada'
-        - $ref: '#/components/schemas/EjecucionPorConfirmar'
-        - $ref: '#/components/schemas/EjecucionFallida'
-      discriminator:
-        propertyName: estado
-        mapping:
-          ejecutada: '#/components/schemas/EjecucionCompletada'
-          requiere_confirmacion: '#/components/schemas/EjecucionPorConfirmar'
-          fallida: '#/components/schemas/EjecucionFallida'
-    EjecucionCompletada:
-      type: object
-      required: [estado, ejecucion_id, resultado]
-      properties:
-        estado: { type: string, const: ejecutada }
-        ejecucion_id: { type: string }
-        resultado: { $ref: '#/components/schemas/ResultadoAccion' }
-    EjecucionPorConfirmar:
-      type: object
-      required: [estado, accion_id, tipo, mensaje]
-      properties:
-        estado: { type: string, const: requiere_confirmacion }
-        accion_id: { type: string }
-        tipo: { $ref: '#/components/schemas/TipoAccion' }
-        mensaje: { type: string, examples: ['Esta acción enviará un aviso. ¿Quieres continuar?'] }
-    EjecucionFallida:
-      type: object
-      required: [estado, ejecucion_id, codigo, mensaje]
-      properties:
-        estado: { type: string, const: fallida }
-        ejecucion_id: { type: string }
-        codigo: { type: string, examples: [tiempo_agotado] }
-        mensaje: { type: string, examples: ['La acción tardó demasiado y se canceló.'] }
-    ResultadoAccion:
-      oneOf:
-        - $ref: '#/components/schemas/ResultadoTexto'
-        - $ref: '#/components/schemas/ResultadoUrl'
-        - $ref: '#/components/schemas/ResultadoWebhook'
-        - $ref: '#/components/schemas/ResultadoPipeline'
-      discriminator:
-        propertyName: tipo
-        mapping:
-          texto: '#/components/schemas/ResultadoTexto'
-          url: '#/components/schemas/ResultadoUrl'
-          webhook: '#/components/schemas/ResultadoWebhook'
-          pipeline: '#/components/schemas/ResultadoPipeline'
-    ResultadoPaso:
-      oneOf:
-        - $ref: '#/components/schemas/ResultadoTexto'
-        - $ref: '#/components/schemas/ResultadoUrl'
-        - $ref: '#/components/schemas/ResultadoWebhook'
-      discriminator:
-        propertyName: tipo
-        mapping:
-          texto: '#/components/schemas/ResultadoTexto'
-          url: '#/components/schemas/ResultadoUrl'
-          webhook: '#/components/schemas/ResultadoWebhook'
+        cancelado: { type: boolean, default: false, description: El usuario canceló durante el aviso de 2 segundos }
+        gesto_id: { type: string, format: uuid, description: Gesto que disparó la acción, para el historial }
+
+    EstadoEjecucion:
+      type: string
+      enum: [ejecutada, requiere_confirmacion, fallida, cancelada]
+
     ResultadoTexto:
       type: object
       required: [tipo, texto, modo]
@@ -785,18 +766,22 @@ components:
         tipo: { type: string, const: texto }
         texto: { type: string }
         modo: { type: string, enum: [pantalla_grande, voz] }
+
     ResultadoUrl:
       type: object
       required: [tipo, url]
       properties:
         tipo: { type: string, const: url }
-        url: { type: string, format: uri }
+        url: { type: string, format: uri, description: El frontend la abre en una pestaña nueva }
+
     ResultadoWebhook:
       type: object
-      required: [tipo, codigo_http]
+      required: [tipo, ok]
       properties:
         tipo: { type: string, const: webhook }
-        codigo_http: { type: integer }
+        ok: { type: boolean }
+        codigo_http: { type: [integer, 'null'] }
+
     ResultadoPipeline:
       type: object
       required: [tipo, pasos]
@@ -804,25 +789,43 @@ components:
         tipo: { type: string, const: pipeline }
         pasos:
           type: array
-          items: { $ref: '#/components/schemas/ResultadoPaso' }
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/ResultadoTexto'
+              - $ref: '#/components/schemas/ResultadoUrl'
+              - $ref: '#/components/schemas/ResultadoWebhook'
+            discriminator:
+              propertyName: tipo
 
-    # ---------- Playground: historial ----------
-    Historial:
+    ResultadoEjecucion:
       type: object
-      required: [elementos]
+      required: [estado, tipo, mensaje, historial_id, resultado]
       properties:
-        elementos:
-          type: array
-          items: { $ref: '#/components/schemas/RegistroHistorial' }
+        estado: { $ref: '#/components/schemas/EstadoEjecucion' }
+        tipo: { type: string, enum: [texto, url, webhook, pipeline] }
+        mensaje: { type: string, description: Texto para mostrar en pantalla, en español }
+        historial_id:
+          type: [string, 'null']
+          format: uuid
+          description: null cuando estado = requiere_confirmacion (no se ejecutó nada)
+        resultado:
+          description: null si requiere confirmación, fue cancelada o falló
+          oneOf:
+            - $ref: '#/components/schemas/ResultadoTexto'
+            - $ref: '#/components/schemas/ResultadoUrl'
+            - $ref: '#/components/schemas/ResultadoWebhook'
+            - $ref: '#/components/schemas/ResultadoPipeline'
+            - type: 'null'
+
     RegistroHistorial:
       type: object
-      required: [id, fecha, gesto_id, gesto_nombre, accion_id, tipo, estado]
+      required: [id, fecha, accion_id, tipo, estado, detalle]
       properties:
-        id: { type: string }
+        id: { type: string, format: uuid }
         fecha: { type: string, format: date-time }
-        gesto_id: { type: string }
-        gesto_nombre: { type: string }
-        accion_id: { type: string }
-        tipo: { $ref: '#/components/schemas/TipoAccion' }
+        accion_id: { type: string, format: uuid }
+        gesto_id: { type: [string, 'null'], format: uuid }
+        gesto_nombre: { type: [string, 'null'] }
+        tipo: { type: string, enum: [texto, url, webhook, pipeline] }
         estado: { type: string, enum: [ejecutada, fallida, cancelada] }
-        detalle: { type: string }
+        detalle: { type: string, description: Resultado o motivo de la falla, en español }

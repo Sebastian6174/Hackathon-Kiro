@@ -1,38 +1,110 @@
 // Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
 import { AnimatePresence, motion } from "framer-motion";
-import { useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
+import { ejecutarAccion, listarGestos } from "../api/client";
+import type { Gesto, ResultadoEjecucion } from "../api/types";
+import { usuarioActual } from "../api/usuario";
 import { Icon, type NombreIcono } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
 import { Casilla } from "../components/ui/Casilla";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
-import { Interruptor } from "../components/ui/Interruptor";
 import { CONFIANZA_MINIMA, TEXTO_MODO_ESCUCHA } from "../data/mock";
 import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
-import { formatearDecimal, textoUsos } from "../lib/texto";
+import { descripcionAccion, mensajePlayground } from "../lib/playground";
+import { formatearDecimal } from "../lib/texto";
 import { useAppState } from "../state/AppState";
 import estilos from "./Atajos.module.css";
 
 const OPCIONES_NUEVO: { nombre: string; descripcion: string; icono: NombreIcono; ruta: string }[] = [
-  { nombre: "Acción simple", descripcion: "Abrir una app, unas URL o una tecla", icono: "rayo", ruta: "/atajos/nuevo/aplicacion" },
+  { nombre: "Acción simple", descripcion: "Mostrar un texto o abrir una o varias páginas", icono: "rayo", ruta: "/atajos/nuevo/navegador" },
   { nombre: "Flujo", descripcion: "Varios pasos unidos como nodos", icono: "flujos", ruta: "/flujos" },
 ];
 
 export function Atajos() {
   const navegar = useNavigate();
-  const { atajos, alternarAtajo, modoEscucha, alternarModoEscucha } = useAppState();
+  const { avisar, modoEscucha, alternarModoEscucha } = useAppState();
   const [menuAbierto, setMenuAbierto] = useState(false);
   const [confirmarFlujo, setConfirmarFlujo] = useState(true);
   const [sostener, setSostener] = useState(true);
   const [confianza, setConfianza] = useState(Math.round(CONFIANZA_MINIMA * 100));
   const ancla = useRef<HTMLDivElement>(null);
+  const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [estado, setEstado] = useState<"cargando" | "listo" | "error">("cargando");
+  const [mensajeError, setMensajeError] = useState("");
+  const [recarga, setRecarga] = useState(0);
+  const [porConfirmar, setPorConfirmar] = useState<{ gesto: Gesto; accionId: string; mensaje: string } | null>(null);
+  const [segundos, setSegundos] = useState(2);
+
+  useEffect(() => {
+    let vigente = true;
+    setEstado("cargando");
+    listarGestos(usuarioActual())
+      .then((r) => {
+        if (!vigente) return;
+        setGestos(r);
+        setEstado("listo");
+      })
+      .catch((e: unknown) => {
+        if (!vigente) return;
+        setMensajeError(mensajePlayground(e, "No pudimos cargar tus atajos."));
+        setEstado("error");
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [recarga]);
+
+  const mostrarResultado = useCallback(
+    (r: ResultadoEjecucion) => {
+      if (r.resultado?.tipo === "url") window.open(r.resultado.url, "_blank", "noopener,noreferrer");
+      avisar(r.mensaje);
+    },
+    [avisar],
+  );
+
+  const probar = async (gesto: Gesto) => {
+    if (!gesto.accion) return;
+    try {
+      const r = await ejecutarAccion(gesto.accion.id, { gesto_id: gesto.id }, usuarioActual());
+      if (r.estado === "requiere_confirmacion") {
+        setSegundos(2);
+        setPorConfirmar({ gesto, accionId: gesto.accion.id, mensaje: r.mensaje });
+      } else {
+        mostrarResultado(r);
+      }
+    } catch (e) {
+      avisar(mensajePlayground(e, "No se pudo ejecutar la acción."));
+    }
+  };
+
+  // Aviso de 2 s antes de ejecutar webhook o pipeline; Cancelar lo detiene y queda en el historial.
+  useEffect(() => {
+    if (!porConfirmar) return;
+    if (segundos <= 0) {
+      const { gesto, accionId } = porConfirmar;
+      setPorConfirmar(null);
+      ejecutarAccion(accionId, { confirmado: true, gesto_id: gesto.id }, usuarioActual())
+        .then(mostrarResultado)
+        .catch((e: unknown) => avisar(mensajePlayground(e, "No se pudo ejecutar la acción.")));
+      return;
+    }
+    const t = setTimeout(() => setSegundos((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [porConfirmar, segundos, mostrarResultado, avisar]);
+
+  const cancelar = () => {
+    if (!porConfirmar) return;
+    const { gesto, accionId } = porConfirmar;
+    setPorConfirmar(null);
+    ejecutarAccion(accionId, { cancelado: true, gesto_id: gesto.id }, usuarioActual())
+      .then(() => avisar("Acción cancelada."))
+      .catch((e: unknown) => avisar(mensajePlayground(e, "No se pudo registrar la cancelación.")));
+  };
   useCerrarAlExterior(ancla, menuAbierto, () => setMenuAbierto(false));
 
-  const abrir = (id: string, esFlujo: boolean, nombre: string) => {
-    if (esFlujo) navegar(`/atajos/${id}/flujo`);
-    else navegar("/atajos/nuevo/aplicacion", { state: { gesto: nombre } });
-  };
+  const abrir = (g: Gesto) => navegar("/atajos/nuevo/navegador", { state: { gesto: g.nombre, gestoId: g.id } });
 
   return (
     <div className={estilos.pagina}>
@@ -83,57 +155,78 @@ export function Atajos() {
 
       <div className={estilos.cuerpo}>
         <div className={estilos.lista}>
-          {atajos.length === 0 ? (
-            <EstadoVacio icono="rayo" titulo="Aún no tienes atajos" texto="Un atajo une un gesto tuyo con una acción o un flujo de varios pasos.">
-              <Boton variante="acento" onClick={() => navegar("/atajos/nuevo/aplicacion")}>
-                + Nuevo atajo
+          {porConfirmar ? (
+            <div className={estilos.confirmar} role="alertdialog" aria-live="assertive" aria-label="Confirmar acción">
+              <span>
+                {porConfirmar.mensaje} Se ejecuta «{porConfirmar.gesto.nombre}» en {segundos} s.
+              </span>
+              <Boton variante="contorno" compacto onClick={cancelar}>
+                Cancelar
+              </Boton>
+            </div>
+          ) : null}
+          {estado === "cargando" ? <EstadoVacio icono="rayo" titulo="Cargando tus atajos…" /> : null}
+          {estado === "error" ? (
+            <EstadoVacio icono="rayo" tono="error" titulo={mensajeError}>
+              <Boton variante="acento" onClick={() => setRecarga((n) => n + 1)}>
+                Reintentar
+              </Boton>
+            </EstadoVacio>
+          ) : null}
+          {estado === "listo" && gestos.length === 0 ? (
+            <EstadoVacio icono="rayo" titulo="Aún no tienes atajos" texto="Graba un gesto en Registrar seña y luego dale una acción aquí.">
+              <Boton variante="acento" onClick={() => navegar("/registrar")}>
+                Registrar un gesto
               </Boton>
             </EstadoVacio>
           ) : null}
           <AnimatePresence initial>
-            {atajos.map((a, i) => (
-              <motion.div
-                key={a.id}
-                layout
-                className={[estilos.fila, a.activo ? "" : estilos.filaApagada].join(" ")}
-                initial={{ opacity: 0, x: -16 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 16 }}
-                transition={{ delay: i * 0.05, type: "spring", stiffness: 400, damping: 34 }}
-              >
-                <button
-                  type="button"
-                  className={estilos.filaBoton}
-                  aria-label={`${a.nombre}: ${a.descripcion}. Abrir`}
-                  onClick={() => abrir(a.id, a.esFlujo, a.nombre)}
-                >
-                  <span className={estilos.icono}>
-                    <Icon nombre={a.esFlujo ? "flujos" : "mano"} tamano={26} />
-                  </span>
-                  <span className={estilos.textos}>
-                    <span className={estilos.textoNombre}>{a.nombre}</span>
-                    <span className={estilos.descripcion}>{a.descripcion}</span>
-                  </span>
-                  <span className={estilos.usos}>{textoUsos(a.usos)}</span>
-                </button>
-                <Interruptor activo={a.activo} onChange={() => alternarAtajo(a.id)} etiqueta={`Activar el atajo ${a.nombre}`} />
-              </motion.div>
-            ))}
+            {estado === "listo"
+              ? gestos.map((g, i) => (
+                  <motion.div
+                    key={g.id}
+                    layout
+                    className={estilos.fila}
+                    initial={{ opacity: 0, x: -16 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 16 }}
+                    transition={{ delay: i * 0.05, type: "spring", stiffness: 400, damping: 34 }}
+                  >
+                    <button
+                      type="button"
+                      className={estilos.filaBoton}
+                      aria-label={`${g.nombre}: ${descripcionAccion(g.accion?.accion)}. Abrir`}
+                      onClick={() => abrir(g)}
+                    >
+                      <span className={estilos.icono}>
+                        <Icon nombre={g.accion?.accion.tipo === "pipeline" ? "flujos" : "mano"} tamano={26} />
+                      </span>
+                      <span className={estilos.textos}>
+                        <span className={estilos.textoNombre}>{g.nombre}</span>
+                        <span className={estilos.descripcion}>{descripcionAccion(g.accion?.accion)}</span>
+                      </span>
+                    </button>
+                    {g.accion ? (
+                      <Boton variante="contorno" compacto onClick={() => void probar(g)}>
+                        Probar
+                      </Boton>
+                    ) : null}
+                  </motion.div>
+                ))
+              : null}
           </AnimatePresence>
-
-          {atajos.length > 0 ? (
+          {estado === "listo" && gestos.length > 0 ? (
             <motion.button
               type="button"
               className={estilos.anadir}
-              onClick={() => navegar("/atajos/nuevo/aplicacion")}
+              onClick={() => navegar("/atajos/nuevo/navegador")}
               whileHover={{ y: -2 }}
               whileTap={{ scale: 0.99 }}
             >
               <span className={estilos.anadirTexto}>+ Añadir atajo</span>
-              <span className={estilos.anadirNota}>· acción simple o flujo</span>
+              <span className={estilos.anadirNota}>· texto o páginas</span>
             </motion.button>
-          ) : null}
-        </div>
+          ) : null}        </div>
 
         <aside className={estilos.panel} aria-label="Ajustes de los atajos">
           <section className={estilos.seccion}>
