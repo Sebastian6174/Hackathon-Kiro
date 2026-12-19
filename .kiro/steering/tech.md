@@ -15,6 +15,7 @@ inclusion: always
 | Voz | Amazon Polly con `boto3`; respaldo: `speechSynthesis` del navegador | |
 | Webhooks | `httpx` con tiempo máximo | Solo desde el playground |
 | Pruebas | `pytest` en el backend, `vitest` en el frontend | |
+| Pruebas de propiedades | `hypothesis` en el backend (solo desarrollo) | |
 | Lint | `ruff` en Python, `eslint` en TypeScript | |
 
 ## Reglas

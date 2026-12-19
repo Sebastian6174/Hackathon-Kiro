@@ -23,6 +23,8 @@ qdrant_storage/
 # Puntos clave de personas reales (ver design.md de lsc-core)
 backend/data/crudos/
 backend/data/demo/
+# Base SQLite del playground (spec playground-acciones)
+backend/data/playground.db
 
 # Editor y sistema
 .vscode/*
