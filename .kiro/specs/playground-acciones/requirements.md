@@ -1,13 +1,23 @@
-# Requisitos: playground-acciones
+# Requirements Document
+
+Spec: playground-acciones.
 
 Dueño: Persona 3 (Backend Gestos). Carpeta: `backend/playground/`.
 Usa de lsc-core: `backend/lsc/encoder.py` (`embed`) y `backend/core/qdrant.py`. No toca `senas_lsc`.
 
-## Introducción
+## Introduction
 Gestos personales asociados a un texto o a una acción. Reutiliza el mismo codificador de señas,
 pero guarda los vectores en una colección privada y ejecuta solo acciones de una lista blanca.
 
-## Requisitos
+## Glossary
+- **EL SISTEMA**: el backend del playground (`backend/playground/`).
+- **Gesto personal**: gesto propio de un usuario, privado, guardado en `gestos_personales`; no es una seña de LSC.
+- **Acción**: lo que hace un gesto; solo los tipos de la lista blanca: texto, url, webhook y pipeline.
+- **Pipeline**: acción de 1 a 5 pasos de tipo texto, url o webhook, ejecutados en orden.
+- **Confianza**: similitud coseno entre la secuencia y el gesto más cercano (1 = idéntico).
+- **`usuario_id`**: valor del encabezado `X-Usuario-Id`.
+
+## Requirements
 
 ### Requisito 1: Registrar un gesto personal
 **Historia:** Como usuario, quiero grabar un gesto propio cinco veces para usarlo como atajo.
@@ -16,6 +26,7 @@ pero guarda los vectores en una colección privada y ejecuta solo acciones de un
 1. CUANDO el usuario envíe 5 grabaciones de un gesto en `POST /gestos` EL SISTEMA DEBERÁ guardarlas en la colección `gestos_personales` con su `usuario_id`.
 2. EL SISTEMA NUNCA DEBERÁ escribir un gesto personal en la colección `senas_lsc`.
 3. SI el nombre del gesto ya existe para ese usuario ENTONCES EL SISTEMA DEBERÁ rechazarlo con un mensaje en español.
+4. CUANDO se pida `GET /gestos` EL SISTEMA DEBERÁ devolver solo los gestos de ese `usuario_id`, cada uno con su acción asociada o `null`.
 
 ### Requisito 2: Reconocer un gesto personal
 #### Criterios de aceptación

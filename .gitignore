@@ -18,7 +18,11 @@ ml/data/*
 !ml/data/README.md
 ml/modelos/*.pt
 ml/modelos/*.onnx
+ml/modelos/*.joblib
 qdrant_storage/
+# Puntos clave de personas reales (ver design.md de lsc-core)
+backend/data/crudos/
+backend/data/demo/
 
 # Editor y sistema
 .vscode/*
