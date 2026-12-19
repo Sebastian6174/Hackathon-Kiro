@@ -13,4 +13,5 @@ joblib
 torch
 # Desarrollo
 pytest
+hypothesis
 ruff
