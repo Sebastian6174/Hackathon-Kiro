@@ -1,2 +1,10 @@
 # Persona 2 · Backend Traductor · spec lsc-core
-# TODO: servicio 'qdrant' con la imagen qdrant/qdrant, puerto 6333 y volumen ./qdrant_storage.
+# Tarea 1.1. Qdrant para la demo: docker compose up -d qdrant
+services:
+  qdrant:
+    image: qdrant/qdrant
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - ./qdrant_storage:/qdrant/storage
+    restart: unless-stopped
