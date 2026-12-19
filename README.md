@@ -65,7 +65,33 @@ Documentación interactiva con el backend encendido: http://localhost:8000/docs.
 > TODO: completar con la skill `documentar-uso-kiro` antes de entregar. Solo uso real.
 
 ### Specs
-- TODO: `frontend-app`, `lsc-core`, `playground-acciones`: tareas completadas y qué se generó con Kiro.
+Dividimos el proyecto en tres specs, una por persona, que comparten `contracts/openapi.yaml`.
+Cada persona cuenta cómo usó Kiro para completar la suya.
+
+#### `frontend-app` (Persona 1 · Frontend)
+- TODO: tipo de spec, cómo se escribieron requisitos, diseño y tareas, y cómo se ejecutaron.
+- Estado en `tasks.md`: 17 casillas marcadas, ninguna pendiente.
+
+#### `lsc-core` (Persona 2 · Backend Traductor)
+- TODO: tipo de spec, cómo se escribieron requisitos, diseño y tareas, y cómo se ejecutaron.
+- Estado en `tasks.md`: 15 casillas marcadas y 3 pendientes.
+
+#### `playground-acciones` (Persona 3 · Backend Gestos)
+- **Tipo:** spec de funcionalidad con flujo *requirements-first* (requisitos → diseño → tareas).
+- **Los tres documentos antes de programar:**
+  1. `requirements.md`: 7 requisitos con 20 criterios de aceptación (registrar y reconocer gestos, lista blanca
+     de acciones, ejecución, confirmación, historial y demo "AYUDA").
+  2. `design.md`: módulos, modelo SQLite, flujo de ejecución, tabla de errores y 9 propiedades de corrección.
+  3. `tasks.md`: tareas enlazadas a los requisitos, con checkpoints y pruebas de propiedades marcadas como opcionales.
+- **Validación:** revisamos y ajustamos los tres documentos contra el contrato antes de ejecutar. Por ejemplo,
+  se agregó el criterio 1.4 (`GET /gestos`) al ver que el frontend necesitaba listar "Mis gestos".
+- **Ejecución:** con todo validado usamos *Run all tasks*. Kiro ejecutó cada tarea con un subagente, en paralelo
+  cuando las dependencias lo permitían, y los checkpoints corrieron `pytest` y `ruff`.
+  Resultado: 19 de 19 tareas obligatorias hechas y 224 pruebas del backend pasando tras el merge con `main`.
+- **Apoyos durante la ejecución:** el steering `seguridad-acciones` y el hook `seguridad-playground` revisaron cada
+  archivo de `backend/playground/` (lista blanca, URLs `https`, tiempos máximos y nada de `eval` ni `subprocess`).
+  La única excepción, la lectura del archivo de la demo, se consultó con la persona antes de aceptarla.
+- **Pendiente:** las 17 tareas opcionales (pruebas de propiedades con `hypothesis` y pruebas extra).
 ### Steering
 - TODO: `product`, `tech`, `structure` (siempre), `dominio-lsc` (auto), `contrato-api` y `seguridad-acciones` (fileMatch), `plan-evento` (manual).
 ### Hooks
