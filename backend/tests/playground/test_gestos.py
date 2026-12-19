@@ -138,11 +138,11 @@ def test_repositorio_qdrant_solo_escribe_en_gestos_personales(
 ) -> None:
     colecciones: list[str] = []
 
-    def guardar_falso(coleccion: str, vector: list[float], payload: dict[str, str]) -> str:
-        colecciones.append(coleccion)
-        return "punto"
+    def guardar_varios_falso(coleccion: str, puntos: list[object]) -> list[str]:
+        colecciones.extend([coleccion] * len(puntos))
+        return ["punto"] * len(puntos)
 
-    monkeypatch.setattr(qdrant, "guardar", guardar_falso)
+    monkeypatch.setattr(qdrant, "guardar_varios", guardar_varios_falso)
     gestos.registrar(
         almacen, RepositorioQdrant(), embed_falso, VERSION_PRUEBA, USUARIO, _nuevo("Hola"), reloj
     )

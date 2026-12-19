@@ -1,4 +1,4 @@
-﻿// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
+// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, modo escucha y seguridad.
 import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useNavigate } from "react-router-dom";
@@ -281,7 +281,8 @@ export function Atajos() {
                   variante="traducir"
                   rotuloExtra="escuchando"
                   videoRef={captura.videoRef}
-                  cuadro={captura.ultimoCuadro}
+                  cuadroRef={captura.cuadroRef}
+                  manosDetectadas={captura.manosDetectadas}
                   cargandoModelo={captura.cargando}
                 />
               </div>

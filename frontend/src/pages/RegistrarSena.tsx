@@ -131,7 +131,8 @@ export function RegistrarSena() {
             variante="registrar"
             rotuloExtra={grabando ? "grabando" : undefined}
             videoRef={captura.videoRef}
-            cuadro={captura.ultimoCuadro}
+            cuadroRef={captura.cuadroRef}
+            manosDetectadas={captura.manosDetectadas}
             cargandoModelo={captura.cargando}
           >
             <AnimatePresence mode="wait" initial={false}>

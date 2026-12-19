@@ -64,8 +64,12 @@ def registrar(
 
     gesto_id = str(fila["id"])
     try:
-        for vector in lista_vectores:
-            vectores.guardar(vector, usuario_id, gesto_id, version)
+        guardar_lote = getattr(vectores, "guardar_varios", None)
+        if callable(guardar_lote):
+            guardar_lote(lista_vectores, usuario_id, gesto_id, version)
+        else:
+            for vector in lista_vectores:
+                vectores.guardar(vector, usuario_id, gesto_id, version)
     except Exception:
         almacen.rollback()
         try:

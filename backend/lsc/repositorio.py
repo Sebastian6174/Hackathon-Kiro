@@ -47,14 +47,16 @@ def crear_sena(
     version = encoder.version_codificador()
     comun = {"sena_id": sena_id, "glosa": glosa, "dominio": dominio, "estado": estado,
              "autor_id": autor_id, "version_codificador": version, "origen": origen, "creado": creado}
+    puntos: list[tuple[list[float], dict[str, Any], str | None]] = []
     for n, (secuencia, vector) in enumerate(zip(grabaciones, vectores, strict=True), start=1):
         ruta = crudos.guardar_crudo(sena_id, n, secuencia)
-        qdrant.guardar(C, vector.tolist(), {**comun, "tipo": "grabacion", "ruta_crudos": ruta})
+        puntos.append((vector.tolist(), {**comun, "tipo": "grabacion", "ruta_crudos": ruta}, None))
     payload = {**comun, "tipo": "prototipo", "validadores": [], "validaciones": 0,
                "n_grabaciones": len(grabaciones)}
     if estado == "validada" and origen.startswith("dataset:"):
         payload["validaciones"] = VALIDACIONES_NECESARIAS  # datos de demo: se consideran revisados
-    qdrant.guardar(C, prototipo.tolist(), payload, id=sena_id)
+    puntos.append((prototipo.tolist(), payload, sena_id))
+    qdrant.guardar_varios(C, puntos)
     return _a_sena(payload)
 
 

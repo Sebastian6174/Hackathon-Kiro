@@ -53,6 +53,26 @@ def test_obtener_listar_y_actualizar_payload() -> None:
     assert qdrant.obtener(qdrant.COLECCION_SENAS, "00000000-0000-0000-0000-000000000000") is None
 
 
+def test_guardar_varios_inserta_en_lote() -> None:
+    qdrant.crear_colecciones()
+    ids = qdrant.guardar_varios(
+        qdrant.COLECCION_SENAS,
+        [
+            (_vector(10), {"sena_id": "lote-1", "tipo": "grabacion"}, None),
+            (_vector(11), {"sena_id": "lote-1", "tipo": "prototipo"}, "00000000-0000-0000-0000-000000000010"),
+        ],
+    )
+    assert len(ids) == 2
+    assert ids[1] == "00000000-0000-0000-0000-000000000010"
+    assert len(qdrant.listar(qdrant.COLECCION_SENAS, {"sena_id": "lote-1"})) == 2
+
+
+def test_normalizar_url_cambia_localhost_a_ipv4() -> None:
+    assert qdrant._normalizar_url("http://localhost:6333") == "http://127.0.0.1:6333"
+    assert qdrant._normalizar_url("http://127.0.0.1:6333") == "http://127.0.0.1:6333"
+    assert qdrant._normalizar_url(":memory:") == ":memory:"
+
+
 def test_rechaza_dimension_y_coleccion_desconocidas() -> None:
     qdrant.crear_colecciones()
     with pytest.raises(ValueError):

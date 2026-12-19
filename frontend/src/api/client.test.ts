@@ -97,9 +97,17 @@ describe("api/client", () => {
     expect((error as ErrorApi).codigo).toBe("tiempo_agotado");
   });
 
-  it("responde sin_conexion cuando fetch falla", async () => {
+  it("responde sin_conexion cuando fetch falla en POST sin duplicar la petición", async () => {
     fetchSimulado.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(reconocer(secuencia)).rejects.toMatchObject({ codigo: "sin_conexion" });
+    expect(fetchSimulado).toHaveBeenCalledTimes(1);
+  });
+
+  it("reintenta una vez las lecturas GET ante un fallo transitorio de red", async () => {
+    fetchSimulado.mockRejectedValueOnce(new TypeError("Failed to fetch")).mockResolvedValueOnce(json([]));
+    const senas = await listarSenas();
+    expect(senas).toEqual([]);
+    expect(fetchSimulado).toHaveBeenCalledTimes(2);
   });
 
   it("devuelve el audio de /voz como Blob", async () => {

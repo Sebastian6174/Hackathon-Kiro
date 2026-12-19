@@ -21,7 +21,8 @@ export interface CapturaSenas {
   /** Mensaje en español si el modelo o la detección fallaron; null si todo va bien. */
   error: string | null;
   manosDetectadas: 0 | 1 | 2;
-  ultimoCuadro: Cuadro | null;
+  /** Referencia mutable al último cuadro detectado (se lee desde el canvas a 60+ fps sin re-renderizar React). */
+  cuadroRef: RefObject<Cuadro | null>;
   modo: ModoSegmentacion;
   cambiarModo: (modo: ModoSegmentacion) => void;
   /** Hay un segmento abierto. */
@@ -47,8 +48,9 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
   const [modo, setModo] = useState<ModoSegmentacion>(opciones.modo ?? "boton");
   const [detector, setDetector] = useState<Detector | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [ultimoCuadro, setUltimoCuadro] = useState<Cuadro | null>(null);
+  const [manosDetectadas, setManosDetectadas] = useState<0 | 1 | 2>(0);
   const [grabando, setGrabando] = useState(false);
+  const cuadroRef = useRef<Cuadro | null>(null);
   const segmentador = useRef<Segmentador | null>(null);
   const receptores = useRef(new Set<(s: Secuencia) => void>());
   const descartes = useRef(new Set<(m: MotivoDescarte) => void>());
@@ -109,7 +111,8 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
         try {
           const cuadro = detector.detectar(video, performance.now());
           segmentador.current?.procesar(cuadro);
-          setUltimoCuadro(cuadro);
+          cuadroRef.current = cuadro;
+          setManosDetectadas(contarManos(cuadro));
           setGrabando(segmentador.current?.grabando ?? false);
         } catch {
           vivo = false;
@@ -135,6 +138,8 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
   // Si la cámara se apaga, cualquier segmento a medias se abandona.
   useEffect(() => {
     if (activa) return;
+    cuadroRef.current = null;
+    setManosDetectadas(0);
     segmentador.current?.reiniciar();
   }, [activa]);
 
@@ -168,7 +173,6 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     };
   }, []);
 
-  const cuadroVisible = activa ? ultimoCuadro : null;
   const cargando = activa && detector === null && error === null;
 
   return {
@@ -176,8 +180,8 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     listo: activa && detector !== null && error === null,
     cargando,
     error,
-    manosDetectadas: contarManos(cuadroVisible),
-    ultimoCuadro: cuadroVisible,
+    manosDetectadas: activa ? manosDetectadas : 0,
+    cuadroRef,
     modo,
     cambiarModo,
     grabando: activa && grabando,

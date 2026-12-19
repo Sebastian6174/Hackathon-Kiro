@@ -16,8 +16,12 @@ interface CameraViewProps {
   rotuloExtra?: string;
   /** Contenido centrado sobre el video (por ejemplo, la cuenta de muestras). */
   children?: ReactNode;
-  /** Último cuadro de puntos clave; si llega, se dibujan sobre el video y el rótulo cuenta las manos. */
+  /** Referencia mutable al último cuadro de puntos clave (para animar el canvas a 60+ fps sin re-renders). */
+  cuadroRef?: RefObject<Cuadro | null>;
+  /** Último cuadro de puntos clave controlado (respaldo si no se pasa cuadroRef). */
   cuadro?: Cuadro | null;
+  /** Número de manos visibles para el rótulo en vivo. */
+  manosDetectadas?: 0 | 1 | 2;
   /** Video que lee `useSignCapture`; sin esto el panel usa uno propio. */
   videoRef?: RefObject<HTMLVideoElement | null>;
   /** El modelo de manos todavía está cargando. */
@@ -25,14 +29,13 @@ interface CameraViewProps {
 }
 
 /** «1 mano» o «2 manos»; vacío si no hay manos o no hay detección. */
-function rotuloManos(cuadro: Cuadro | null | undefined): string {
-  if (!cuadro) return "";
-  const n = (cuadro.mano_izquierda ? 1 : 0) + (cuadro.mano_derecha ? 1 : 0);
+function rotuloManos(manosDetectadas: 0 | 1 | 2 | undefined, cuadro: Cuadro | null | undefined): string {
+  const n = manosDetectadas ?? (cuadro ? (cuadro.mano_izquierda ? 1 : 0) + (cuadro.mano_derecha ? 1 : 0) : 0);
   if (n === 0) return "";
   return `${n} ${n === 1 ? "mano" : "manos"}`;
 }
 
-export function CameraView({ variante, rotuloExtra, children, cuadro, videoRef, cargandoModelo }: CameraViewProps) {
+export function CameraView({ variante, rotuloExtra, children, cuadroRef, cuadro, manosDetectadas, videoRef, cargandoModelo }: CameraViewProps) {
   const { estado, stream, mensaje, usar, reintentar } = useCamara();
   const propio = useRef<HTMLVideoElement>(null);
   const video = videoRef ?? propio;
@@ -53,11 +56,11 @@ export function CameraView({ variante, rotuloExtra, children, cuadro, videoRef, 
     <div className={estilos.camara}>
       {activa ? <video ref={video} className={estilos.video} muted playsInline autoPlay aria-label="Vista de tu cámara" /> : null}
       {activa ? <div className={estilos.velo} /> : <EsqueletoSvg variante={variante} />}
-      {activa && cuadro ? <PuntosOverlay cuadro={cuadro} videoRef={video} /> : null}
+      {activa && (cuadroRef || cuadro) ? <PuntosOverlay cuadroRef={cuadroRef} cuadro={cuadro} videoRef={video} /> : null}
 
       <p className={estilos.etiqueta}>
         {activa ? <span className={estilos.punto} aria-hidden="true" /> : null}
-        {activa ? ["En vivo", rotuloExtra, rotuloManos(cuadro)].filter(Boolean).join(" · ") : "Cámara apagada"}
+        {activa ? ["En vivo", rotuloExtra, rotuloManos(manosDetectadas, cuadro)].filter(Boolean).join(" · ") : "Cámara apagada"}
       </p>
 
       <SelectorCamara />

@@ -45,12 +45,25 @@ _cliente: QdrantClient | None = None
 _candado = threading.Lock()
 
 
+def _normalizar_url(url: str) -> str:
+    """En Windows `localhost` intenta IPv6 (::1) y bloquea ~2 s antes de caer a 127.0.0.1 (donde escucha Docker)."""
+    if url.startswith("http://localhost"):
+        return url.replace("http://localhost", "http://127.0.0.1", 1)
+    if url.startswith("https://localhost"):
+        return url.replace("https://localhost", "https://127.0.0.1", 1)
+    return url
+
+
 def obtener_cliente() -> QdrantClient:
     global _cliente
     with _candado:
         if _cliente is None:
             url = obtener_config().qdrant_url
-            _cliente = QdrantClient(location=":memory:") if url == ":memory:" else QdrantClient(url=url, timeout=5)
+            _cliente = (
+                QdrantClient(location=":memory:")
+                if url == ":memory:"
+                else QdrantClient(url=_normalizar_url(url), timeout=15)
+            )
         return _cliente
 
 
@@ -111,18 +124,30 @@ def crear_colecciones() -> None:
 
 
 def guardar(coleccion: str, vector: list[float], payload: dict[str, Any], id: str | None = None) -> str:
+    return guardar_varios(coleccion, [(vector, payload, id)])[0]
+
+
+def guardar_varios(
+    coleccion: str, puntos: list[tuple[list[float], dict[str, Any], str | None]]
+) -> list[str]:
+    """Inserta varios puntos en un único upsert a Qdrant (evita N viajes de red al guardar una seña o gesto)."""
     _validar_coleccion(coleccion)
-    _validar_vector(vector)
-    punto_id = id or str(uuid.uuid4())
-    try:
-        obtener_cliente().upsert(
-            coleccion,
-            points=[models.PointStruct(id=punto_id, vector=[float(v) for v in vector], payload=payload)],
-            wait=True,
+    if not puntos:
+        return []
+    estructuras: list[models.PointStruct] = []
+    ids: list[str] = []
+    for vector, payload, id_punto in puntos:
+        _validar_vector(vector)
+        punto_id = id_punto or str(uuid.uuid4())
+        ids.append(punto_id)
+        estructuras.append(
+            models.PointStruct(id=punto_id, vector=[float(v) for v in vector], payload=payload)
         )
+    try:
+        obtener_cliente().upsert(coleccion, points=estructuras, wait=True)
     except Exception as exc:
         raise _no_disponible(exc) from exc
-    return punto_id
+    return ids
 
 
 def buscar(

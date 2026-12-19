@@ -22,9 +22,10 @@ import type {
 } from "./types";
 
 export const URL_API_POR_DEFECTO = "http://localhost:8000";
-export const TIEMPO_MAXIMO_MS = 3000;
+export const TIEMPO_MAXIMO_MS = 10000;
 /** Llamadas que mueven más datos o esperan al LLM y a Polly: enviar 5 grabaciones, formar la frase y sintetizar voz. */
-export const TIEMPO_LARGO_MS = 10000;
+export const TIEMPO_LARGO_MS = 25000;
+const ESPERA_REINTENTO_GET_MS = 350;
 
 const MENSAJE_RED = "No pudimos conectar con el servidor. Revisa que esté encendido e inténtalo de nuevo.";
 const MENSAJE_TIEMPO = "El servidor tardó demasiado en responder. Inténtalo de nuevo.";
@@ -87,7 +88,7 @@ async function leerError(respuesta: Response): Promise<ErrorApi> {
   return new ErrorApi("error_http", MENSAJE_GENERICO, respuesta.status);
 }
 
-async function pedir(ruta: string, opciones: Opciones = {}): Promise<Response> {
+async function intentarPedir(ruta: string, opciones: Opciones): Promise<Response> {
   const control = new AbortController();
   const temporizador = setTimeout(() => control.abort(), opciones.tiempoMaximoMs ?? TIEMPO_MAXIMO_MS);
   const encabezados: Record<string, string> = {};
@@ -108,6 +109,18 @@ async function pedir(ruta: string, opciones: Opciones = {}): Promise<Response> {
     throw new ErrorApi("sin_conexion", MENSAJE_RED);
   } finally {
     clearTimeout(temporizador);
+  }
+}
+
+async function pedir(ruta: string, opciones: Opciones = {}): Promise<Response> {
+  const esLectura = (opciones.metodo ?? "GET") === "GET";
+  try {
+    return await intentarPedir(ruta, opciones);
+  } catch (e) {
+    const recuperable = e instanceof ErrorApi && (e.codigo === "tiempo_agotado" || e.codigo === "sin_conexion");
+    if (!esLectura || !recuperable) throw e;
+    await new Promise((r) => setTimeout(r, ESPERA_REINTENTO_GET_MS));
+    return intentarPedir(ruta, opciones);
   }
 }
 

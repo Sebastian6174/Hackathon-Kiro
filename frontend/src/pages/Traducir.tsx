@@ -209,7 +209,8 @@ export function Traducir() {
             variante="traducir"
             rotuloExtra={capturando ? "capturando" : "en pausa"}
             videoRef={captura.videoRef}
-            cuadro={captura.ultimoCuadro}
+            cuadroRef={captura.cuadroRef}
+            manosDetectadas={captura.manosDetectadas}
             cargandoModelo={captura.cargando}
           />
 

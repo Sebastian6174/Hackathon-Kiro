@@ -34,6 +34,12 @@ class RepositorioQdrant:
     def guardar(self, vector: list[float], usuario_id: str, gesto_id: str, version: str) -> str:
         return qdrant.guardar(COLECCION_GESTOS, vector, _payload(usuario_id, gesto_id, version))
 
+    def guardar_varios(
+        self, vectores: list[list[float]], usuario_id: str, gesto_id: str, version: str
+    ) -> list[str]:
+        payload = _payload(usuario_id, gesto_id, version)
+        return qdrant.guardar_varios(COLECCION_GESTOS, [(v, dict(payload), None) for v in vectores])
+
     def buscar(self, vector: list[float], usuario_id: str, version: str, limite: int) -> list[Vecino]:
         filtros = {"usuario_id": usuario_id, "version_codificador": version}
         return qdrant.buscar(COLECCION_GESTOS, vector, filtros, limite)
@@ -64,6 +70,11 @@ class RepositorioEnMemoria:
         punto_id = str(uuid.uuid4())
         self._puntos[punto_id] = ([float(v) for v in vector], _payload(usuario_id, gesto_id, version))
         return punto_id
+
+    def guardar_varios(
+        self, vectores: list[list[float]], usuario_id: str, gesto_id: str, version: str
+    ) -> list[str]:
+        return [self.guardar(v, usuario_id, gesto_id, version) for v in vectores]
 
     def buscar(self, vector: list[float], usuario_id: str, version: str, limite: int) -> list[Vecino]:
         vecinos = [
