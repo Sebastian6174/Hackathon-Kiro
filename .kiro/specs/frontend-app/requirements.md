@@ -1,88 +1,109 @@
-# Requisitos: frontend-app
+﻿# Requirements Document
 
-Dueño: Persona 1 (Frontend). Carpeta: `frontend/`.
-Depende de: `contracts/openapi.yaml`. Trabaja con mocks hasta que el backend esté listo.
+Spec: frontend-app. Spec: frontend-app. Dueño: Persona 1 (Frontend). Carpeta: `frontend/`.
+Fuente de diseño: Figma «Señas Vivas — Pantallas de escritorio» (7 pantallas + menú lateral).
+Depende de: `contracts/openapi.yaml`. Trabaja con datos de ejemplo hasta que el backend esté listo.
 
-## Introducción
-Interfaz web de Señas Vivas. Captura la cámara, extrae puntos clave con MediaPipe en el navegador,
-segmenta cada seña y la envía al backend. Muestra los seis módulos: Inicio, Conversar, Enseñar,
-Practicar, Deletreo y Playground. Nunca envía imágenes ni video.
+## Introduction
+Interfaz de escritorio de Señas Vivas. Usa la cámara real del dispositivo, muestra las pantallas del diseño
+(Traducir, Registrar seña, Biblioteca, Atajos con gestos, Editor de flujo, Nuevo atajo y Editor visual de flujo)
+y anima las interacciones. El video se muestra solo en pantalla: nunca se guarda ni se envía.
 
-## Requisitos
+> Cambio frente a la versión anterior de esta spec: el diseño de Figma reemplaza las pantallas Inicio, Conversar,
+> Enseñar, Practicar, Deletreo y Playground. Practicar y Deletreo quedan fuera del MVP de interfaz.
+> El diseño incluye acciones del sistema (abrir aplicaciones, comandos). `product.md` las deja fuera de alcance;
+> el equipo debe decidir si se mantienen antes de conectar el backend. Hoy el frontend solo las simula.
 
-### Requisito 1: Cámara y puntos clave
-**Historia:** Como persona sorda, quiero ver que la cámara detecta mis manos para saber que el sistema me está viendo.
+## Glossary
+- **Glosa**: palabra en mayúsculas que representa una seña de LSC.
+- **Atajo**: gesto personal asociado a una acción o a un flujo. No es una seña de LSC.
+- **Flujo**: varios pasos que se ejecutan con un solo gesto.
+- **Nodo**: un paso del flujo dibujado en el lienzo del editor visual.
 
-#### Criterios de aceptación
-1. CUANDO el usuario conceda acceso a la cámara EL SISTEMA DEBERÁ mostrar el video con los puntos clave superpuestos en tiempo real.
-2. CUANDO el usuario niegue el acceso a la cámara EL SISTEMA DEBERÁ mostrar un mensaje en español que explique cómo activarla.
-3. MIENTRAS no se detecten manos EL SISTEMA DEBERÁ mostrar un indicador visual "No veo tus manos".
-4. EL SISTEMA DEBERÁ cargar los modelos y el WASM de MediaPipe desde archivos locales, sin depender de internet.
+## Requirements
 
-### Requisito 2: Captura y segmentación de una seña
-**Historia:** Como persona sorda, quiero que el sistema sepa cuándo empieza y termina cada seña.
+### Requirement 1: Cámara del dispositivo
+**User Story:** Como persona que usa la app, quiero ver mi cámara y poder elegir cuál usar.
 
-#### Criterios de aceptación
-1. CUANDO el usuario pulse "Grabar" EL SISTEMA DEBERÁ acumular cuadros hasta que pulse "Listo".
-2. CUANDO el modo automático esté activo y no se detecten manos durante 600 ms después de una seña EL SISTEMA DEBERÁ cerrar el segmento y enviarlo.
-3. SI un segmento tiene menos de 8 cuadros con manos ENTONCES EL SISTEMA DEBERÁ descartarlo sin enviarlo.
-4. EL SISTEMA DEBERÁ enviar solo puntos clave con el formato del contrato, nunca imágenes.
+#### Acceptance Criteria
+1. CUANDO se abra Traducir o Registrar seña EL SISTEMA DEBERÁ pedir permiso y mostrar el video de la cámara del dispositivo.
+2. CUANDO haya más de una cámara EL SISTEMA DEBERÁ ofrecer un menú para elegirla y recordar la elección.
+3. CUANDO el usuario niegue el permiso, no haya cámara o esté ocupada EL SISTEMA DEBERÁ mostrar un mensaje en español y un botón «Reintentar».
+4. CUANDO el usuario salga de las pantallas con cámara EL SISTEMA DEBERÁ apagar la cámara.
+5. MIENTRAS la cámara esté apagada EL SISTEMA DEBERÁ mostrar el esqueleto de ejemplo con el rótulo «Vista de ejemplo».
+6. EL SISTEMA NUNCA DEBERÁ guardar ni enviar imágenes o video.
+7. EL SISTEMA DEBERÁ mostrar en el menú lateral el nombre y el estado de la cámara.
 
-### Requisito 3: Conversar
-**Historia:** Como persona sorda, quiero que mis señas se conviertan en una frase en español que el oyente lea y escuche.
+### Requirement 2: Traducir
+**User Story:** Como persona sorda, quiero que mis señas se conviertan en una frase en español que el oyente lea y escuche.
 
-#### Criterios de aceptación
-1. CUANDO se reconozca una seña EL SISTEMA DEBERÁ mostrar su glosa y su confianza en menos de un segundo.
-2. CUANDO el backend responda "desconocida" EL SISTEMA DEBERÁ mostrar "No conozco esta seña" y el botón "Enseñármela".
-3. CUANDO el usuario pulse "Formar frase" EL SISTEMA DEBERÁ mostrar la frase en español y leerla en voz alta.
-4. EL SISTEMA DEBERÁ mostrar siempre en pantalla el texto que se lee en voz alta.
-5. CUANDO el oyente escriba una respuesta EL SISTEMA DEBERÁ mostrarla en letra grande.
+#### Acceptance Criteria
+1. CUANDO el usuario pulse el botón de captura EL SISTEMA DEBERÁ alternar entre capturar y detener, y mostrar las glosas a medida que aparecen.
+2. CUANDO termine una captura EL SISTEMA DEBERÁ mostrar la frase en español y agregarla al historial «Antes».
+3. CUANDO el usuario pulse «Leer en voz alta» EL SISTEMA DEBERÁ leer la frase y mantenerla visible en pantalla.
+4. CUANDO el usuario pulse «Copiar» EL SISTEMA DEBERÁ copiar la frase y avisarlo.
+5. CUANDO el usuario pulse «Corregir» EL SISTEMA DEBERÁ permitir editar la frase y guardar con Enter.
+6. EL SISTEMA DEBERÁ mostrar las 3 señas más parecidas con su similitud y el umbral de «No conozco esta seña».
 
-### Requisito 4: Enseñar y validar
-**Historia:** Como persona sorda, quiero enseñarle una seña nueva al sistema grabándola cinco veces.
+### Requirement 3: Registrar seña
+**User Story:** Como persona sorda, quiero enseñarle una seña nueva a la app grabándola cinco veces.
 
-#### Criterios de aceptación
-1. MIENTRAS el usuario esté en Enseñar EL SISTEMA DEBERÁ mostrar el progreso de 1 a 5 grabaciones.
-2. CUANDO se completen 5 grabaciones EL SISTEMA DEBERÁ enviarlas y mostrar la seña como "pendiente de validación".
-3. CUANDO el usuario abra "Por validar" EL SISTEMA DEBERÁ listar las señas pendientes de otras personas con un botón "Validar".
+#### Acceptance Criteria
+1. CUANDO el usuario pulse grabar EL SISTEMA DEBERÁ registrar una muestra y avanzar el progreso de 5 muestras.
+2. MIENTRAS falten muestras o la glosa esté vacía EL SISTEMA DEBERÁ mantener deshabilitado «Guardar seña».
+3. CUANDO el usuario guarde EL SISTEMA DEBERÁ agregar la seña a la Biblioteca como «Pendiente de validación».
+4. CUANDO el usuario elija «Gesto de atajo» EL SISTEMA DEBERÁ indicar que ese gesto no forma parte de la LSC.
 
-### Requisito 5: Practicar
-**Historia:** Como oyente, quiero imitar una seña y saber qué tan bien la hice.
+### Requirement 4: Biblioteca
+**User Story:** Como persona que usa la app, quiero encontrar rápido las señas y los gestos que tengo guardados.
 
-#### Criterios de aceptación
-1. CUANDO el oyente elija una seña EL SISTEMA DEBERÁ mostrar su video de referencia junto a la cámara.
-2. CUANDO el backend devuelva el resultado EL SISTEMA DEBERÁ mostrar el puntaje de 0 a 100 y un consejo sobre la parte que más difiere (forma de la mano, movimiento o posición).
+#### Acceptance Criteria
+1. EL SISTEMA DEBERÁ mostrar el resumen de señas, validadas y pendientes.
+2. CUANDO el usuario cambie de pestaña o escriba en la búsqueda EL SISTEMA DEBERÁ filtrar los mosaicos sin tildes ni mayúsculas.
+3. CUANDO el usuario pulse un mosaico EL SISTEMA DEBERÁ resaltarlo.
+4. CUANDO un mosaico esté pendiente EL SISTEMA DEBERÁ ofrecer «Validar».
 
-### Requisito 6: Deletreo
-**Historia:** Como persona sorda, quiero deletrear mi nombre para presentarme.
+### Requirement 5: Atajos con gestos
+**User Story:** Como usuario, quiero asociar un gesto mío a una acción y poder activarlo o pausarlo.
 
-#### Criterios de aceptación
-1. MIENTRAS el usuario deletree EL SISTEMA DEBERÁ mostrar las letras reconocidas a medida que llegan.
-2. CUANDO el backend sugiera una palabra EL SISTEMA DEBERÁ preguntar "¿Te llamas {nombre}?" y aceptar SÍ o NO.
-3. CUANDO el usuario confirme EL SISTEMA DEBERÁ mostrar y leer "Hola, me llamo {nombre}".
+#### Acceptance Criteria
+1. EL SISTEMA DEBERÁ listar los atajos con su acción, sus usos y un interruptor de activación.
+2. CUANDO el usuario pulse «+ Nuevo atajo» EL SISTEMA DEBERÁ ofrecer «Acción simple» y «Flujo».
+3. CUANDO el usuario abra un atajo de tipo flujo EL SISTEMA DEBERÁ mostrar el Editor de flujo.
+4. EL SISTEMA DEBERÁ permitir pausar el modo escucha y ajustar la seguridad (confirmar, sostener 1 s, confianza mínima).
 
-### Requisito 7: Playground
-**Historia:** Como usuario, quiero crear un gesto propio y asociarle un texto o una acción.
+### Requirement 6: Editor de flujo y Editor visual
+**User Story:** Como usuario, quiero armar un flujo de varios pasos con un solo gesto y probarlo antes de usarlo.
 
-#### Criterios de aceptación
-1. CUANDO el usuario grabe 5 veces un gesto nuevo EL SISTEMA DEBERÁ enviarlo a `/gestos` y mostrarlo en "Mis gestos".
-2. CUANDO el usuario asocie una acción EL SISTEMA DEBERÁ ofrecer solo los tipos texto, url, webhook y pipeline.
-3. CUANDO el backend indique que una acción requiere confirmación EL SISTEMA DEBERÁ mostrar un aviso de 2 segundos con botón "Cancelar".
-4. CUANDO una acción de tipo url se ejecute EL SISTEMA DEBERÁ abrir la página en una pestaña nueva.
-5. EL SISTEMA DEBERÁ mostrar el historial de ejecuciones del usuario.
-6. EL SISTEMA DEBERÁ indicar visualmente que los gestos del playground no son señas de LSC.
+#### Acceptance Criteria
+1. CUANDO el usuario agregue una acción desde el catálogo EL SISTEMA DEBERÁ añadir el paso con animación y permitir quitarlo.
+2. CUANDO el usuario pulse «Probar flujo» EL SISTEMA DEBERÁ simular la ejecución paso a paso sin ejecutar nada en el equipo.
+3. CUANDO el usuario arrastre un nodo en el lienzo EL SISTEMA DEBERÁ mover el nodo y sus conexiones.
+4. CUANDO el usuario suelte un nodo de la paleta sobre el lienzo EL SISTEMA DEBERÁ crearlo en esa posición.
+5. CUANDO el usuario seleccione un nodo EL SISTEMA DEBERÁ mostrar sus opciones en el inspector y permitir eliminarlo, salvo el disparador.
 
-### Requisito 8: Modo demo
-**Historia:** Como equipo, queremos que la demo no se detenga si el backend falla.
+### Requirement 7: Nuevo atajo
+**User Story:** Como usuario, quiero configurar qué hace un gesto y ver un resumen antes de guardarlo.
 
-#### Criterios de aceptación
-1. SI el backend no responde en 3 segundos ENTONCES EL SISTEMA DEBERÁ usar los mocks y mostrar el aviso "Modo demo".
-2. CUANDO la variable `VITE_MODO_DEMO` esté activa EL SISTEMA DEBERÁ usar solo mocks.
+#### Acceptance Criteria
+1. CUANDO el usuario elija un tipo de acción EL SISTEMA DEBERÁ mostrar sus opciones sin perder lo ya escrito.
+2. CUANDO el usuario cambie cualquier opción EL SISTEMA DEBERÁ actualizar la vista previa y sus pasos.
+3. CUANDO el usuario guarde EL SISTEMA DEBERÁ agregar el atajo a la lista y avisarlo.
 
-### Requisito 9: Accesibilidad
-**Historia:** Como persona sorda, quiero que nada importante llegue solo por sonido.
+### Requirement 8: Interacción y animación
+**User Story:** Como usuario, quiero que la interfaz responda con movimiento suave a lo que hago.
 
-#### Criterios de aceptación
-1. EL SISTEMA DEBERÁ acompañar todo audio con texto visible.
-2. EL SISTEMA DEBERÁ tener contraste AA en textos y botones, y botones operables con teclado.
-3. EL SISTEMA DEBERÁ mostrar el estado de la cámara y de la grabación con color e ícono, no solo con color.
+#### Acceptance Criteria
+1. EL SISTEMA DEBERÁ animar la transición entre pantallas y los estados hover, foco y presionado de botones y mosaicos.
+2. CUANDO el sistema operativo pida menos movimiento EL SISTEMA DEBERÁ reducir las animaciones.
+
+### Requirement 9: Accesibilidad
+**User Story:** Como persona sorda, quiero que nada importante llegue solo por sonido.
+
+#### Acceptance Criteria
+1. EL SISTEMA DEBERÁ acompañar todo audio con el mismo texto en pantalla.
+2. EL SISTEMA DEBERÁ permitir operar todos los botones con teclado y mostrar el foco.
+3. EL SISTEMA DEBERÁ indicar el estado de la cámara y de la grabación con texto o ícono, no solo con color.
+
+
+

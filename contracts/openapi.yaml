@@ -1,4 +1,4 @@
-# Compartido · lo cambia cualquiera avisando al equipo
+# Merge: en las zonas en conflicto (playground) se tomo la version de hackaton/main, que coincide con backend/playground/modelos.py. lsc-core se conserva integro.
 # Contrato de la API (OpenAPI 3.1). Fuente de verdad de las tres specs.
 # Congelar a las 2:30. Después, solo cambios que agregan campos opcionales (skill nuevo-endpoint).
 openapi: 3.1.0

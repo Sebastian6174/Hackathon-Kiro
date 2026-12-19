@@ -1,9 +1,8 @@
 [package]
 name = "senas-vivas"
 version = "0.1.0"
-description = "Señas Vivas: traductor de LSC y atajos de Windows por gestos"
-authors = ["Equipo Señas Vivas"]
-edition = "2024"
+description = "Señas Vivas: app de escritorio de LSC"
+edition = "2021"
 
 [lib]
 # El sufijo `_lib` evita un choque de nombres entre lib y bin en Windows
@@ -11,37 +10,10 @@ edition = "2024"
 name = "senas_vivas_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-[features]
-default = []
-# Encoder entrenado (ONNX). Se activa con: cargo tauri dev --features onnx
-onnx = ["dep:ort"]
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-# --- Compartido -----------------------------------------------------------
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-log = "2"
+tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-thiserror = "2"
-log = "0.4"
-rusqlite = { version = "0.44", features = ["bundled"] }
-
-# --- Backend Traductor (recognition/, translate/) ---------------------------
-aws-config = { version = "1", features = ["behavior-version-latest"] }
-aws-sdk-bedrockruntime = "1"
-ort = { version = "2.0.0-rc.15", optional = true }
-
-# --- Backend Gestos (actions/, gestures/) ------------------------------------
-tauri-plugin-global-shortcut = "2"
-enigo = "0.6"
-open = "5"
-
-[profile.release]
-codegen-units = 1
-lto = true
-opt-level = 3
-panic = "abort"
-strip = true

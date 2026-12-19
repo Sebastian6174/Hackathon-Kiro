@@ -1,0 +1,134 @@
+/* Tarea 8 · spec frontend-app · pantalla "3 · Biblioteca" (medidas de Figma). */
+.pagina {
+  flex: 1 1 auto;
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.filtros {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--color-line);
+}
+.buscar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 240px;
+  height: 44px;
+  color: var(--color-text-3);
+  border-bottom: 1px solid transparent;
+  transition: border-color 0.2s, color 0.2s;
+}
+.buscar:focus-within {
+  border-bottom-color: var(--color-accent);
+  color: var(--color-text);
+}
+.buscarEntrada {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: none;
+  padding: 0;
+  font-size: 13px;
+  color: var(--color-text);
+}
+.buscarEntrada::placeholder {
+  color: var(--color-text-3);
+}
+.cuadricula {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(233px, 1fr));
+  gap: 12px;
+}
+.mosaico {
+  position: relative;
+  height: 191px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: left;
+  border-radius: var(--radius-card);
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  border: 1px solid transparent;
+  transition: background-color 0.25s, color 0.25s, border-color 0.25s, box-shadow 0.25s;
+}
+.mosaico:hover {
+  border-color: var(--color-line-strong);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+}
+.mosaicoPendiente {
+  background: var(--color-surface-muted);
+  color: var(--color-text-3);
+}
+.mosaicoActivo {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.mosaicoActivo:hover {
+  border-color: var(--color-accent);
+  box-shadow: 0 14px 40px rgba(212, 255, 58, 0.22);
+}
+.mosaicoTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+.glosa {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+.subtitulo {
+  font-size: 12px;
+  opacity: 0.75;
+}
+.validar {
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-text);
+  color: var(--color-on-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+.vacio {
+  grid-column: 1 / -1;
+  padding: 56px 0;
+  text-align: center;
+  color: var(--color-text-3);
+  font-size: 13px;
+}
+
+/* ---------- Tarea 15 ---------- */
+.errorValidar {
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-danger);
+  background: rgba(255, 107, 107, 0.08);
+  font-size: 13px;
+  color: var(--color-text);
+}
+.validar:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}

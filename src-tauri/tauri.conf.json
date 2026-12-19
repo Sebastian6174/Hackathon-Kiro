@@ -1,23 +1,24 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Senas Vivas",
+  "productName": "Señas Vivas",
   "version": "0.1.0",
   "identifier": "co.senasvivas.app",
   "build": {
-    "beforeDevCommand": "npm run dev",
-    "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
-    "frontendDist": "../dist"
+    "beforeDevCommand": "npm --prefix frontend run dev",
+    "devUrl": "http://localhost:5173",
+    "beforeBuildCommand": "npm --prefix frontend run build",
+    "frontendDist": "../frontend/dist"
   },
   "app": {
     "windows": [
       {
         "label": "main",
         "title": "Señas Vivas",
-        "width": 1200,
-        "height": 800,
-        "minWidth": 900,
-        "minHeight": 600
+        "width": 1280,
+        "height": 820,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "dragDropEnabled": false
       }
     ],
     "security": {

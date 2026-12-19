@@ -35,3 +35,6 @@ Thumbs.db
 *.log
 
 # Importante: .kiro/ NO se ignora; se sube al repositorio.
+
+# WASM de MediaPipe: se copia desde node_modules con npm run modelos (frontend/scripts/modelos.mjs)
+frontend/public/models/wasm/

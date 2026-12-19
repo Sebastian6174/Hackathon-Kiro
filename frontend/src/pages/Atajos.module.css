@@ -1,0 +1,357 @@
+/* Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos" (medidas de Figma). */
+.pagina {
+  flex: 1 1 auto;
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
+  gap: 48px;
+  align-items: start;
+}
+@media (max-width: 1180px) {
+  .cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+.lista {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fila {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  height: 89px;
+  border-bottom: 1px solid var(--color-line);
+  cursor: pointer;
+  transition: background-color 0.2s, opacity 0.2s;
+}
+.fila:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+.filaApagada .textoNombre,
+.filaApagada .descripcion {
+  opacity: 0.5;
+}
+.icono {
+  width: 52px;
+  height: 52px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+  transition: background-color 0.2s, transform 0.25s var(--ease-out);
+}
+.fila:hover .icono {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transform: rotate(-6deg) scale(1.05);
+}
+.textos {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.textoNombre {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.descripcion {
+  font-size: 12px;
+  color: var(--color-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.usos {
+  font-size: 12px;
+  color: var(--color-text-3);
+  white-space: nowrap;
+}
+.anadir {
+  margin-top: 16px;
+  height: 60px;
+  border: 1px dashed var(--color-line-strong);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 13px;
+  transition: border-color 0.2s, background-color 0.2s, color 0.2s;
+}
+.anadir:hover {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.anadirTexto {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.anadirNota {
+  color: var(--color-text-3);
+}
+.panel {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+.seccion {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.seccionLinea {
+  padding-top: 24px;
+  border-top: 1px solid var(--color-line);
+}
+.estadoEscucha {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 19px;
+  line-height: 20.5px;
+  color: var(--color-accent);
+  transition: color 0.25s;
+}
+.estadoEscuchaPausa {
+  color: var(--color-text-3);
+}
+.puntoEstado {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.textoPanel {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-text-2);
+}
+.opcion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.confianza {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.confianzaFila {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.confianzaValor {
+  color: var(--color-text);
+  font-weight: 600;
+}
+.rango {
+  width: 100%;
+  height: 18px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+.rango::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-accent) var(--llenado, 85%), var(--color-line) var(--llenado, 85%));
+  border-radius: 1px;
+}
+.rango::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  border: 0;
+  transition: transform 0.15s;
+}
+.rango::-webkit-slider-thumb:hover {
+  transform: scale(1.3);
+}
+.rango::-moz-range-track {
+  height: 2px;
+  background: var(--color-line);
+}
+.rango::-moz-range-progress {
+  height: 2px;
+  background: var(--color-accent);
+}
+.rango::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--color-accent);
+}
+.ultimo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+}
+.ultimoNombre {
+  font-weight: 600;
+  color: var(--color-text);
+}
+.ultimoDetalle {
+  color: var(--color-text-3);
+}
+
+/* ---------- Menú "Nuevo atajo" ---------- */
+.menuAncla {
+  position: relative;
+}
+.menu {
+  position: absolute;
+  z-index: 30;
+  right: 0;
+  top: calc(100% + 12px);
+  width: 322px;
+  padding: 9px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 16px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  transform-origin: top right;
+}
+.menuOpcion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding: 0 12px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background-color 0.15s;
+}
+.menuOpcion:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.menuIcono {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-line);
+  color: var(--color-accent);
+  transition: background-color 0.15s, color 0.15s;
+}
+.menuOpcion:hover .menuIcono {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.menuTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menuNombre {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.menuDescripcion {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+
+.filaBoton {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+}
+
+.vacio {
+  padding: 28px 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+  border-bottom: 1px solid var(--color-line);
+}
+
+.confirmar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid #d4ff3a;
+  border-radius: 12px;
+  color: #f4f4f5;
+}
+
+/* Tarea 15 · modo escucha e historial */
+.camaraEscucha {
+  height: 220px;
+  display: flex;
+  overflow: hidden;
+  border-radius: var(--radius-camera);
+}
+.historial {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.registro {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.registroEstado {
+  font-size: 12px;
+  color: var(--color-accent);
+}
+.registroFallo {
+  color: var(--color-danger);
+}
+.registroNombre {
+  font-size: 14px;
+  color: var(--color-text);
+}
+.registroDetalle {
+  font-size: 12px;
+  color: var(--color-text-3);
+}

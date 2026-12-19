@@ -1,0 +1,36 @@
+/* Tarea 5 · spec frontend-app · tokens de diseño copiados de las variables de Figma (color/*). */
+:root {
+  --color-bg: #0e0e11;
+  --color-rail: #09090b;
+  --color-surface: #18181c;
+  --color-surface-2: #1c1c21;
+  --color-surface-muted: #131316;
+  --color-line: #26262c;
+  --color-line-strong: #3f3f46;
+  --color-text: #f4f4f5;
+  --color-text-nav: #e4e4e7;
+  --color-text-soft: #d4d4d8;
+  --color-text-2: #a1a1aa;
+  --color-text-3: #8a8a93;
+  --color-disabled: #71717a;
+  --color-separator: #55555e;
+  --color-accent: #d4ff3a;
+  --color-on-accent: #0e0e11;
+  --color-accent-soft: rgba(212, 255, 58, 0.12);
+  --color-danger: #ff6b6b;
+  --color-overlay: rgba(255, 255, 255, 0.14);
+
+  --font-display: "Archivo", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, sans-serif;
+
+  --radius-pill: 999px;
+  --radius-card: 16px;
+  --radius-camera: 18px;
+  --radius-item: 8px;
+
+  --sidebar-width: 208px;
+  --content-pad-x: 32px;
+  --content-pad-y: 24px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}

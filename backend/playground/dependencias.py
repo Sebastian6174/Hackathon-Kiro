@@ -3,7 +3,8 @@
 
 Todo lo externo (codificador, Qdrant, SQLite, HTTP, DNS, reloj, tiempos) entra por aquí,
 así las pruebas lo reemplazan con `app.dependency_overrides`. Este es el único archivo de
-`backend/playground/` que importa `backend.lsc.encoder`.
+`backend/playground/` que importa `backend.lsc` (el codificador y `SecuenciaInvalida`, que se
+reexporta para que `gestos.py` la capture sin importar `backend.lsc`).
 """
 from __future__ import annotations
 
@@ -20,8 +21,11 @@ from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi
 from backend.core.schemas import Secuencia
 from backend.lsc import encoder
+from backend.lsc.normalizer import SecuenciaInvalida
 from backend.playground.almacen import Almacen, abrir_conexion
 from backend.playground.vectores import RepositorioQdrant, RepositorioVectores
+
+__all__ = ["SecuenciaInvalida"]  # reexportada para gestos.py (frontera con backend.lsc)
 
 FuncionEmbed = Callable[[Secuencia], list[float]]
 Resolvedor = Callable[[str], Awaitable[list[str]]]

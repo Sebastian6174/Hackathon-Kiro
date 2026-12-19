@@ -1,0 +1,71 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "14. Cliente HTTP y mocks desde `contracts/openapi.yaml` (`api/types.ts`, `client.ts`, `mocks.ts`)": [
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797714518654
+      },
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797714682138
+      },
+      {
+        "executionId": "7e6225a1-3ad4-4118-ae83-034f1db5575c",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797716048501
+      },
+      {
+        "executionId": "7e6225a1-3ad4-4118-ae83-034f1db5575c",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797716352109
+      }
+    ],
+    "13. Segmentación de señas con MediaPipe y puntos clave reales (`camera/holistic.ts`, `segmenter.ts`)": [
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797714706086
+      },
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797715092007
+      }
+    ],
+    "15. Conectar Traducir, Registrar y Biblioteca con el backend real (punto de control 3:15)": [
+      {
+        "executionId": "0d8fe5ea-df2a-4e47-ab3b-7b2ab13c8f14",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797715176761
+      },
+      {
+        "executionId": "de75b4b9-c334-49d1-b064-1edf1cffa7ae",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797715695080
+      },
+      {
+        "executionId": "de75b4b9-c334-49d1-b064-1edf1cffa7ae",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797715813702
+      },
+      {
+        "executionId": "b34680b1-de02-4acc-961e-c5a7e733951b",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797716652820
+      },
+      {
+        "executionId": "f2e648cd-d222-40c0-aa46-578bcda5b719",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797717396134
+      },
+      {
+        "executionId": "f2e648cd-d222-40c0-aa46-578bcda5b719",
+        "chatSessionId": "sess_8eda79bc-539e-4a8b-9eea-11f588a4ae6a",
+        "timestamp": 1797717532147
+      }
+    ]
+  }
+}

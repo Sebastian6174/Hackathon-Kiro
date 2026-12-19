@@ -1,4 +1,190 @@
 // Persona 1 · Frontend · spec frontend-app
-// Tarea 2.3. TODO: una función por endpoint del contrato.
-// TODO: tiempo máximo de 3 s; si falla, usar mocks.ts y activar el modo demo (Requisito 8).
-// TODO: enviar el encabezado X-Usuario-Id en los endpoints del playground.
+// Tarea 14. Una función tipada por endpoint de lsc-core (contracts/openapi.yaml).
+// Tiempo máximo de 3 s con AbortController. Los errores {codigo, mensaje} se vuelven ErrorApi.
+import { MODO_DEMO, mocks } from "./mocks";
+import type {
+  Accion,
+  Frase,
+  Gesto,
+  GestoNuevo,
+  PeticionEjecucion,
+  RegistroHistorial,
+  ResultadoEjecucion,
+  ResultadoGesto,
+  FiltroSenas,
+  PeticionFrase,
+  PeticionVoz,
+  ResultadoReconocer,
+  Secuencia,
+  Sena,
+  SenaCreada,
+  SenaNueva,
+} from "./types";
+
+export const URL_API_POR_DEFECTO = "http://localhost:8000";
+export const TIEMPO_MAXIMO_MS = 3000;
+/** Llamadas que mueven más datos o esperan al LLM y a Polly: enviar 5 grabaciones, formar la frase y sintetizar voz. */
+export const TIEMPO_LARGO_MS = 10000;
+
+const MENSAJE_RED = "No pudimos conectar con el servidor. Revisa que esté encendido e inténtalo de nuevo.";
+const MENSAJE_TIEMPO = "El servidor tardó demasiado en responder. Inténtalo de nuevo.";
+const MENSAJE_GENERICO = "Algo salió mal al hablar con el servidor.";
+
+/** Error de la API con el código del contrato y un mensaje en español listo para mostrar. */
+export class ErrorApi extends globalThis.Error {
+  readonly codigo: string;
+  readonly estado: number;
+
+  constructor(codigo: string, mensaje: string, estado = 0) {
+    super(mensaje);
+    this.name = "ErrorApi";
+    this.codigo = codigo;
+    this.estado = estado;
+  }
+}
+
+export function urlBase(): string {
+  const valor = import.meta.env.VITE_API_URL;
+  const base = typeof valor === "string" && valor.trim() !== "" ? valor.trim() : URL_API_POR_DEFECTO;
+  return base.replace(/\/+$/, "");
+}
+
+export function armarUrl(ruta: string, consulta?: Record<string, string | undefined>): string {
+  const url = `${urlBase()}${ruta}`;
+  const params = new URLSearchParams();
+  for (const [clave, valor] of Object.entries(consulta ?? {})) {
+    if (valor !== undefined && valor !== "") params.set(clave, valor);
+  }
+  const texto = params.toString();
+  return texto === "" ? url : `${url}?${texto}`;
+}
+
+interface Opciones {
+  metodo?: "GET" | "POST" | "PUT";
+  cuerpo?: unknown;
+  usuarioId?: string;
+  consulta?: Record<string, string | undefined>;
+  /** Tiempo máximo de esta llamada; por defecto TIEMPO_MAXIMO_MS. */
+  tiempoMaximoMs?: number;
+}
+
+function esError(valor: unknown): valor is { codigo: string; mensaje: string } {
+  return (
+    typeof valor === "object" &&
+    valor !== null &&
+    typeof (valor as Record<string, unknown>).codigo === "string" &&
+    typeof (valor as Record<string, unknown>).mensaje === "string"
+  );
+}
+
+async function leerError(respuesta: Response): Promise<ErrorApi> {
+  try {
+    const datos: unknown = await respuesta.json();
+    if (esError(datos)) return new ErrorApi(datos.codigo, datos.mensaje, respuesta.status);
+  } catch {
+    // cuerpo vacío o que no es JSON: se usa el mensaje genérico
+  }
+  return new ErrorApi("error_http", MENSAJE_GENERICO, respuesta.status);
+}
+
+async function pedir(ruta: string, opciones: Opciones = {}): Promise<Response> {
+  const control = new AbortController();
+  const temporizador = setTimeout(() => control.abort(), opciones.tiempoMaximoMs ?? TIEMPO_MAXIMO_MS);
+  const encabezados: Record<string, string> = {};
+  if (opciones.cuerpo !== undefined) encabezados["Content-Type"] = "application/json";
+  if (opciones.usuarioId !== undefined) encabezados["X-Usuario-Id"] = opciones.usuarioId;
+  try {
+    const respuesta = await fetch(armarUrl(ruta, opciones.consulta), {
+      method: opciones.metodo ?? "GET",
+      headers: encabezados,
+      body: opciones.cuerpo === undefined ? undefined : JSON.stringify(opciones.cuerpo),
+      signal: control.signal,
+    });
+    if (!respuesta.ok) throw await leerError(respuesta);
+    return respuesta;
+  } catch (e) {
+    if (e instanceof ErrorApi) throw e;
+    if (control.signal.aborted) throw new ErrorApi("tiempo_agotado", MENSAJE_TIEMPO);
+    throw new ErrorApi("sin_conexion", MENSAJE_RED);
+  } finally {
+    clearTimeout(temporizador);
+  }
+}
+
+async function pedirJson<T>(ruta: string, opciones: Opciones = {}): Promise<T> {
+  const respuesta = await pedir(ruta, opciones);
+  return (await respuesta.json()) as T;
+}
+
+// ───────────── Endpoints ─────────────
+
+export async function reconocer(secuencia: Secuencia): Promise<ResultadoReconocer> {
+  if (MODO_DEMO) return mocks.reconocer;
+  return pedirJson<ResultadoReconocer>("/reconocer", { metodo: "POST", cuerpo: secuencia });
+}
+
+export async function crearSena(nueva: SenaNueva, usuarioId: string): Promise<SenaCreada> {
+  if (MODO_DEMO) return mocks.senaCreada;
+  return pedirJson<SenaCreada>("/senas", { metodo: "POST", cuerpo: nueva, usuarioId, tiempoMaximoMs: TIEMPO_LARGO_MS });
+}
+
+export async function listarSenas(filtro: FiltroSenas = {}): Promise<Sena[]> {
+  if (MODO_DEMO) return mocks.senas;
+  return pedirJson<Sena[]>("/senas", { consulta: { estado: filtro.estado, dominio: filtro.dominio } });
+}
+
+export async function validarSena(id: string, usuarioId: string): Promise<Sena> {
+  if (MODO_DEMO) return mocks.senaValidada;
+  return pedirJson<Sena>(`/senas/${encodeURIComponent(id)}/validar`, { metodo: "POST", usuarioId });
+}
+
+export async function obtenerReferencia(id: string): Promise<Secuencia> {
+  if (MODO_DEMO) return mocks.referencia;
+  return pedirJson<Secuencia>(`/senas/${encodeURIComponent(id)}/referencia`);
+}
+
+export async function formarFrase(peticion: PeticionFrase): Promise<Frase> {
+  if (MODO_DEMO) return mocks.frase;
+  return pedirJson<Frase>("/frase", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
+}
+
+/** Devuelve el audio MP3. Si responde 503 (voz_no_disponible) la app usa speechSynthesis. */
+export async function sintetizarVoz(peticion: PeticionVoz): Promise<Blob> {
+  if (MODO_DEMO) throw new ErrorApi("voz_no_disponible", "La voz del servidor no está disponible; usa la del navegador.", 503);
+  const respuesta = await pedir("/voz", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
+  return respuesta.blob();
+}
+
+// ───────────── Playground (gestos y acciones) ─────────────
+export async function listarGestos(usuarioId: string): Promise<Gesto[]> {
+  return pedirJson<Gesto[]>("/gestos", { usuarioId });
+}
+
+export async function crearGesto(nuevo: GestoNuevo, usuarioId: string): Promise<Gesto> {
+  return pedirJson<Gesto>("/gestos", { metodo: "POST", cuerpo: nuevo, usuarioId, tiempoMaximoMs: TIEMPO_LARGO_MS });
+}
+
+export async function reconocerGesto(secuencia: Secuencia, usuarioId: string): Promise<ResultadoGesto> {
+  return pedirJson<ResultadoGesto>("/gestos/reconocer", { metodo: "POST", cuerpo: secuencia, usuarioId });
+}
+
+export async function asociarAccion(gestoId: string, accion: Accion, usuarioId: string): Promise<Gesto> {
+  return pedirJson<Gesto>(`/gestos/${encodeURIComponent(gestoId)}/accion`, { metodo: "PUT", cuerpo: accion, usuarioId });
+}
+
+/** Webhook y pipeline responden `requiere_confirmacion` la primera vez; se repite con `confirmado: true` o `cancelado: true`. */
+export async function ejecutarAccion(accionId: string, peticion: PeticionEjecucion, usuarioId: string): Promise<ResultadoEjecucion> {
+  return pedirJson<ResultadoEjecucion>(`/acciones/${encodeURIComponent(accionId)}/ejecutar`, {
+    metodo: "POST",
+    cuerpo: { confirmado: false, cancelado: false, ...peticion },
+    usuarioId,
+    tiempoMaximoMs: TIEMPO_LARGO_MS,
+  });
+}
+
+export async function historialAcciones(usuarioId: string, limite?: number): Promise<RegistroHistorial[]> {
+  return pedirJson<RegistroHistorial[]>("/acciones/historial", {
+    usuarioId,
+    consulta: { limite: limite === undefined ? undefined : String(limite) },
+  });
+}
