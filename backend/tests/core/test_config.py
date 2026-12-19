@@ -10,12 +10,13 @@ from backend.core.config import Configuracion, cargar_config
 
 
 def test_valores_por_defecto(monkeypatch: pytest.MonkeyPatch) -> None:
-    for nombre in ("QDRANT_URL", "DATA_DIR", "ENCODER_PATH", "UMBRAL_DESCONOCIDA", "CORS_ORIGENES"):
+    for nombre in ("QDRANT_URL", "DATA_DIR", "ENCODER_PATH", "UMBRAL_DESCONOCIDA", "CORS_ORIGENES",
+                   "OPENROUTER_API_KEY", "OPENROUTER_MODEL", "FRASE_TIMEOUT_S"):
         monkeypatch.delenv(nombre, raising=False)
     config = cargar_config()
     assert config == Configuracion()
     assert config.umbral_desconocida == 0.35
-    assert config.bedrock_timeout_s == 3.0
+    assert config.frase_timeout_s == 3.0
     assert config.cors_origenes == ("http://localhost:5173",)
 
 
@@ -32,5 +33,32 @@ def test_lee_del_entorno(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_variable_vacia_usa_defecto(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("BEDROCK_MODEL_ID", "  ")
-    assert cargar_config().bedrock_model_id == "us.amazon.nova-lite-v1:0"
+    monkeypatch.setenv("OPENROUTER_MODEL", "  ")
+    assert cargar_config().openrouter_model == Configuracion().openrouter_model
+
+
+def test_clave_openrouter_vacia_por_defecto(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    assert cargar_config().openrouter_api_key == ""
+
+
+def test_lee_variables_openrouter(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "clave-de-prueba")
+    monkeypatch.setenv("OPENROUTER_MODEL", "proveedor/modelo")
+    monkeypatch.setenv("FRASE_TIMEOUT_S", "2.5")
+    config = cargar_config()
+    assert config.openrouter_api_key == "clave-de-prueba"
+    assert config.openrouter_model == "proveedor/modelo"
+    assert config.frase_timeout_s == 2.5
+
+
+def test_dotenv_no_pisa_el_entorno(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    env = tmp_path / "prueba.env"
+    env.write_text("OPENROUTER_MODEL=del-env\nPOLLY_VOICE_ID=DelEnv\n", encoding="utf-8")
+    monkeypatch.setattr("backend.core.config.RUTA_ENV", env)
+    monkeypatch.setenv("OPENROUTER_MODEL", "del-entorno")
+    monkeypatch.setenv("POLLY_VOICE_ID", "x")
+    monkeypatch.delenv("POLLY_VOICE_ID")  # que monkeypatch la retire al terminar
+    config = cargar_config()
+    assert config.openrouter_model == "del-entorno"
+    assert config.polly_voice_id == "DelEnv"

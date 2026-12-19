@@ -15,6 +15,7 @@ from backend.core.schemas import Cuadro, Punto, Secuencia
 
 @pytest.fixture(autouse=True)
 def entorno_aislado(monkeypatch: pytest.MonkeyPatch, tmp_path) -> Iterator[None]:
+    monkeypatch.setattr("backend.core.config.RUTA_ENV", tmp_path / "sin.env")  # no leer el .env real
     monkeypatch.setenv("QDRANT_URL", ":memory:")
     monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setenv("ENCODER_PATH", str(tmp_path / "no-existe.pt"))

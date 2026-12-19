@@ -55,7 +55,7 @@ paths:
     post:
       tags: [lsc]
       operationId: formarFrase
-      summary: Convierte una lista de glosas en una frase en español (Bedrock)
+      summary: Convierte una lista de glosas en una frase en español (OpenRouter)
       requestBody:
         required: true
         content:
@@ -68,7 +68,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Frase' }
-              example: { frase: Me duele la cabeza, origen: bedrock }
+              example: { frase: Me duele la cabeza, origen: openrouter }
         '422': { $ref: '#/components/responses/ErrorValidacion' }
 
   /voz:
@@ -521,7 +521,7 @@ components:
       required: [frase, origen]
       properties:
         frase: { type: string }
-        origen: { type: string, enum: [bedrock, cache, respaldo] }
+        origen: { type: string, enum: [openrouter, cache, respaldo] }
 
     PeticionVoz:
       type: object

@@ -6,6 +6,7 @@ qdrant-client
 numpy
 boto3
 httpx
+python-dotenv
 # Letras (tarea 11)
 scikit-learn
 joblib
