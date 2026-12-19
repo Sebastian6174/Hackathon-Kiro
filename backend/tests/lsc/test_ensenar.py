@@ -1,5 +1,5 @@
 # Persona 2 · Backend Traductor · spec lsc-core
-# Tarea 6. POST /senas, GET /senas, POST /senas/{id}/validar y GET /senas/{id}/referencia.
+# Tarea 6. POST /senas (queda validada), GET /senas, POST /senas/{id}/validar (trabajo futuro) y referencia.
 from __future__ import annotations
 
 from fastapi.testclient import TestClient
@@ -20,10 +20,10 @@ def _crear(cliente: TestClient, **k) -> dict:
     return r.json()
 
 
-def test_cinco_grabaciones_quedan_pendientes(cliente: TestClient) -> None:
+def test_cinco_grabaciones_quedan_validadas(cliente: TestClient) -> None:
     sena = _crear(cliente)
     assert sena["glosa"] == "DOLOR"
-    assert sena["estado"] == "pendiente" and sena["validaciones"] == 0
+    assert sena["estado"] == "validada" and sena["validaciones"] == 0
     assert sena["dominio"] == "cita_medica" and sena["autor_id"] == "autora"
     assert sena["advertencias"] == []
 
@@ -65,24 +65,15 @@ def test_advertencia_por_grabacion_inconsistente(cliente: TestClient) -> None:
     assert any("5" in a for a in r.json()["advertencias"])
 
 
-def test_listado_con_estado_y_validaciones(cliente: TestClient) -> None:
-    sena = _crear(cliente)
-    cliente.post(f"/senas/{sena['id']}/validar", headers={"X-Usuario-Id": "v1"})
+def test_listado_con_estado(cliente: TestClient) -> None:
+    _crear(cliente)
     lista = cliente.get("/senas").json()
-    assert [(s["glosa"], s["estado"], s["validaciones"]) for s in lista] == [("DOLOR", "pendiente", 1)]
-    assert cliente.get("/senas", params={"estado": "validada"}).json() == []
+    assert [(s["glosa"], s["estado"]) for s in lista] == [("DOLOR", "validada")]
+    assert cliente.get("/senas", params={"estado": "pendiente"}).json() == []
 
 
-def test_validacion_comunitaria(cliente: TestClient) -> None:
-    sena = _crear(cliente)
-    ruta = f"/senas/{sena['id']}/validar"
-    r = cliente.post(ruta, headers=USUARIO)
-    assert r.status_code == 403 and r.json()["codigo"] == "autovalidacion"
-    assert cliente.post(ruta, headers={"X-Usuario-Id": "v1"}).json()["estado"] == "pendiente"
-    r = cliente.post(ruta, headers={"X-Usuario-Id": "v1"})
-    assert r.status_code == 409 and r.json()["codigo"] == "validacion_repetida"
-    assert cliente.post(ruta, headers={"X-Usuario-Id": "v2"}).json()["estado"] == "validada"
-    # Ya validada: es reconocible
+def test_sena_ensenada_es_reconocible_sin_validar(cliente: TestClient) -> None:
+    _crear(cliente)
     r = cliente.post("/reconocer", json=generar_secuencia(forma=1, ruido=0.003, semilla=50).model_dump())
     assert r.json()["candidatos"][0]["glosa"] == "DOLOR"
 

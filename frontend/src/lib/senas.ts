@@ -51,8 +51,6 @@ const MENSAJES_POR_CODIGO: Record<string, string> = {
   glosa_invalida: "La glosa solo puede tener letras, números, guion y guion bajo (hasta 40).",
   peticion_invalida: "El servidor no entendió los datos enviados. Inténtalo de nuevo.",
   sena_duplicada: "Ya enseñaste esta seña.",
-  validacion_repetida: "Ya validaste esta seña.",
-  autovalidacion: "No puedes validar tu propia seña. Debe validarla otra persona.",
   sena_no_encontrada: "No encontramos esa seña.",
   usuario_requerido: "Falta el identificador de usuario.",
   almacen_no_disponible: "El almacén de señas no está disponible. Revisa que Qdrant esté encendido.",
@@ -73,11 +71,7 @@ export function esFalloDeConexion(error: unknown): boolean {
 
 /** Una seña del backend como mosaico de la Biblioteca. */
 export function senaAMosaico(sena: Sena, categorias: readonly string[]): Mosaico {
-  const validada = sena.estado === "validada";
-  const dominio = etiquetaDeDominio(sena.dominio, categorias);
-  const subtitulo = validada
-    ? dominio
-    : `${dominio} · ${sena.validaciones} de 2 validaciones`;
+  const subtitulo = etiquetaDeDominio(sena.dominio, categorias);
   return { id: sena.id, glosa: sena.glosa, subtitulo, tipo: "sena", estado: sena.estado, validaciones: sena.validaciones };
 }
 

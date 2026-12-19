@@ -1,0 +1,48 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "13.1 Configuración y carga del `.env`": [
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717127043
+      },
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717421281
+      }
+    ],
+    "13.2 Cliente de OpenRouter en `frase_llm.py`": [
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717427464
+      },
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717681899
+      }
+    ],
+    "13.3 Pruebas sin red": [
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717686296
+      },
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717752892
+      }
+    ],
+    "13. Cambiar `/frase` de Bedrock a OpenRouter": [
+      {
+        "executionId": "bd3bb718-041f-4e4e-ad6c-02d8b31ba0f1",
+        "chatSessionId": "sess_fb36ddb9-7e4e-40f5-9f52-d872482b8e16",
+        "timestamp": 1797717753037
+      }
+    ]
+  }
+}

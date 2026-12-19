@@ -238,13 +238,13 @@ Reglas:
 
 ### Pantalla 3 · Biblioteca (`/library`)
 
-- Encabezado con un resumen en una línea («20 señas · 14 validadas · 6 pendientes») y el botón «+ Nueva seña».
-- `Tabs`: Todas, Validadas, Pendientes, Atajos. A la derecha, búsqueda por glosa o significado.
+- Encabezado con un resumen en una línea («20 señas») y el botón «+ Nueva seña».
+- `Tabs`: Todas, Señas, Atajos. A la derecha, búsqueda por glosa o significado.
+  (Validadas / Pendientes quedan para trabajo futuro, con la validación comunitaria.)
 - `SignGrid` de 4 columnas (3 bajo 1100 px) con `Tile`:
-  - Validada: `default`.
-  - Pendiente: `muted`, con el texto «Pendiente de validación» en lugar del significado.
+  - Seña: `default`.
   - Atajo: icono de rayo y la acción como subtítulo.
-- Al pulsar un mosaico se abre un panel lateral con el video de referencia (si existe), las muestras, las acciones Validar / Regrabar / Eliminar y la fecha de registro.
+- Al pulsar un mosaico se abre un panel lateral con el video de referencia (si existe), las muestras, las acciones Regrabar / Eliminar y la fecha de registro.
 
 ### Pantalla 4 · Atajos con gestos (`/shortcuts`)
 

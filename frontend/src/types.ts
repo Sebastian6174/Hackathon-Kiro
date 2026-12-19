@@ -1,7 +1,7 @@
 // Tarea 2 · spec frontend-app · tipos de dominio de la interfaz (datos de ejemplo del diseño).
 
 export type EstadoSena = "validada" | "pendiente";
-export type PestanaBiblioteca = "todas" | "validadas" | "pendientes" | "atajos";
+export type PestanaBiblioteca = "todas" | "senas" | "atajos";
 
 /** Un mosaico de la Biblioteca: una seña de LSC o el gesto de un atajo personal. */
 export interface Mosaico {

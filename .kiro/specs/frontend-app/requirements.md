@@ -51,17 +51,17 @@ y anima las interacciones. El video se muestra solo en pantalla: nunca se guarda
 #### Acceptance Criteria
 1. CUANDO el usuario pulse grabar EL SISTEMA DEBERÁ registrar una muestra y avanzar el progreso de 5 muestras.
 2. MIENTRAS falten muestras o la glosa esté vacía EL SISTEMA DEBERÁ mantener deshabilitado «Guardar seña».
-3. CUANDO el usuario guarde EL SISTEMA DEBERÁ agregar la seña a la Biblioteca como «Pendiente de validación».
+3. CUANDO el usuario guarde EL SISTEMA DEBERÁ agregar la seña a la Biblioteca, lista para reconocerse (la validación comunitaria es trabajo futuro).
 4. CUANDO el usuario elija «Gesto de atajo» EL SISTEMA DEBERÁ indicar que ese gesto no forma parte de la LSC.
 
 ### Requirement 4: Biblioteca
 **User Story:** Como persona que usa la app, quiero encontrar rápido las señas y los gestos que tengo guardados.
 
 #### Acceptance Criteria
-1. EL SISTEMA DEBERÁ mostrar el resumen de señas, validadas y pendientes.
+1. EL SISTEMA DEBERÁ mostrar el número de señas.
 2. CUANDO el usuario cambie de pestaña o escriba en la búsqueda EL SISTEMA DEBERÁ filtrar los mosaicos sin tildes ni mayúsculas.
 3. CUANDO el usuario pulse un mosaico EL SISTEMA DEBERÁ resaltarlo.
-4. CUANDO un mosaico esté pendiente EL SISTEMA DEBERÁ ofrecer «Validar».
+4. ~~CUANDO un mosaico esté pendiente EL SISTEMA DEBERÁ ofrecer «Validar».~~ Trabajo futuro (validación comunitaria).
 
 ### Requirement 5: Atajos con gestos
 **User Story:** Como usuario, quiero asociar un gesto mío a una acción y poder activarlo o pausarlo.

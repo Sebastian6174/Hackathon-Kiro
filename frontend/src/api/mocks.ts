@@ -33,7 +33,7 @@ const sena: Sena = {
   creado: FECHA,
 };
 
-const senaCreada: SenaCreada = { ...sena, estado: "pendiente", validaciones: 0, advertencias: [] };
+const senaCreada: SenaCreada = { ...sena, validaciones: 0, advertencias: [] };
 
 const reconocer: ResultadoReconocer = {
   estado: "reconocida",

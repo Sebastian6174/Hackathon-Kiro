@@ -76,7 +76,7 @@ class PeticionFrase(Modelo):
 
 class Frase(Modelo):
     frase: str
-    origen: Literal["bedrock", "cache", "respaldo"]
+    origen: Literal["openrouter", "cache", "respaldo"]
 
 
 class PeticionVoz(Modelo):

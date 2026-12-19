@@ -1,4 +1,4 @@
-# Plan de implementación: lsc-core
+# Implementation Plan: lsc-core (Plan de implementación)
 
 Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` y `core.qdrant`): meta en
 `main` antes de las 3:00. Cada archivo nuevo empieza con el comentario de su tarea. Cada tarea termina con
@@ -96,3 +96,37 @@ Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` 
   - `ml/evaluate.py --signs-held-out 15 --shots 5`: 200 episodios, precisión top 1 con IC 95 % para la GRU y el plan B, y tasa de "desconocida" con el umbral.
   - `lsc/recalcular.py`: recalcula los vectores desde `backend/data/crudos/` cuando cambia `VERSION_CODIFICADOR`.
   - _Requisitos: 9.1, 4.2, 8.1_
+
+- [x] 13. Cambiar `/frase` de Bedrock a OpenRouter
+  - [x] 13.1 Configuración y carga del `.env`
+    - `core/config.py`: agregar `openrouter_api_key` (solo desde `OPENROUTER_API_KEY`, sin valor por defecto) y `openrouter_model` (desde `OPENROUTER_MODEL`, modelo de bajo costo). Quitar `bedrock_model_id`.
+    - Cargar el `.env` de la raíz con `python-dotenv` al leer la configuración, sin pisar variables ya definidas en el entorno. Anotar `python-dotenv` en `backend/requirements.txt`.
+    - `.env.example`: reemplazar las variables de Bedrock por `OPENROUTER_API_KEY=` (vacía) y `OPENROUTER_MODEL=`. Conservar `AWS_REGION` y `POLLY_VOICE_ID` porque `/voz` sigue usando Polly.
+    - Prueba en `test_config.py`: lectura de las dos variables con `monkeypatch` y clave vacía por defecto.
+    - _Requisitos: 2.2_
+  - [x] 13.2 Cliente de OpenRouter en `frase_llm.py`
+    - Reemplazar el cliente `bedrock-runtime` por una llamada con `httpx` a `https://openrouter.ai/api/v1/chat/completions` con `Authorization: Bearer`, `temperature = 0`, `max_tokens = 80` y tiempo máximo `BEDROCK_TIMEOUT_S` (renombrar a `FRASE_TIMEOUT_S`, 3 s por defecto).
+    - Mantener la caché LRU de 512, la validación de salida (una línea, máximo 200 caracteres) y el respaldo en minúscula sin guardarlo en caché.
+    - Si falta `OPENROUTER_API_KEY`, usar el respaldo sin llamar a la red. Nunca escribir la clave en logs ni en mensajes de error.
+    - Ajustar `lsc/prompts/glosas_a_frase.md` si el modelo elegido lo necesita, manteniendo los 3 ejemplos.
+    - _Requisitos: 2.1, 2.2, 2.3_
+  - [x] 13.3 Pruebas sin red
+    - `test_frase_llm.py` con `httpx.MockTransport` en lugar de `Stubber`: frase correcta, tiempo agotado → respaldo, repetición → `cache`, salida de varias líneas → respaldo, error HTTP o clave ausente → respaldo.
+    - Prueba de que el encabezado `Authorization` se envía y la clave no aparece en los logs (`caplog`).
+    - _Requisitos: 2.1, 2.2, 2.3_
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1.1", "1.2"] },
+    { "id": 1, "tasks": ["1.3", "2"] },
+    { "id": 2, "tasks": ["1.4", "3", "13.1"] },
+    { "id": 3, "tasks": ["4", "7", "8", "13.2"] },
+    { "id": 4, "tasks": ["5", "6", "13.3"] },
+    { "id": 5, "tasks": ["9", "10.1", "11"] },
+    { "id": 6, "tasks": ["10.2", "12"] }
+  ]
+}
+```

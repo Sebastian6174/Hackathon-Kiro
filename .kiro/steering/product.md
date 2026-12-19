@@ -9,7 +9,7 @@ codificador de señas y un mismo almacén de vectores (Qdrant):
 | Módulo | Qué hace |
 | --- | --- |
 | Conversar | Reconoce señas aisladas, convierte las glosas en una frase en español (LLM) y la lee en voz alta |
-| Enseñar | Una persona sorda graba una seña 5 veces; queda "pendiente" hasta 2 validaciones |
+| Enseñar | Una persona sorda graba una seña 5 veces; queda disponible para reconocer de inmediato |
 | Practicar | Un oyente imita una seña y recibe puntaje y la parte que más difiere |
 | Deletreo | Alfabeto de la LSC (letras estáticas) para nombres y presentaciones |
 | Playground | Gestos personales asociados a un texto o a una acción de la lista blanca |
@@ -33,6 +33,8 @@ codificador de señas y un mismo almacén de vectores (Qdrant):
 - Deletreo solo de letras estáticas.
 - Playground con 4 tipos de acción (texto, url, webhook, pipeline) y el pipeline de demo "AYUDA".
 - Fuera de alcance: señas continuas, gramática completa, expresiones faciales, avatar, comandos del sistema operativo.
+- Trabajo futuro: validación comunitaria (que 2 personas sordas distintas al autor validen cada seña antes de
+  reconocerla). Por ahora toda seña enseñada queda `validada` al guardarse.
 
 ## Mensaje del pitch
 "Los trabajos anteriores entregan un modelo terminado; nosotros entregamos uno que la comunidad sorda sigue construyendo."

@@ -1,5 +1,5 @@
 # Persona 2 · Backend Traductor · spec lsc-core
-# Tarea 6. Enseñar una seña: 5 a 10 grabaciones → prototipo pendiente de validación comunitaria.
+# Tarea 6. Enseñar una seña: 5 a 10 grabaciones → prototipo. POST /senas lo guarda validado (la validación comunitaria es trabajo futuro).
 from __future__ import annotations
 
 import re

@@ -15,7 +15,8 @@ description: Conceptos de lengua de señas colombiana (LSC), glosas, prototipos,
   cada mano, coordenadas relativas a la muñeca escaladas por el tamaño de la mano.
 - **Codificador:** red GRU meta-entrenada (prototypical network) que convierte una seña en un vector de 128.
 - **Prototipo:** promedio de los vectores de las grabaciones de una seña. Agregar una seña no reentrena nada.
-- **Estados de una seña:** `pendiente` → `validada` (2 validaciones de personas sordas distintas al autor).
+- **Estados de una seña:** hoy toda seña enseñada queda `validada` al guardarse. El estado `pendiente` y
+  `POST /senas/{id}/validar` (2 validaciones de personas sordas distintas al autor) quedan para trabajo futuro.
 - **Umbral "no conozco":** distancia coseno mayor a 0,35 al prototipo más cercano (ajustable por configuración).
 - **Deletreo:** alfabeto de la LSC con una mano. Letras estáticas se clasifican por cuadro; se emite una letra
   cuando la predicción se mantiene varios cuadros con la mano casi quieta.
@@ -25,5 +26,6 @@ description: Conceptos de lengua de señas colombiana (LSC), glosas, prototipos,
   se recalculan desde los puntos clave crudos, que siempre se conservan.
 
 ## Ética
-- Las señas las graba y valida la comunidad sorda; el equipo no inventa señas de LSC.
+- Las señas las graba la comunidad sorda; el equipo no inventa señas de LSC. Que la comunidad también las
+  valide es trabajo futuro.
 - Un gesto del playground no es LSC y nunca se presenta como tal.

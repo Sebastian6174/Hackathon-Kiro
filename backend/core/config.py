@@ -7,6 +7,10 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+RUTA_ENV = Path(__file__).resolve().parents[2] / ".env"
+
 
 def _texto(nombre: str, defecto: str) -> str:
     valor = os.environ.get(nombre, "").strip()
@@ -27,8 +31,9 @@ def _entero(nombre: str, defecto: int) -> int:
 class Configuracion:
     qdrant_url: str = "http://localhost:6333"
     aws_region: str = "us-east-1"
-    bedrock_model_id: str = "us.amazon.nova-lite-v1:0"
-    bedrock_timeout_s: float = 3.0
+    openrouter_api_key: str = ""
+    openrouter_model: str = "google/gemini-2.0-flash-001"
+    frase_timeout_s: float = 3.0
     polly_voice_id: str = "Mia"
     umbral_desconocida: float = 0.35
     umbral_accion: float = 0.85
@@ -42,13 +47,19 @@ class Configuracion:
 
 def cargar_config() -> Configuracion:
     """Lee la configuración del entorno sin caché (útil en pruebas)."""
+    load_dotenv(RUTA_ENV, override=False)
+    # `AWS_PROFILE=` vacío en el .env hace que boto3 busque un perfil llamado "" (ProfileNotFound).
+    # Vacío significa "sin perfil": se quita para que boto3 use su cadena de credenciales normal.
+    if os.environ.get("AWS_PROFILE", None) == "":
+        del os.environ["AWS_PROFILE"]
     base = Configuracion()
     origenes = _texto("CORS_ORIGENES", ",".join(base.cors_origenes))
     return Configuracion(
         qdrant_url=_texto("QDRANT_URL", base.qdrant_url),
         aws_region=_texto("AWS_REGION", base.aws_region),
-        bedrock_model_id=_texto("BEDROCK_MODEL_ID", base.bedrock_model_id),
-        bedrock_timeout_s=_numero("BEDROCK_TIMEOUT_S", base.bedrock_timeout_s),
+        openrouter_api_key=_texto("OPENROUTER_API_KEY", ""),
+        openrouter_model=_texto("OPENROUTER_MODEL", base.openrouter_model),
+        frase_timeout_s=_numero("FRASE_TIMEOUT_S", base.frase_timeout_s),
         polly_voice_id=_texto("POLLY_VOICE_ID", base.polly_voice_id),
         umbral_desconocida=_numero("UMBRAL_DESCONOCIDA", base.umbral_desconocida),
         umbral_accion=_numero("UMBRAL_ACCION", base.umbral_accion),

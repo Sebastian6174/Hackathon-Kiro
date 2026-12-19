@@ -44,7 +44,7 @@ HTTP ───────────► │ lsc/router.py                     
 | `lsc/repositorio.py` | Señas, grabaciones, prototipos, estados y validaciones sobre `senas_lsc` | 4, 5 |
 | `lsc/crudos.py` | Guardar y leer puntos clave crudos en `backend/data/crudos/` | 4.2 |
 | `lsc/reconocer.py` | Top 3 y decisión "desconocida" | 1 |
-| `lsc/ensenar.py` | Validar 5 grabaciones, calcular prototipo, crear seña pendiente | 4 |
+| `lsc/ensenar.py` | Validar 5 grabaciones, calcular prototipo, crear la seña (validada desde `POST /senas`) | 4 |
 | `lsc/practicar.py` | Puntaje 0–100 y parte que más difiere | 6 |
 | `lsc/deletrear.py` | Clasificación por cuadro y segmentación por estabilidad | 7 |
 | `lsc/frase_llm.py` + `lsc/prompts/glosas_a_frase.md` | Bedrock Converse, caché y respaldo | 2 |
@@ -189,7 +189,8 @@ lo corre en el pool de hilos.
 3. `glosa` se pasa a mayúsculas y debe cumplir `^[A-ZÁÉÍÓÚÜÑ0-9_-]{1,40}$` → si no, 422 `glosa_invalida`.
 4. Misma glosa del mismo autor ya existente → 409 `sena_duplicada`. Misma glosa de otro autor se permite:
    la LSC tiene variaciones regionales y cada variante tiene su prototipo.
-5. Se guardan los crudos, un punto `grabacion` por grabación y el `prototipo` con `estado = pendiente`.
+5. Se guardan los crudos, un punto `grabacion` por grabación y el `prototipo` con `estado = validada`
+   (la validación comunitaria quedó para trabajo futuro; `ensenar` aún acepta `estado = pendiente`).
 6. Si una grabación queda a distancia > umbral de su propio prototipo, se agrega una advertencia en
    español en `advertencias` (no se rechaza).
 
@@ -198,7 +199,7 @@ Respuesta 201: `{id, glosa, dominio, estado, validaciones, advertencias: string[
 `GET /senas?estado=&dominio=` → lista de `{id, glosa, dominio, estado, validaciones, autor_id, creado}`
 leída de los prototipos.
 
-`POST /senas/{id}/validar` con `X-Usuario-Id`:
+`POST /senas/{id}/validar` con `X-Usuario-Id` (trabajo futuro: se conserva, pero hoy ninguna seña nace pendiente):
 - Seña inexistente → 404 `sena_no_encontrada`.
 - Validador = autor → 403 `autovalidacion` ("No puedes validar tu propia seña").
 - Validador ya en `validadores` → 409 `validacion_repetida`.
