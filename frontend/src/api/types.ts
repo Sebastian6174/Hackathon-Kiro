@@ -85,7 +85,7 @@ export interface PeticionFrase {
   glosas: string[];
 }
 
-export type OrigenFrase = "bedrock" | "cache" | "respaldo";
+export type OrigenFrase = "openrouter" | "cache" | "respaldo";
 
 export interface Frase {
   frase: string;
