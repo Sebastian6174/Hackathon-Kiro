@@ -37,6 +37,30 @@ Reparto y reglas de trabajo: [`docs/marco-de-trabajo.md`](docs/marco-de-trabajo.
 2. `npm install` en la raíz y `npm --prefix frontend install`.
 3. `npm run escritorio` (en desarrollo) o `npm run escritorio:compilar` (instalador). El backend y Qdrant deben estar encendidos.
 
+## Playground (gestos personales y acciones)
+Cada usuario graba gestos propios (no son señas de LSC) y les asocia una acción. Los gestos son privados:
+viven en la colección `gestos_personales` de Qdrant, filtrados por usuario, y sus datos en `DATA_DIR/playground.db` (SQLite).
+
+- **Acciones permitidas:** `texto` (pantalla grande o voz), `url` (el frontend la abre), `webhook` (POST o GET a una URL `https`
+  pública) y `pipeline` (hasta 5 de las anteriores en orden).
+- **Seguridad:** solo se dispara con confianza de 0,85 o más; `webhook` y `pipeline` piden confirmación la primera vez;
+  5 s por webhook y 10 s por pipeline; toda ejecución queda en el historial.
+- **Endpoints:** `POST /gestos`, `GET /gestos`, `POST /gestos/reconocer`, `PUT /gestos/{id}/accion`,
+  `POST /acciones/{id}/ejecutar` y `GET /acciones/historial`. Todos piden el encabezado `X-Usuario-Id`.
+
+**Correrlo para el frontend**
+1. En `.env`: `CORS_ORIGENES=http://localhost:5173` y, para la demo, `WEBHOOK_DEMO_URL=https://...`.
+2. `docker compose up -d qdrant` y `uvicorn backend.main:app --reload --port 8000`. El router del playground se monta solo.
+3. En `frontend/.env`: `VITE_API_URL=http://localhost:8000`, `VITE_MODO_DEMO=false` y `VITE_USUARIO_ID=u_demo`.
+4. Opcional, gesto de demo "AYUDA": `python -m backend.playground.demo_ayuda --usuario u_demo`.
+
+**Flujo en el frontend:** reconocer el gesto → si hay `coincidencia` con acción, aviso de 2 s con opción de cancelar →
+`POST /acciones/{accion.id}/ejecutar` → si responde `requiere_confirmacion`, pedir confirmación y repetir con
+`confirmado: true` (o `cancelado: true`).
+
+Detalle completo, ejemplos y errores: [`backend/playground/README.md`](backend/playground/README.md).
+Documentación interactiva con el backend encendido: http://localhost:8000/docs.
+
 ## Cómo usamos Kiro
 > TODO: completar con la skill `documentar-uso-kiro` antes de entregar. Solo uso real.
 
