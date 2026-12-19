@@ -43,31 +43,31 @@ Generado desde `design.md`. Las tareas 1 a 3 desbloquean al Playground (`embed` 
   - `test_encoder.py`: dimensión y norma, determinismo, misma seña más cerca que otra distinta y versión `planb-v1` sin modelo.
   - _Requisitos: 8.1, 8.3_
 
-- [ ] 4. Repositorio de señas y crudos
+- [x] 4. Repositorio de señas y crudos
   - `lsc/crudos.py`: guardar y leer `backend/data/crudos/<sena_id>/<n>.json`.
   - `lsc/repositorio.py`: `crear_sena` (prototipo + grabaciones), `buscar_validadas` (filtra tipo, estado y versión actual), `listar`, `obtener`, `validar` con `threading.Lock`, y `existe_glosa_de_autor`.
   - Pruebas: payload completo según la tabla del diseño, con `version_codificador` en cada punto y crudos legibles.
   - _Requisitos: 4.1, 4.2, 5.1, 5.2_
 
-- [ ] 5. `POST /reconocer`
+- [x] 5. `POST /reconocer`
   - `lsc/reconocer.py` y su ruta en `lsc/router.py`: 422 `secuencia_corta` con menos de 8 cuadros con manos; top 3 con `confianza = 1 − distancia`; `desconocida` con `candidatos = []` si se pasa el umbral o no hay vecinos.
   - `test_reconocer.py`: orden del top 3, umbral, ignora pendientes, 422 y tiempo < 300 ms con 20 señas en memoria.
   - _Requisitos: 1.1, 1.2, 1.3, 1.4_
 
-- [ ] 6. `POST /senas`, `GET /senas` y `POST /senas/{id}/validar`
+- [x] 6. `POST /senas`, `GET /senas` y `POST /senas/{id}/validar`
   - `lsc/ensenar.py`: validar de 5 a 10 grabaciones, cada una con al menos 8 cuadros con manos, patrón de glosa y duplicados del mismo autor (409). Calcular el prototipo renormalizado, guardar y emitir advertencias de grabaciones inconsistentes.
   - Rutas con `X-Usuario-Id` (400 `usuario_requerido` si falta); `GET /senas` con filtros `estado` y `dominio`.
   - `test_ensenar.py`: 5 grabaciones → pendiente con 6 puntos y 5 archivos; 4 → 422; duplicada → 409; listado con estado y validaciones.
   - `test_validar.py`: 404, 403 `autovalidacion`, 409 `validacion_repetida`, 2 validaciones → validada y reconocible.
   - _Requisitos: 4.1, 4.2, 4.3, 4.4, 5.1, 5.2_
 
-- [ ] 7. `POST /frase` con Bedrock, caché y respaldo
+- [x] 7. `POST /frase` con Bedrock, caché y respaldo
   - `lsc/prompts/glosas_a_frase.md`: instrucciones y 3 ejemplos.
   - `lsc/frase_llm.py`: caché LRU de 512, Converse con `temperature = 0` y `maxTokens = 80`, `Config(connect_timeout=1, read_timeout=3, retries={"max_attempts": 1})` y validación de salida. Respaldo en minúscula sin guardarlo en caché.
   - `test_frase_llm.py` con `Stubber`, sin red: frase, tiempo agotado → respaldo, repetición → `cache`, salida de varias líneas → respaldo.
   - _Requisitos: 2.1, 2.2, 2.3_
 
-- [ ] 8. `POST /voz` con Polly
+- [x] 8. `POST /voz` con Polly
   - `lsc/voz.py`: voz neural `POLLY_VOICE_ID` (`Mia`, es-MX), caché LRU de 128 y respuesta `audio/mpeg`. Cualquier error → 503 `voz_no_disponible`.
   - `test_voz.py`: audio simulado y error → 503.
   - _Requisitos: 3.1, 3.2_

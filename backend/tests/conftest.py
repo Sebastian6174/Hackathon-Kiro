@@ -64,44 +64,56 @@ def _mano(forma: int, muneca: np.ndarray, tam: float) -> np.ndarray:
 GeneradorSecuencia = Callable[..., Secuencia]
 
 
-@pytest.fixture
-def hacer_secuencia() -> GeneradorSecuencia:
+def generar_secuencia(
+    forma: int = 0,
+    movimiento: float = 0,
+    cuadros: int = 30,
+    con_manos: int | None = None,
+    ruido: float = 0.0,
+    semilla: int = 0,
+    desplazamiento: tuple[float, float] = (0.0, 0.0),
+    escala: float = 1.0,
+    posicion: tuple[float, float] = (0.0, 0.0),
+) -> Secuencia:
     """Secuencia sintética reproducible.
 
-    forma: forma de la mano derecha; movimiento: dirección de la trayectoria de la muñeca;
-    ruido: desviación del ruido gaussiano; desplazamiento, escala: transformación global de la imagen.
+    forma: forma de la mano derecha; movimiento: dirección (radianes) de la trayectoria de la muñeca;
+    posicion: desplazamiento de la muñeca respecto al torso; ruido: desviación del ruido gaussiano;
+    desplazamiento, escala: transformación global de la imagen (no debe cambiar nada tras normalizar).
     """
+    rng = np.random.default_rng(semilla)
+    direccion = np.array([np.cos(movimiento), np.sin(movimiento), 0.0]) * 0.15
+    con_manos = cuadros if con_manos is None else con_manos
+    desp = np.array([*desplazamiento, 0.0])
 
-    def generar(
-        forma: int = 0,
-        movimiento: int = 0,
-        cuadros: int = 30,
-        con_manos: int | None = None,
-        ruido: float = 0.0,
-        semilla: int = 0,
-        desplazamiento: tuple[float, float] = (0.0, 0.0),
-        escala: float = 1.0,
-        posicion: tuple[float, float] = (0.0, 0.0),
-    ) -> Secuencia:
-        rng = np.random.default_rng(semilla)
-        direccion = np.array([np.cos(movimiento), np.sin(movimiento), 0.0]) * 0.15
-        con_manos = cuadros if con_manos is None else con_manos
-        lista: list[Cuadro] = []
-        for i in range(cuadros):
-            avance = i / max(cuadros - 1, 1)
-            pose = _pose_base()
-            pose[16] = pose[16] + np.array([*posicion, 0.0]) + direccion * avance
-            mano = _mano(forma, pose[16], 0.05) if i < con_manos else None
-            ajuste = lambda a: (a - 0.5) * escala + 0.5 + np.array([*desplazamiento, 0.0])
-            pose_final = ajuste(pose) + rng.normal(0, ruido, pose.shape)
-            lista.append(
-                Cuadro(
-                    t_ms=i * 33,
-                    pose=_puntos(pose_final),
-                    mano_izquierda=None,
-                    mano_derecha=_puntos(ajuste(mano) + rng.normal(0, ruido, mano.shape)) if mano is not None else None,
-                )
+    def ajuste(a: np.ndarray) -> np.ndarray:
+        return (a - 0.5) * escala + 0.5 + desp
+
+    lista: list[Cuadro] = []
+    for i in range(cuadros):
+        avance = i / max(cuadros - 1, 1)
+        pose = _pose_base()
+        pose[16] = pose[16] + np.array([*posicion, 0.0]) + direccion * avance
+        mano = _mano(forma, pose[16], 0.05) if i < con_manos else None
+        lista.append(
+            Cuadro(
+                t_ms=i * 33,
+                pose=_puntos(ajuste(pose) + rng.normal(0, ruido, pose.shape)),
+                mano_izquierda=None,
+                mano_derecha=_puntos(ajuste(mano) + rng.normal(0, ruido, mano.shape)) if mano is not None else None,
             )
-        return Secuencia(cuadros=lista)
+        )
+    return Secuencia(cuadros=lista)
 
-    return generar
+
+@pytest.fixture
+def hacer_secuencia() -> GeneradorSecuencia:
+    return generar_secuencia
+
+
+@pytest.fixture
+def colecciones() -> None:
+    qdrant.crear_colecciones()
+
+
+USUARIO = {"X-Usuario-Id": "autora"}
