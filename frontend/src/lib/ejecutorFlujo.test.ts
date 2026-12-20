@@ -11,6 +11,7 @@ function crearAdaptadorPrueba(sobreescribir: Partial<AdaptadorFlujo> = {}): Adap
     abrirUrl: vi.fn(async (url) => `URL ${url}`),
     enviarTeclas: vi.fn(async (c) => `Teclas ${c}`),
     ejecutarComando: vi.fn(async (cmd) => `Cmd ${cmd}`),
+    peticionApi: vi.fn(async () => ({ ok: true, estado: 200, texto: '{"fact":"Dato"}', extraido: "Dato" })),
     hablarTexto: vi.fn(async () => undefined),
     notificar: vi.fn(),
     esperar: vi.fn(async () => undefined),
@@ -69,5 +70,59 @@ describe("lib/ejecutorFlujo", () => {
     await ejecutarFlujo(flujo, adaptador);
     expect(adaptador.enviarTeclas).toHaveBeenCalledTimes(3);
     expect(adaptador.esperar).toHaveBeenCalledTimes(2);
+  });
+
+  it("ejecuta un nodo Petición API y encadena {{api}} hacia Hablar y Notificación", async () => {
+    const flujo: EstadoFlujo = {
+      nodos: [
+        { id: "g", plantilla: "gesto", tipo: "Disparador · gesto", titulo: "DATO", x: 0, y: 0 },
+        {
+          id: "a",
+          plantilla: "peticion-api",
+          tipo: "Petición API",
+          titulo: "GET catfact",
+          x: 0,
+          y: 100,
+          config: {
+            metodoApi: "GET",
+            url: "https://catfact.ninja/fact",
+            extraerApi: "fact",
+            mostrarRespuesta: false,
+          },
+        },
+        {
+          id: "h",
+          plantilla: "hablar",
+          tipo: "Hablar texto",
+          titulo: "Leer dato",
+          x: 0,
+          y: 200,
+          config: { texto: "Dato curioso: {{api}}" },
+        },
+      ],
+      conexiones: [
+        { desde: "g", hacia: "a" },
+        { desde: "a", hacia: "h" },
+      ],
+    };
+
+    const adaptador = crearAdaptadorPrueba({
+      peticionApi: vi.fn(async () => ({
+        ok: true,
+        estado: 200,
+        texto: '{"fact":"Los gatos ronronean"}',
+        extraido: "Los gatos ronronean",
+      })),
+    });
+
+    await ejecutarFlujo(flujo, adaptador);
+    expect(adaptador.peticionApi).toHaveBeenCalledWith({
+      url: "https://catfact.ninja/fact",
+      metodo: "GET",
+      cabeceras: {},
+      cuerpo: "",
+      extraer: "fact",
+    });
+    expect(adaptador.hablarTexto).toHaveBeenCalledWith("Dato curioso: Los gatos ronronean");
   });
 });

@@ -17,11 +17,13 @@ export function mensajePlayground(error: unknown, porDefecto: string): string {
   return esNoDisponible(error) ? MENSAJE_NO_DISPONIBLE : mensajeDeError(error, porDefecto);
 }
 
-/** En web solo se permiten navegador y texto; en la app de escritorio Tauri se habilitan todos los tipos. */
+/** En web se permiten navegador, texto y API; en la app de escritorio Tauri se habilitan todos los tipos. */
 export function tipoPermitido(tipo: string, enEscritorio?: boolean): boolean {
   const escritorio = typeof enEscritorio === "boolean" ? enEscritorio : esAppEscritorio();
-  if (escritorio) return tipo === "aplicacion" || tipo === "navegador" || tipo === "teclado" || tipo === "texto" || tipo === "comando";
-  return tipo === "navegador" || tipo === "texto";
+  if (escritorio) {
+    return tipo === "aplicacion" || tipo === "navegador" || tipo === "teclado" || tipo === "texto" || tipo === "comando" || tipo === "api";
+  }
+  return tipo === "navegador" || tipo === "texto" || tipo === "api";
 }
 
 /** Texto → `texto`; una URL → `url`; varias URL → `pipeline` de pasos `url`. null si falta algo o la URL no es https. */

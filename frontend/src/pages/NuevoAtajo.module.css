@@ -1,20 +1,29 @@
 /* Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo" (Abrir aplicación y Abrir en navegador). */
 .pagina {
   min-height: 100%;
-  padding: var(--content-pad-y) var(--content-pad-x);
+  width: 100%;
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: var(--content-pad-y) clamp(28px, 4vw, 56px);
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
 }
 .cuerpo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 40px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(330px, 0.85fr);
+  gap: clamp(28px, 3.5vw, 52px);
+  align-items: start;
+  width: 100%;
+}
+@media (max-width: 960px) {
+  .cuerpo {
+    grid-template-columns: 1fr;
+  }
 }
 .configuracion {
-  width: 588px;
-  max-width: 100%;
+  width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -516,11 +525,16 @@
 
 /* ---------- Vista previa ---------- */
 .vista {
-  width: 340px;
-  max-width: 100%;
+  width: 100%;
+  position: sticky;
+  top: 24px;
+  padding: 24px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 22px;
 }
 .resumen {
   display: flex;
@@ -577,4 +591,68 @@
   justify-content: space-between;
   font-size: 12px;
   color: var(--color-text-soft);
+}
+
+/* ---------- Petición API / Webhook ---------- */
+.apiBloque {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.apiFilaUrl {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.apiMetodo {
+  width: 96px;
+  flex-shrink: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-accent);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.apiMetodo:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.apiUrlEntrada {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+}
+.apiUrlEntrada:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.apiCampo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.apiArea {
+  width: 100%;
+  resize: vertical;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.apiArea:focus {
+  outline: none;
+  border-color: var(--color-accent);
 }

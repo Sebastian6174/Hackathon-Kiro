@@ -1,4 +1,5 @@
 // Motor real de ejecución de flujos visuales (apps, URLs, búsquedas, teclado, texto/voz, esperas, condiciones y repetidores).
+import { ejecutarPeticionApi, type PeticionApiRequest, type RespuestaApiHttp } from "../api/client";
 import { hablar } from "../speech/speak";
 import type { EstadoFlujo, NodoFlujo } from "../types";
 import {
@@ -6,6 +7,7 @@ import {
   ejecutarAccionEscritorio,
   esAppEscritorio,
   mostrarTextoFlotanteEscritorio,
+  parsearCabecerasApi,
   verificarAppAbiertaEscritorio,
 } from "./escritorio";
 
@@ -19,6 +21,7 @@ export interface AdaptadorFlujo {
   abrirUrl: (url: string, navegador: string, ventanaNueva: boolean, incognito: boolean) => Promise<string>;
   enviarTeclas: (combinacion: string) => Promise<string>;
   ejecutarComando: (comando: string) => Promise<string>;
+  peticionApi: (req: PeticionApiRequest) => Promise<RespuestaApiHttp>;
   hablarTexto: (texto: string) => Promise<void>;
   notificar: (texto: string) => void;
   esperar: (ms: number) => Promise<void>;
@@ -61,6 +64,7 @@ export function crearAdaptadorReal(avisar: (texto: string) => void): AdaptadorFl
     },
     enviarTeclas: (combinacion) => ejecutarAccionEscritorio({ tipo: "teclado", combinacion }),
     ejecutarComando: (comando) => ejecutarAccionEscritorio({ tipo: "comando", comando }),
+    peticionApi: (req) => ejecutarPeticionApi(req),
     hablarTexto: async (texto) => {
       if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Voz", texto, 4200);
       await hablar(texto);
@@ -97,7 +101,16 @@ async function evaluarCondicion(nodo: NodoFlujo, adaptador: AdaptadorFlujo): Pro
   return { resultado: ok, detalle: `Hora ${hora}:00 < ${limite}:00 → ${ok ? "Sí" : "No"}` };
 }
 
-async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo): Promise<string> {
+interface ContextoFlujo {
+  ultimaRespuestaApi: string;
+}
+
+function interpolarVariables(texto: string, ctx: ContextoFlujo): string {
+  if (!texto.includes("{{")) return texto;
+  return texto.replace(/\{\{\s*api\s*\}\}/gi, ctx.ultimaRespuestaApi);
+}
+
+async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo, ctx: ContextoFlujo): Promise<string> {
   const cfg = nodo.config ?? {};
   switch (nodo.plantilla) {
     case "gesto":
@@ -105,7 +118,7 @@ async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo):
     case "abrir-app": {
       const app = cfg.aplicacion?.trim() || (nodo.titulo !== "Sin configurar" ? nodo.titulo : "");
       if (!app) throw new Error("El nodo «Abrir aplicación» no tiene una aplicación elegida.");
-      return adaptador.abrirApp(app, cfg.nombreApp ?? nodo.titulo, cfg.argumentos ?? "");
+      return adaptador.abrirApp(app, cfg.nombreApp ?? nodo.titulo, interpolarVariables(cfg.argumentos ?? "", ctx));
     }
     case "cerrar-app": {
       const app = cfg.aplicacion?.trim() || (nodo.titulo !== "Sin configurar" ? nodo.titulo : "");
@@ -113,13 +126,13 @@ async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo):
       return adaptador.cerrarApp(app, cfg.nombreApp ?? nodo.titulo);
     }
     case "abrir-url": {
-      const cruda = cfg.url?.trim() || (nodo.titulo !== "Sin configurar" ? nodo.titulo : "");
+      const cruda = interpolarVariables(cfg.url?.trim() || (nodo.titulo !== "Sin configurar" ? nodo.titulo : ""), ctx);
       const url = normalizarUrl(cruda);
       if (!url) throw new Error("El nodo «Abrir URL» necesita una dirección válida (ej.: https://youtube.com).");
       return adaptador.abrirUrl(url, cfg.navegador ?? "chrome", cfg.ventanaNueva ?? true, cfg.incognito ?? false);
     }
     case "buscar-web": {
-      const consulta = (cfg.consulta ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : "")).trim();
+      const consulta = interpolarVariables(cfg.consulta ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : ""), ctx).trim();
       if (!consulta) throw new Error("El nodo «Buscar en la web» necesita un texto de búsqueda.");
       const url = `https://www.google.com/search?q=${encodeURIComponent(consulta)}`;
       return adaptador.abrirUrl(url, cfg.navegador ?? "chrome", cfg.ventanaNueva ?? true, false);
@@ -130,7 +143,7 @@ async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo):
       return adaptador.enviarTeclas(comb);
     }
     case "escribir": {
-      const texto = (cfg.texto ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : "")).trim();
+      const texto = interpolarVariables(cfg.texto ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : ""), ctx).trim();
       if (!texto) throw new Error("El nodo «Escribir texto» está vacío.");
       if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(texto).catch(() => undefined);
@@ -139,20 +152,42 @@ async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo):
       return `Texto: ${texto}`;
     }
     case "hablar": {
-      const texto = (cfg.texto ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : "")).trim();
+      const texto = interpolarVariables(cfg.texto ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : ""), ctx).trim();
       if (!texto) throw new Error("El nodo «Hablar texto» está vacío.");
       await adaptador.hablarTexto(texto);
       return `Hablado: ${texto}`;
     }
     case "notificacion": {
-      const texto = (cfg.texto ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : "")).trim() || "Flujo ejecutado";
+      const texto =
+        interpolarVariables(cfg.texto ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : ""), ctx).trim() ||
+        "Flujo ejecutado";
       adaptador.notificar(texto);
       return `Aviso: ${texto}`;
     }
     case "comando": {
-      const cmd = (cfg.comando ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : "")).trim();
+      const cmd = interpolarVariables(cfg.comando ?? (nodo.titulo !== "Sin configurar" ? nodo.titulo : ""), ctx).trim();
       if (!cmd) throw new Error("El nodo «Comando» está vacío.");
       return adaptador.ejecutarComando(cmd);
+    }
+    case "peticion-api": {
+      const urlCruda = interpolarVariables(cfg.url ?? "", ctx).trim();
+      const url = normalizarUrl(urlCruda);
+      if (!url) throw new Error("El nodo «Petición API» necesita una URL válida (http:// o https://).");
+      const metodo = cfg.metodoApi ?? "GET";
+      const cabeceras = parsearCabecerasApi(interpolarVariables(cfg.cabecerasApi ?? "", ctx));
+      const cuerpo = interpolarVariables(cfg.cuerpoApi ?? "", ctx);
+      const extraer = (cfg.extraerApi ?? "").trim();
+      const res = await adaptador.peticionApi({ url, metodo, cabeceras, cuerpo, extraer });
+      const contenido = (res.extraido || res.texto || "").trim();
+      ctx.ultimaRespuestaApi = contenido;
+      if (!res.ok) {
+        const detalle = contenido || `HTTP ${res.estado}`;
+        throw new Error(`API ${metodo} respondió ${res.estado || "sin conexión"}: ${detalle.slice(0, 140)}`);
+      }
+      if (cfg.mostrarRespuesta !== false) {
+        adaptador.notificar(contenido ? contenido.slice(0, 220) : `API ${metodo} OK (${res.estado})`);
+      }
+      return contenido ? `API (${res.estado}): ${contenido.slice(0, 120)}` : `API ${metodo} OK (${res.estado})`;
     }
     case "esperar": {
       const seg = Math.max(0.1, Math.min(30, Number(cfg.segundos ?? 1)));
@@ -174,6 +209,7 @@ export async function ejecutarFlujo(
 
   const porId = new Map(flujo.nodos.map((n) => [n.id, n]));
   const mensajes: string[] = [];
+  const contexto: ContextoFlujo = { ultimaRespuestaApi: "" };
   let pasosEjecutados = 0;
 
   const correrDesde = async (nodoId: string, pila: Set<string>): Promise<void> => {
@@ -219,7 +255,7 @@ export async function ejecutarFlujo(
 
       pasosEjecutados += 1;
       alPaso?.(nodo.id, nodo.titulo);
-      const res = await ejecutarAccionDeNodo(nodo, adaptador);
+      const res = await ejecutarAccionDeNodo(nodo, adaptador, contexto);
       if (nodo.plantilla !== "gesto") mensajes.push(res);
 
       for (const c of salidas) {

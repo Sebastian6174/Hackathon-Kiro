@@ -1,7 +1,7 @@
 // Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo": configurar la acción de un gesto con vista previa.
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { asociarAccion, listarGestos, obtenerReferenciaGesto } from "../api/client";
+import { asociarAccion, ejecutarPeticionApi, listarGestos, obtenerReferenciaGesto } from "../api/client";
 import type { Gesto, Secuencia } from "../api/types";
 import { usuarioActual } from "../api/usuario";
 import { ManiquiPose } from "../components/camara/ManiquiPose";
@@ -35,6 +35,7 @@ import {
   listarAplicacionesWindows,
   mostrarTextoFlotanteEscritorio,
   obtenerAccionEscritorio,
+  parsearCabecerasApi,
   type AccionEscritorio,
   type AppInstalada,
   type SeguridadAtajo,
@@ -44,7 +45,7 @@ import { accionDeInterfaz, mensajePlayground, NOTA_ESCRITORIO, tipoPermitido } f
 import { formatearDecimal, normalizar } from "../lib/texto";
 import { hablar } from "../speech/speak";
 import { useAppState } from "../state/AppState";
-import type { TipoAccion } from "../types";
+import type { MetodoApi, TipoAccion } from "../types";
 import estilos from "./NuevoAtajo.module.css";
 
 const PERFILES = ["Univalle", "Personal", "Trabajo"] as const;
@@ -184,6 +185,12 @@ export function NuevoAtajo() {
     texto: CONFIG_SIMPLE.texto.valor,
     comando: CONFIG_SIMPLE.comando.valor,
   });
+  const [metodoApi, setMetodoApi] = useState<MetodoApi>("GET");
+  const [urlApi, setUrlApi] = useState("https://");
+  const [cabecerasApi, setCabecerasApi] = useState("");
+  const [cuerpoApi, setCuerpoApi] = useState("");
+  const [extraerApi, setExtraerApi] = useState("");
+  const [mostrarRespuestaApi, setMostrarRespuestaApi] = useState(true);
   const [pedirConfirmacion, setPedirConfirmacion] = useState(false);
   const [sostener, setSostener] = useState(true);
   const [confianza, setConfianza] = useState(Math.round(CONFIANZA_MINIMA * 100));
@@ -256,6 +263,13 @@ export function NuevoAtajo() {
         setValorSimple((p) => ({ ...p, texto: previa.texto }));
       } else if (previa.tipo === "comando") {
         setValorSimple((p) => ({ ...p, comando: previa.comando }));
+      } else if (previa.tipo === "api") {
+        setMetodoApi(previa.metodo);
+        setUrlApi(previa.url);
+        setCabecerasApi(previa.cabeceras);
+        setCuerpoApi(previa.cuerpo);
+        setExtraerApi(previa.extraer);
+        setMostrarRespuestaApi(previa.mostrarRespuesta);
       }
       return;
     }
@@ -347,9 +361,36 @@ export function NuevoAtajo() {
     if (tipo === "navegador") {
       return resumenNavegador({ gesto: gesto || "tu gesto", navegador: navegador.nombre, perfil: PERFILES[perfil] ?? "", urls });
     }
+    if (tipo === "api") {
+      const urlLimpia = urlApi.trim() || "(sin URL)";
+      const pasos = [`${metodoApi} ${urlLimpia}`];
+      if (extraerApi.trim()) pasos.push(`Extraer campo JSON: ${extraerApi.trim()}`);
+      if (mostrarRespuestaApi) pasos.push("Mostrar respuesta en pantalla");
+      return {
+        frase: `${esVozSeleccionada ? "Al decir" : "Al hacer"} «${gesto || "tu gesto"}», se ejecuta ${metodoApi} a la API.`,
+        pasos,
+      };
+    }
     const config = CONFIG_SIMPLE[tipo];
     return resumenSimple({ gesto: gesto || "tu gesto", accion: config.titulo, valor: valorSimple[tipo] ?? "" });
-  }, [modoAccion, flujoElegido, esVozSeleccionada, tipo, gesto, app, argumentos, siAbierta, navegador, perfil, urls, valorSimple]);
+  }, [
+    modoAccion,
+    flujoElegido,
+    esVozSeleccionada,
+    tipo,
+    gesto,
+    app,
+    argumentos,
+    siAbierta,
+    navegador,
+    perfil,
+    urls,
+    valorSimple,
+    metodoApi,
+    urlApi,
+    extraerApi,
+    mostrarRespuestaApi,
+  ]);
 
   const cambiarTipo = (nuevo: TipoAccion) => {
     setModoAccion("tarea");
@@ -425,6 +466,20 @@ export function NuevoAtajo() {
       const cmd = (valorSimple.comando ?? "").trim();
       return cmd ? { tipo: "comando", comando: cmd, seguridad: seguridadActual } : null;
     }
+    if (tipo === "api") {
+      const urlNorm = normalizarUrl(urlApi);
+      if (!urlNorm) return null;
+      return {
+        tipo: "api",
+        metodo: metodoApi,
+        url: urlNorm,
+        cabeceras: cabecerasApi,
+        cuerpo: cuerpoApi,
+        extraer: extraerApi.trim(),
+        mostrarRespuesta: mostrarRespuestaApi,
+        seguridad: seguridadActual,
+      };
+    }
     return null;
   }, [
     modoAccion,
@@ -441,17 +496,25 @@ export function NuevoAtajo() {
     ventanaNueva,
     incognito,
     valorSimple,
+    metodoApi,
+    urlApi,
+    cabecerasApi,
+    cuerpoApi,
+    extraerApi,
+    mostrarRespuestaApi,
   ]);
 
   const permitido = modoAccion === "flujo" ? true : tipoPermitido(tipo, enEscritorio);
   const accionValida =
     modoAccion === "flujo"
       ? flujoElegido !== null
-      : esVozSeleccionada
+      : tipo === "api"
         ? accionEscritorio !== null
-        : tipo === "texto" || tipo === "navegador"
-          ? accionServidor !== null
-          : enEscritorio && accionEscritorio !== null;
+        : esVozSeleccionada
+          ? accionEscritorio !== null
+          : tipo === "texto" || tipo === "navegador"
+            ? accionServidor !== null
+            : enEscritorio && accionEscritorio !== null;
   const puedeGuardar = permitido && gestoId !== "" && accionValida && !guardando;
 
   const guardar = async () => {
@@ -460,6 +523,8 @@ export function NuevoAtajo() {
     setGuardando(true);
     try {
       if (modoAccion === "flujo" && accionEscritorio) {
+        guardarAccionEscritorio(gestoId, accionEscritorio);
+      } else if (tipo === "api" && accionEscritorio) {
         guardarAccionEscritorio(gestoId, accionEscritorio);
       } else if (esVozSeleccionada) {
         if (accionEscritorio) {
@@ -511,6 +576,31 @@ export function NuevoAtajo() {
         if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Texto", texto, 4500);
         avisar(`Texto: «${texto}»`);
         void hablar(texto);
+        return;
+      }
+      if (tipo === "api") {
+        const urlNorm = normalizarUrl(urlApi);
+        if (!urlNorm) {
+          avisar("Escribe una URL válida (ej.: https://catfact.ninja/fact).");
+          return;
+        }
+        const res = await ejecutarPeticionApi({
+          url: urlNorm,
+          metodo: metodoApi,
+          cabeceras: parsearCabecerasApi(cabecerasApi),
+          cuerpo: cuerpoApi,
+          extraer: extraerApi.trim(),
+        });
+        const contenido = (res.extraido || res.texto || "").trim();
+        if (!res.ok) {
+          avisar(`API ${metodoApi} respondió ${res.estado || "error"}: ${contenido.slice(0, 140)}`);
+          return;
+        }
+        const resumenResp = contenido ? contenido.slice(0, 220) : `API ${metodoApi} OK (${res.estado})`;
+        if (enEscritorio && mostrarRespuestaApi) {
+          void mostrarTextoFlotanteEscritorio(`API · ${metodoApi} (${res.estado})`, resumenResp, 5000);
+        }
+        avisar(resumenResp);
         return;
       }
       if (enEscritorio && accionEscritorio) {
@@ -907,6 +997,76 @@ export function NuevoAtajo() {
                 />
                 {CONFIG_SIMPLE[tipo].aviso ? <p className={estilos.aviso}>{CONFIG_SIMPLE[tipo].aviso}</p> : null}
               </>
+            ) : null}
+
+            {modoAccion === "tarea" && tipo === "api" && permitido ? (
+              <div className={estilos.apiBloque}>
+                <p className="rotulo">3 · Petición API / Webhook</p>
+                <div className={estilos.apiFilaUrl}>
+                  <select
+                    className={estilos.apiMetodo}
+                    value={metodoApi}
+                    aria-label="Método HTTP"
+                    onChange={(e) => setMetodoApi(e.target.value as MetodoApi)}
+                  >
+                    <option value="GET">GET</option>
+                    <option value="POST">POST</option>
+                    <option value="PUT">PUT</option>
+                    <option value="PATCH">PATCH</option>
+                    <option value="DELETE">DELETE</option>
+                  </select>
+                  <input
+                    className={estilos.apiUrlEntrada}
+                    value={urlApi}
+                    spellCheck={false}
+                    aria-label="URL del endpoint o webhook"
+                    placeholder="https://api.ejemplo.com/recurso o http://localhost:11434/..."
+                    onChange={(e) => setUrlApi(e.target.value)}
+                  />
+                </div>
+                <label className={estilos.apiCampo}>
+                  <span className="rotulo">Cabeceras (opcional · una por línea o JSON)</span>
+                  <textarea
+                    className={estilos.apiArea}
+                    rows={2}
+                    spellCheck={false}
+                    placeholder={"Authorization: Bearer tu_token\nContent-Type: application/json"}
+                    value={cabecerasApi}
+                    onChange={(e) => setCabecerasApi(e.target.value)}
+                  />
+                </label>
+                {metodoApi !== "GET" ? (
+                  <label className={estilos.apiCampo}>
+                    <span className="rotulo">Cuerpo (JSON o texto)</span>
+                    <textarea
+                      className={estilos.apiArea}
+                      rows={3}
+                      spellCheck={false}
+                      placeholder={'{"content": "Hola desde Señas Vivas"}'}
+                      value={cuerpoApi}
+                      onChange={(e) => setCuerpoApi(e.target.value)}
+                    />
+                  </label>
+                ) : null}
+                <CampoLinea
+                  etiqueta="Campo JSON a extraer (opcional)"
+                  caja
+                  valor={extraerApi}
+                  onChange={setExtraerApi}
+                  placeholder="Ej.: fact, data.mensaje o choices.0.message.content"
+                />
+                <label className={estilos.interruptorEtiqueta}>
+                  <Interruptor
+                    activo={mostrarRespuestaApi}
+                    onChange={setMostrarRespuestaApi}
+                    etiqueta="Mostrar respuesta en pantalla"
+                  />
+                  Mostrar respuesta en pantalla
+                </label>
+                <p className={estilos.aviso}>
+                  Se ejecuta desde el motor local sin bloqueos CORS. Funciona con webhooks (Discord, n8n, Zapier), APIs públicas o servicios locales (Home Assistant, Ollama).
+                </p>
+              </div>
             ) : null}
           </section>
         </div>

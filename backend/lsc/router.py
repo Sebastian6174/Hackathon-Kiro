@@ -23,6 +23,7 @@ from backend.core.schemas import (
     SenaNueva,
 )
 from backend.lsc import (
+    api_http,
     deletrear,
     ensenar,
     frase_llm,
@@ -102,6 +103,11 @@ def get_referencia(id: UUID) -> Secuencia:
     if not grabaciones:
         raise ErrorApi("sena_no_encontrada", "No encontramos esa seña", 404)
     return grabaciones[0]
+
+
+@router.post("/api/peticion", response_model=api_http.RespuestaApi)
+def post_api_peticion(peticion: api_http.PeticionApi) -> api_http.RespuestaApi:
+    return api_http.ejecutar_peticion_api(peticion)
 
 
 @router.websocket("/voz/escuchar")

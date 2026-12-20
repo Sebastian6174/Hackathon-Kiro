@@ -2,6 +2,7 @@
 // y los atajos globales de teclado (Ctrl+Alt+E y Ctrl+Alt+V) sin importar qué pantalla o app de Windows esté abierta.
 import { useCallback, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import { ejecutarPeticionApi } from "../../api/client";
 import { coincideComandoVoz, listarComandosVoz } from "../../lib/comandosVoz";
 import { crearAdaptadorReal, ejecutarFlujo } from "../../lib/ejecutorFlujo";
 import {
@@ -13,6 +14,7 @@ import {
   leerAtajosGlobalesWindows,
   listarAccionesEscritorio,
   mostrarTextoFlotanteEscritorio,
+  parsearCabecerasApi,
   type AccionEscritorio,
 } from "../../lib/escritorio";
 import { registrarActividadLocal } from "../../lib/flujosGuardados";
@@ -106,6 +108,31 @@ export function EscuchaGlobal() {
         registrarActividadLocal({ estado: "ejecutada", nombre: "Texto", detalle: local.texto });
         estadoRef.current.avisar(`Texto: «${local.texto}»`);
         void hablar(local.texto);
+        return;
+      }
+
+      if (local.tipo === "api") {
+        const res = await ejecutarPeticionApi({
+          url: local.url,
+          metodo: local.metodo,
+          cabeceras: parsearCabecerasApi(local.cabeceras),
+          cuerpo: local.cuerpo,
+          extraer: local.extraer,
+        });
+        const contenido = (res.extraido || res.texto || "").trim();
+        if (!res.ok) {
+          throw new Error(`API ${local.metodo} respondió ${res.estado || "sin conexión"}: ${contenido.slice(0, 140)}`);
+        }
+        const resumen = contenido ? contenido.slice(0, 220) : `API ${local.metodo} OK (${res.estado})`;
+        if (enEscritorio && local.mostrarRespuesta) {
+          void mostrarTextoFlotanteEscritorio(`API · ${local.metodo} (${res.estado})`, resumen, 5000);
+        }
+        registrarActividadLocal({
+          estado: "ejecutada",
+          nombre: `API ${local.metodo}`,
+          detalle: resumen,
+        });
+        estadoRef.current.avisar(resumen);
         return;
       }
 

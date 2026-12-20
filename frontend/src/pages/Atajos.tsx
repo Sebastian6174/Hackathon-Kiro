@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   asociarAccion,
+  ejecutarPeticionApi,
   eliminarGesto,
   listarGestos,
   obtenerReferenciaGesto,
@@ -40,6 +41,7 @@ import {
   listarAccionesEscritorio,
   listarAplicacionesWindows,
   mostrarTextoFlotanteEscritorio,
+  parsearCabecerasApi,
   type AccionEscritorio,
   type AppInstalada,
 } from "../lib/escritorio";
@@ -190,6 +192,30 @@ export function Atajos() {
         registrarActividadLocal({ estado: "ejecutada", nombre: "Texto", detalle: local.texto });
         avisar(`Texto: «${local.texto}»`);
         void hablar(local.texto);
+        return;
+      }
+      if (local.tipo === "api") {
+        const res = await ejecutarPeticionApi({
+          url: local.url,
+          metodo: local.metodo,
+          cabeceras: parsearCabecerasApi(local.cabeceras),
+          cuerpo: local.cuerpo,
+          extraer: local.extraer,
+        });
+        const contenido = (res.extraido || res.texto || "").trim();
+        if (!res.ok) {
+          throw new Error(`API ${local.metodo} respondió ${res.estado || "sin conexión"}: ${contenido.slice(0, 140)}`);
+        }
+        const resumen = contenido ? contenido.slice(0, 220) : `API ${local.metodo} OK (${res.estado})`;
+        if (enEscritorio && local.mostrarRespuesta) {
+          void mostrarTextoFlotanteEscritorio(`API · ${local.metodo} (${res.estado})`, resumen, 5000);
+        }
+        registrarActividadLocal({
+          estado: "ejecutada",
+          nombre: `API ${local.metodo}`,
+          detalle: resumen,
+        });
+        avisar(resumen);
         return;
       }
       if (local.tipo === "navegador" && !enEscritorio) {
@@ -610,7 +636,9 @@ export function Atajos() {
                             nombre={
                               accionesLocales[g.id]?.tipo === "flujo" || g.accion?.accion.tipo === "pipeline"
                                 ? "flujos"
-                                : "mano"
+                                : accionesLocales[g.id]?.tipo === "api"
+                                  ? "globo"
+                                  : "mano"
                             }
                             tamano={22}
                           />

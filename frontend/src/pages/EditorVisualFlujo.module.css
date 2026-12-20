@@ -981,6 +981,19 @@
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
+.notaChica {
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--color-text-3);
+}
+.notaChica code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--color-surface-2);
+  color: var(--color-accent);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 10.5px;
+}
 
 /* ---------- Animación de unión magnética al acercar una caja al "+" de otra ---------- */
 @keyframes flujoIman {

@@ -34,7 +34,9 @@ export interface EntradaHistorial {
   hora: string;
 }
 
-export type TipoAccion = "aplicacion" | "navegador" | "teclado" | "texto" | "comando";
+export type TipoAccion = "aplicacion" | "navegador" | "teclado" | "texto" | "comando" | "api";
+
+export type MetodoApi = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export type TipoPaso = "aplicacion" | "enlace" | "teclado" | "texto" | "terminal" | "esperar" | "voz";
 
@@ -94,6 +96,11 @@ export interface ConfigNodoFlujo {
   veces?: number;
   pausaEntreMs?: number;
   comando?: string;
+  metodoApi?: MetodoApi;
+  cabecerasApi?: string;
+  cuerpoApi?: string;
+  extraerApi?: string;
+  mostrarRespuesta?: boolean;
 }
 
 export interface NodoFlujo {

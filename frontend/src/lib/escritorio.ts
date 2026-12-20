@@ -1,6 +1,6 @@
 // Puente con la app de escritorio Tauri v2: detección en tiempo de ejecución, invocación nativa
 // y persistencia local de acciones exclusivas de escritorio (aplicación, teclado, comando, navegador y flujos).
-import type { EstadoFlujo } from "../types";
+import type { EstadoFlujo, MetodoApi } from "../types";
 
 interface TauriInternals {
   invoke: <T = unknown>(cmd: string, args?: Record<string, unknown>) => Promise<T>;
@@ -25,7 +25,46 @@ export type AccionEscritorio =
   | { tipo: "teclado"; combinacion: string; seguridad?: SeguridadAtajo }
   | { tipo: "texto"; texto: string; seguridad?: SeguridadAtajo }
   | { tipo: "comando"; comando: string; seguridad?: SeguridadAtajo }
+  | {
+      tipo: "api";
+      metodo: MetodoApi;
+      url: string;
+      cabeceras: string;
+      cuerpo: string;
+      extraer: string;
+      mostrarRespuesta: boolean;
+      seguridad?: SeguridadAtajo;
+    }
   | { tipo: "flujo"; nombre: string; flujoId?: string | null; flujo: EstadoFlujo; seguridad?: SeguridadAtajo };
+
+/** Convierte texto de cabeceras en objeto clave→valor; acepta JSON o líneas `Clave: Valor`. */
+export function parsearCabecerasApi(texto: string): Record<string, string> {
+  const limpio = texto.trim();
+  if (!limpio) return {};
+  if (limpio.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(limpio) as Record<string, unknown>;
+      if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+        const res: Record<string, string> = {};
+        for (const [k, v] of Object.entries(parsed)) {
+          if (k.trim()) res[k.trim()] = String(v ?? "");
+        }
+        return res;
+      }
+    } catch {
+      // cae al parser por líneas
+    }
+  }
+  const res: Record<string, string> = {};
+  for (const linea of limpio.split(/\r?\n/)) {
+    const idx = linea.indexOf(":");
+    if (idx <= 0) continue;
+    const clave = linea.slice(0, idx).trim();
+    const valor = linea.slice(idx + 1).trim();
+    if (clave) res[clave] = valor;
+  }
+  return res;
+}
 
 export interface AppInstalada {
   id: string;
@@ -122,6 +161,8 @@ export function describirAccionEscritorio(accion: AccionEscritorio): string {
       return `Mostrar «${accion.texto}»`;
     case "comando":
       return `Comando: ${accion.comando}`;
+    case "api":
+      return `API ${accion.metodo} ${accion.url}`;
     case "flujo": {
       const pasos = accion.flujo.nodos.filter((n) => n.plantilla !== "gesto").length;
       return `Flujo «${accion.nombre}» (${pasos} ${pasos === 1 ? "paso" : "pasos"})`;
@@ -307,6 +348,9 @@ export async function configurarAutoinicioWindows(habilitar: boolean): Promise<b
 export async function ejecutarAccionEscritorio(accion: AccionEscritorio): Promise<string> {
   if (accion.tipo === "flujo") {
     throw new Error("Los flujos se ejecutan mediante ejecutarFlujo.");
+  }
+  if (accion.tipo === "api") {
+    throw new Error("Las peticiones API se ejecutan mediante ejecutarPeticionApi.");
   }
   const invoke = obtenerInvoke();
   if (!invoke) {

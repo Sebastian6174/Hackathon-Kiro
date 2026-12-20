@@ -224,3 +224,35 @@ export async function historialAcciones(usuarioId: string, limite?: number): Pro
     consulta: { limite: limite === undefined ? undefined : String(limite) },
   });
 }
+
+// ───────────── Peticiones API / Webhooks (sin CORS, vía backend) ─────────────
+export interface PeticionApiRequest {
+  url: string;
+  metodo?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  cabeceras?: Record<string, string>;
+  cuerpo?: string;
+  extraer?: string;
+  timeout_s?: number;
+}
+
+export interface RespuestaApiHttp {
+  ok: boolean;
+  estado: number;
+  texto: string;
+  extraido: string;
+}
+
+export async function ejecutarPeticionApi(peticion: PeticionApiRequest): Promise<RespuestaApiHttp> {
+  return pedirJson<RespuestaApiHttp>("/api/peticion", {
+    metodo: "POST",
+    cuerpo: {
+      metodo: "GET",
+      cabeceras: {},
+      cuerpo: "",
+      extraer: "",
+      timeout_s: 12,
+      ...peticion,
+    },
+    tiempoMaximoMs: TIEMPO_LARGO_MS,
+  });
+}

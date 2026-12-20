@@ -56,7 +56,7 @@ import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
 import { mensajePlayground } from "../lib/playground";
 import { normalizar } from "../lib/texto";
 import { useAppState } from "../state/AppState";
-import type { CategoriaNodo, ConfigNodoFlujo, EstadoFlujo, NodoFlujo, PlantillaNodo } from "../types";
+import type { CategoriaNodo, ConfigNodoFlujo, EstadoFlujo, MetodoApi, NodoFlujo, PlantillaNodo } from "../types";
 import estilos from "./EditorVisualFlujo.module.css";
 
 const CATEGORIAS: CategoriaNodo[] = ["Disparador", "Aplicaciones", "Navegador", "Teclado", "Control", "Sistema"];
@@ -229,6 +229,18 @@ function configInicialPara(plantillaId: string): { titulo: string; config: Confi
       return { titulo: "Repetir 2 veces", config: { veces: 2, pausaEntreMs: 300 } };
     case "comando":
       return { titulo: "echo hola", config: { comando: "echo hola" } };
+    case "peticion-api":
+      return {
+        titulo: "GET API",
+        config: {
+          metodoApi: "GET",
+          url: "https://",
+          cabecerasApi: "",
+          cuerpoApi: "",
+          extraerApi: "",
+          mostrarRespuesta: true,
+        },
+      };
     default:
       return { titulo: "Sin configurar", config: {} };
   }
@@ -1824,13 +1836,18 @@ export function EditorVisualFlujo() {
               {nodoSeleccionado.plantilla === "escribir" ||
               nodoSeleccionado.plantilla === "hablar" ||
               nodoSeleccionado.plantilla === "notificacion" ? (
-                <CampoLinea
-                  etiqueta="Mensaje"
-                  caja
-                  valor={nodoSeleccionado.config?.texto ?? ""}
-                  onChange={(v) => actualizarSeleccionado({ titulo: v.trim() || "Sin texto", config: { texto: v } })}
-                  placeholder="Escribe el texto…"
-                />
+                <>
+                  <CampoLinea
+                    etiqueta="Mensaje"
+                    caja
+                    valor={nodoSeleccionado.config?.texto ?? ""}
+                    onChange={(v) => actualizarSeleccionado({ titulo: v.trim() || "Sin texto", config: { texto: v } })}
+                    placeholder="Escribe el texto o usa {{api}}…"
+                  />
+                  <p className={estilos.notaChica}>
+                    Tip: escribe <code>{"{{api}}"}</code> para insertar la respuesta del nodo Petición API anterior.
+                  </p>
+                </>
               ) : null}
 
               {/* ---------- Inspector: Comando ---------- */}
@@ -1842,6 +1859,99 @@ export function EditorVisualFlujo() {
                   onChange={(v) => actualizarSeleccionado({ titulo: v.trim() || "Comando", config: { comando: v } })}
                   placeholder="Ej.: echo Hola mundo"
                 />
+              ) : null}
+
+              {/* ---------- Inspector: Petición API ---------- */}
+              {nodoSeleccionado.plantilla === "peticion-api" ? (
+                <>
+                  <Selector
+                    etiqueta="Método HTTP"
+                    caja
+                    opciones={["GET", "POST", "PUT", "PATCH", "DELETE"]}
+                    valor={nodoSeleccionado.config?.metodoApi ?? "GET"}
+                    onChange={(val) => {
+                      const metodo = val as MetodoApi;
+                      const host = (nodoSeleccionado.config?.url ?? "")
+                        .trim()
+                        .replace(/^https?:\/\//i, "")
+                        .split("/")[0];
+                      actualizarSeleccionado({
+                        titulo: host ? `${metodo} ${host}` : `${metodo} API`,
+                        config: { metodoApi: metodo },
+                      });
+                    }}
+                  />
+                  <div className={estilos.bloqueCampo}>
+                    <label className="rotulo" htmlFor="inspector-api-url">
+                      URL del endpoint o webhook
+                    </label>
+                    <textarea
+                      id="inspector-api-url"
+                      className={estilos.areaUrl}
+                      rows={2}
+                      spellCheck={false}
+                      placeholder="https://api.ejemplo.com/v1/recurso"
+                      value={nodoSeleccionado.config?.url ?? ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const metodo = nodoSeleccionado.config?.metodoApi ?? "GET";
+                        const host = val.trim().replace(/^https?:\/\//i, "").split("/")[0];
+                        actualizarSeleccionado({
+                          titulo: host ? `${metodo} ${host}` : `${metodo} API`,
+                          config: { url: val },
+                        });
+                      }}
+                    />
+                  </div>
+                  <div className={estilos.bloqueCampo}>
+                    <label className="rotulo" htmlFor="inspector-api-headers">
+                      Cabeceras (opcional)
+                    </label>
+                    <textarea
+                      id="inspector-api-headers"
+                      className={estilos.areaUrl}
+                      rows={2}
+                      spellCheck={false}
+                      placeholder={"Authorization: Bearer tu_token\nX-Api-Key: 12345"}
+                      value={nodoSeleccionado.config?.cabecerasApi ?? ""}
+                      onChange={(e) => actualizarSeleccionado({ config: { cabecerasApi: e.target.value } })}
+                    />
+                  </div>
+                  {(nodoSeleccionado.config?.metodoApi ?? "GET") !== "GET" ? (
+                    <div className={estilos.bloqueCampo}>
+                      <label className="rotulo" htmlFor="inspector-api-body">
+                        Cuerpo JSON o texto
+                      </label>
+                      <textarea
+                        id="inspector-api-body"
+                        className={estilos.areaUrl}
+                        rows={3}
+                        spellCheck={false}
+                        placeholder={'{"content": "Hola desde Señas Vivas"}'}
+                        value={nodoSeleccionado.config?.cuerpoApi ?? ""}
+                        onChange={(e) => actualizarSeleccionado({ config: { cuerpoApi: e.target.value } })}
+                      />
+                    </div>
+                  ) : null}
+                  <CampoLinea
+                    etiqueta="Campo JSON a extraer (opcional)"
+                    caja
+                    valor={nodoSeleccionado.config?.extraerApi ?? ""}
+                    onChange={(v) => actualizarSeleccionado({ config: { extraerApi: v } })}
+                    placeholder="Ej.: fact o choices.0.message.content"
+                  />
+                  <div className={estilos.inspectorAjuste}>
+                    <span>Mostrar respuesta en pantalla</span>
+                    <Interruptor
+                      activo={nodoSeleccionado.config?.mostrarRespuesta ?? true}
+                      onChange={(v) => actualizarSeleccionado({ config: { mostrarRespuesta: v } })}
+                      etiqueta="Mostrar respuesta en pantalla"
+                    />
+                  </div>
+                  <p className={estilos.notaChica}>
+                    Pasa la respuesta a los nodos siguientes escribiendo <code>{"{{api}}"}</code> en Hablar texto, Notificación o Escribir.
+                  </p>
+                </>
               ) : null}
 
               {/* ---------- Inspector: Esperar ---------- */}
