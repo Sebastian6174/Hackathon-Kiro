@@ -27,7 +27,22 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["nsis"],
+    "publisher": "Señas Vivas",
+    "licenseFile": "TERMINOS_Y_CONDICIONES.txt",
+    "shortDescription": "Traductor de Lengua de Señas y control manos libres",
+    "longDescription": "Traduce Lengua de Señas Colombiana (LSC) y automatiza tu PC con gestos, comandos de voz offline y flujos visuales.",
+    "resources": {
+      "resources/senas-vivas-backend": "backend"
+    },
+    "windows": {
+      "nsis": {
+        "languages": ["Spanish"],
+        "displayLanguageSelector": false,
+        "installMode": "both",
+        "compression": "lzma"
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

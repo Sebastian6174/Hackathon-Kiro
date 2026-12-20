@@ -38,3 +38,7 @@ frontend/public/models/wasm/
 
 # Modelos entregados
 entrega_modelos
+# Artefactos de instalador de escritorio
+src-tauri/binaries/
+build/
+src-tauri/resources/

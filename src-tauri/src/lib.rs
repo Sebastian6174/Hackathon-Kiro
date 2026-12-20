@@ -944,10 +944,71 @@ fn detener_escucha_voz_windows() -> Result<(), String> {
     Ok(())
 }
 
+static PROCESO_BACKEND: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+
+fn proceso_backend() -> &'static Mutex<Option<Child>> {
+    PROCESO_BACKEND.get_or_init(|| Mutex::new(None))
+}
+
+#[cfg(not(debug_assertions))]
+fn iniciar_backend_embebido() {
+    let Ok(exe_actual) = std::env::current_exe() else {
+        return;
+    };
+    let Some(carpeta) = exe_actual.parent() else {
+        return;
+    };
+
+    let candidatos = [
+        carpeta.join("backend").join("senas-vivas-backend.exe"),
+        carpeta.join("resources").join("backend").join("senas-vivas-backend.exe"),
+        carpeta.join("senas-vivas-backend.exe"),
+        carpeta.join("senas-vivas-backend-x86_64-pc-windows-msvc.exe"),
+    ];
+    let Some(ruta_sidecar) = candidatos.into_iter().find(|p| p.is_file()) else {
+        return;
+    };
+
+    let mut cmd = Command::new(&ruta_sidecar);
+    #[cfg(target_os = "windows")]
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    cmd.env("SENAS_PORT", "18765")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+
+    if let Ok(hijo) = cmd.spawn() {
+        if let Ok(mut guard) = proceso_backend().lock() {
+            *guard = Some(hijo);
+        }
+    }
+}
+
+#[cfg(debug_assertions)]
+fn iniciar_backend_embebido() {}
+
+fn detener_backend_embebido() {
+    if let Ok(mut guard) = proceso_backend().lock() {
+        if let Some(mut hijo) = guard.take() {
+            #[cfg(target_os = "windows")]
+            {
+                let pid = hijo.id().to_string();
+                let _ = Command::new("taskkill")
+                    .creation_flags(CREATE_NO_WINDOW)
+                    .args(["/PID", &pid, "/T", "/F"])
+                    .output();
+            }
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|_| {
+            // En la versión empaquetada (.exe), levanta el backend local embebido sin requerir Docker ni Python.
+            iniciar_backend_embebido();
             // Precarga la lista de aplicaciones e íconos de Windows en segundo plano al abrir la app.
             std::thread::spawn(|| {
                 let _ = obtener_o_escanear_apps(false);
@@ -957,6 +1018,7 @@ pub fn run() {
         .on_window_event(|_window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 detener_escucha_interna();
+                detener_backend_embebido();
             }
         })
         .invoke_handler(tauri::generate_handler![

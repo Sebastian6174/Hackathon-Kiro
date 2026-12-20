@@ -59,11 +59,18 @@ def obtener_cliente() -> QdrantClient:
     with _candado:
         if _cliente is None:
             url = obtener_config().qdrant_url
-            _cliente = (
-                QdrantClient(location=":memory:")
-                if url == ":memory:"
-                else QdrantClient(url=_normalizar_url(url), timeout=15)
-            )
+            if url == ":memory:":
+                _cliente = QdrantClient(location=":memory:")
+            elif url.startswith("local:"):
+                ruta = url[len("local:") :].strip()
+                if not ruta:
+                    raise ValueError("QDRANT_URL con prefijo local: requiere una ruta de carpeta")
+                from pathlib import Path
+
+                Path(ruta).mkdir(parents=True, exist_ok=True)
+                _cliente = QdrantClient(path=ruta)
+            else:
+                _cliente = QdrantClient(url=_normalizar_url(url), timeout=15)
         return _cliente
 
 

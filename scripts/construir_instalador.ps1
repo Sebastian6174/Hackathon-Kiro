@@ -1,0 +1,97 @@
+﻿$ErrorActionPreference = "Stop"
+
+$raiz = Split-Path -Parent $PSScriptRoot
+Set-Location $raiz
+
+Write-Host "=== 1/3 Verificando PyInstaller ===" -ForegroundColor Cyan
+python -m PyInstaller --version 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "Instalando PyInstaller..." -ForegroundColor Yellow
+    python -m pip install --upgrade pyinstaller
+    if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar PyInstaller." }
+}
+
+Write-Host "=== 2/3 Compilando sidecar del backend (sin Docker ni Python externo) ===" -ForegroundColor Cyan
+$carpetaDist = Join-Path $raiz "src-tauri\resources"
+New-Item -ItemType Directory -Force -Path $carpetaDist | Out-Null
+
+$nombreSidecar = "senas-vivas-backend"
+python -m PyInstaller `
+    --noconfirm `
+    --clean `
+    --onedir `
+    --noconsole `
+    --name $nombreSidecar `
+    --contents-directory "_internal" `
+    --distpath $carpetaDist `
+    --workpath (Join-Path $raiz "build\pyinstaller") `
+    --specpath (Join-Path $raiz "build\pyinstaller") `
+    --paths $raiz `
+    --add-data "$(Join-Path $raiz 'ml\modelos\encoder.pt');ml\modelos" `
+    --add-data "$(Join-Path $raiz 'ml\modelos\letras.joblib');ml\modelos" `
+    --add-data "$(Join-Path $raiz 'backend\lsc\prompts\glosas_a_frase.md');backend\lsc\prompts" `
+    --hidden-import "backend.main" `
+    --hidden-import "backend.playground.router" `
+    --hidden-import "ml.modelo" `
+    --hidden-import "uvicorn.logging" `
+    --hidden-import "uvicorn.loops.auto" `
+    --hidden-import "uvicorn.protocols.http.auto" `
+    --hidden-import "uvicorn.protocols.websockets.auto" `
+    --hidden-import "uvicorn.lifespan.on" `
+    --hidden-import "sklearn.utils._typedefs" `
+    --hidden-import "sklearn.neighbors._partition_nodes" `
+    --hidden-import "scipy._lib.messagestream" `
+    --exclude-module "matplotlib" `
+    --exclude-module "tkinter" `
+    --exclude-module "gradio" `
+    --exclude-module "pygame" `
+    --exclude-module "tensorflow" `
+    --exclude-module "tensorboard" `
+    --exclude-module "keras" `
+    --exclude-module "transformers" `
+    --exclude-module "datasets" `
+    --exclude-module "accelerate" `
+    --exclude-module "diffusers" `
+    --exclude-module "pandas" `
+    --exclude-module "pyarrow" `
+    --exclude-module "polars" `
+    --exclude-module "nltk" `
+    --exclude-module "spacy" `
+    --exclude-module "jax" `
+    --exclude-module "flax" `
+    --exclude-module "sympy" `
+    --exclude-module "triton" `
+    --exclude-module "onnx" `
+    --exclude-module "onnxruntime" `
+    --exclude-module "numba" `
+    --exclude-module "llvmlite" `
+    --exclude-module "ultralytics" `
+    --exclude-module "timm" `
+    --exclude-module "huggingface_hub" `
+    --exclude-module "tokenizers" `
+    --exclude-module "safetensors" `
+    --exclude-module "IPython" `
+    --exclude-module "jupyter" `
+    --exclude-module "notebook" `
+    --exclude-module "pytest" `
+    --exclude-module "mypy" `
+    --exclude-module "ruff" `
+    --exclude-module "cv2" `
+    --exclude-module "torchvision" `
+    --exclude-module "torchaudio" `
+    --exclude-module "PIL" `
+    backend\sidecar_entry.py
+
+if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del sidecar Python." }
+
+Write-Host "=== 3/3 Compilando instalador NSIS de Señas Vivas (.exe) ===" -ForegroundColor Cyan
+npx tauri build --bundles nsis
+if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del instalador Tauri." }
+
+$instalador = Get-ChildItem -Path (Join-Path $raiz "src-tauri\target\release\bundle\nsis") -Filter "*.exe" | Select-Object -First 1
+if ($instalador) {
+    $mb = [math]::Round($instalador.Length / 1MB, 1)
+    Write-Host ""
+    Write-Host "Instalador generado correctamente ($mb MB):" -ForegroundColor Green
+    Write-Host $instalador.FullName -ForegroundColor White
+}

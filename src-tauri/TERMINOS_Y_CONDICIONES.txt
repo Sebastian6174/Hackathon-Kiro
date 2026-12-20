@@ -1,0 +1,48 @@
+TÉRMINOS Y CONDICIONES DE USO — SEÑAS VIVAS (v0.1.0)
+====================================================================
+
+Por favor, lee detenidamente estos Términos y Condiciones antes de
+instalar y utilizar la aplicación de escritorio Señas Vivas. Al hacer
+clic en «Acepto» y continuar con la instalación, confirmas que aceptas
+las condiciones aquí descritas.
+
+1. DESCRIPCIÓN DEL SOFTWARE
+Señas Vivas es una aplicación de accesibilidad y productividad que
+permite traducir Lengua de Señas Colombiana (LSC) en tiempo real y
+controlar el equipo mediante gestos personalizados, comandos de voz
+offline y flujos visuales de automatización.
+
+2. PRIVACIDAD Y PROCESAMIENTO LOCAL
+- El procesamiento de cámara (puntos clave de pose y manos), el
+  reconocimiento de señas y el reconocimiento de comandos de voz se
+  ejecutan de forma local en tu propio computador.
+- Tus señas, gestos, comandos de voz y atajos se almacenan localmente
+  en tu perfil de usuario (%LOCALAPPDATA%\SenasVivas).
+- Señas Vivas no envía grabaciones de video ni de audio a servidores
+  externos de forma automática. Únicamente las acciones que tú
+  configures explícitamente para abrir páginas web o servicios externos
+  utilizarán conexión a internet.
+
+3. AUTOMATIZACIÓN DEL SISTEMA Y SEGURIDAD
+- La aplicación incluye herramientas para abrir o cerrar programas,
+  enviar atajos de teclado y ejecutar comandos del sistema configurados
+  por el propio usuario.
+- Eres responsable de verificar los comandos, flujos y acciones que
+  configures antes de ejecutarlos en tu equipo.
+
+4. LICENCIA DE USO
+Se otorga una licencia personal, no exclusiva y gratuita para instalar
+y utilizar Señas Vivas en equipos compatibles con Microsoft Windows.
+No está permitido redistribuir versiones modificadas suplantando la
+identidad oficial del proyecto.
+
+5. EXENCIÓN DE GARANTÍAS
+Este software se proporciona «tal cual» («AS IS»), sin garantías
+expresas ni implícitas de idoneidad para un propósito particular ni de
+funcionamiento ininterrumpido. Los autores no se hacen responsables por
+daños derivados de configuraciones o comandos ejecutados por el usuario.
+
+6. CONTACTO Y ACTUALIZACIONES
+Puedes desinstalar Señas Vivas en cualquier momento desde Configuración
+de Windows > Aplicaciones. Al desinstalarla, los componentes del
+programa serán removidos de tu equipo.

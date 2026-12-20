@@ -4,7 +4,8 @@
   "version": "0.1.0",
   "scripts": {
     "escritorio": "tauri dev",
-    "escritorio:compilar": "tauri build"
+    "escritorio:compilar": "tauri build",
+    "escritorio:instalador": "powershell -ExecutionPolicy Bypass -File scripts/construir_instalador.ps1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2"

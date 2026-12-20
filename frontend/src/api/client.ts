@@ -22,6 +22,7 @@ import type {
 } from "./types";
 
 export const URL_API_POR_DEFECTO = "http://localhost:8000";
+export const URL_API_ESCRITORIO_EMBEBIDO = "http://127.0.0.1:18765";
 export const TIEMPO_MAXIMO_MS = 10000;
 /** Llamadas que mueven más datos o esperan al LLM y a Polly: enviar 5 grabaciones, formar la frase y sintetizar voz. */
 export const TIEMPO_LARGO_MS = 25000;
@@ -47,6 +48,12 @@ export class ErrorApi extends globalThis.Error {
 }
 
 export function urlBase(): string {
+  if (typeof window !== "undefined") {
+    const { hostname, protocol } = window.location;
+    if (hostname === "tauri.localhost" || protocol === "tauri:") {
+      return URL_API_ESCRITORIO_EMBEBIDO;
+    }
+  }
   const valor = import.meta.env.VITE_API_URL;
   const base = typeof valor === "string" && valor.trim() !== "" ? valor.trim() : URL_API_POR_DEFECTO;
   return base.replace(/\/+$/, "");

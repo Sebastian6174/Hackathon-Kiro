@@ -1,0 +1,88 @@
+"""Punto de entrada del backend empaquetado (sidecar de escritorio para Señas Vivas).
+
+Arranca FastAPI + Uvicorn en 127.0.0.1 con Qdrant embebido en disco local (%LOCALAPPDATA%\\SenasVivas),
+sin requerir Docker ni instalación de Python en el equipo del usuario.
+"""
+from __future__ import annotations
+
+import os
+import sys
+from pathlib import Path
+
+
+def _ruta_recursos() -> Path:
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)  # type: ignore[attr-defined]
+    return Path(__file__).resolve().parents[1]
+
+
+def _directorio_datos_usuario() -> Path:
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    if base:
+        return Path(base) / "SenasVivas"
+    return Path.home() / ".senas-vivas"
+
+
+def _configurar_entorno() -> int:
+    recursos = _ruta_recursos()
+    carpeta_usuario = _directorio_datos_usuario()
+    carpeta_datos = carpeta_usuario / "data"
+    carpeta_qdrant = carpeta_usuario / "qdrant"
+    carpeta_datos.mkdir(parents=True, exist_ok=True)
+    carpeta_qdrant.mkdir(parents=True, exist_ok=True)
+
+    os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
+    os.environ.setdefault("DATA_DIR", str(carpeta_datos))
+    os.environ.setdefault("QDRANT_URL", f"local:{carpeta_qdrant}")
+    os.environ.setdefault("ENCODER_PATH", str(recursos / "ml" / "modelos" / "encoder.pt"))
+    os.environ.setdefault("LETRAS_PATH", str(recursos / "ml" / "modelos" / "letras.joblib"))
+    os.environ.setdefault(
+        "CORS_ORIGENES",
+        "http://tauri.localhost,https://tauri.localhost,tauri://localhost,http://localhost:5173,http://127.0.0.1:5173",
+    )
+
+    puerto_texto = os.environ.get("SENAS_PORT", "18765").strip()
+    try:
+        return int(puerto_texto)
+    except ValueError:
+        return 18765
+
+
+def _preparar_salida_log(carpeta_usuario: Path) -> None:
+    """En binarios --noconsole de Windows, sys.stdout/sys.stderr son None y rompen logging/uvicorn."""
+    carpeta_usuario.mkdir(parents=True, exist_ok=True)
+    ruta_log = carpeta_usuario / "backend.log"
+    if sys.stdout is None or sys.stderr is None:
+        archivo = ruta_log.open("a", encoding="utf-8", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = archivo  # type: ignore[assignment]
+        if sys.stderr is None:
+            sys.stderr = archivo  # type: ignore[assignment]
+
+
+def main() -> None:
+    carpeta_usuario = _directorio_datos_usuario()
+    _preparar_salida_log(carpeta_usuario)
+    try:
+        puerto = _configurar_entorno()
+        import uvicorn
+
+        from backend.main import app
+
+        uvicorn.run(
+            app,
+            host="127.0.0.1",
+            port=puerto,
+            log_config=None,
+            access_log=False,
+        )
+    except Exception:
+        import traceback
+
+        with (carpeta_usuario / "backend.log").open("a", encoding="utf-8") as f:
+            traceback.print_exc(file=f)
+        raise
+
+
+if __name__ == "__main__":
+    main()
