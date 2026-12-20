@@ -17,6 +17,7 @@ export type AccionEscritorio =
   | { tipo: "aplicacion"; aplicacion: string; nombreApp: string; argumentos: string; icono?: string | null }
   | { tipo: "navegador"; navegador: string; urls: string[]; ventanaNueva: boolean; incognito: boolean }
   | { tipo: "teclado"; combinacion: string }
+  | { tipo: "texto"; texto: string }
   | { tipo: "comando"; comando: string }
   | { tipo: "flujo"; nombre: string; flujo: EstadoFlujo };
 
@@ -25,6 +26,19 @@ export interface AppInstalada {
   nombre: string;
   ruta: string;
   icono: string | null;
+}
+
+export interface EventoVozWindows {
+  texto: string;
+  confianza: number;
+  esComando: boolean;
+}
+
+export interface RespuestaVozWindows {
+  activo: boolean;
+  motor: string;
+  ultimoEstado: string;
+  eventos: EventoVozWindows[];
 }
 
 const CLAVE_ACCIONES = "senas-vivas.acciones-escritorio.v1";
@@ -59,12 +73,21 @@ export function obtenerAccionEscritorio(gestoId: string): AccionEscritorio | nul
 }
 
 export function guardarAccionEscritorio(gestoId: string, accion: AccionEscritorio): void {
+  const todas = listarAccionesEscritorio();
+  todas[gestoId] = accion;
   try {
-    const todas = listarAccionesEscritorio();
-    todas[gestoId] = accion;
     window.localStorage.setItem(CLAVE_ACCIONES, JSON.stringify(todas));
   } catch {
-    /* sin almacenamiento disponible */
+    // Si el almacenamiento se llenó por íconos PNG en base64, reintentamos guardando sin los íconos (se resuelven al vuelo).
+    const compactas: Record<string, AccionEscritorio> = {};
+    for (const [k, v] of Object.entries(todas)) {
+      compactas[k] = v.tipo === "aplicacion" ? { ...v, icono: null } : v;
+    }
+    try {
+      window.localStorage.setItem(CLAVE_ACCIONES, JSON.stringify(compactas));
+    } catch {
+      throw new Error("No se pudo guardar el atajo porque el almacenamiento local está lleno.");
+    }
   }
 }
 
@@ -89,6 +112,8 @@ export function describirAccionEscritorio(accion: AccionEscritorio): string {
       return `Abrir ${accion.urls.length} ${accion.urls.length === 1 ? "página" : "páginas"} en ${accion.navegador}`;
     case "teclado":
       return `Atajo ${accion.combinacion}`;
+    case "texto":
+      return `Mostrar «${accion.texto}»`;
     case "comando":
       return `Comando: ${accion.comando}`;
     case "flujo": {
@@ -163,16 +188,34 @@ export async function listarAplicacionesWindows(forzar = false): Promise<AppInst
   return cacheAppsWindows;
 }
 
-export async function cerrarAplicacionEscritorio(aplicacion: string): Promise<string> {
+export async function cerrarAplicacionEscritorio(aplicacion: string, nombreApp?: string): Promise<string> {
   const invoke = obtenerInvoke();
   if (!invoke) throw new Error("Cerrar aplicaciones requiere la app de escritorio Señas Vivas.");
-  return invoke<string>("cerrar_aplicacion", { aplicacion });
+  return invoke<string>("cerrar_aplicacion", { aplicacion, nombreApp: nombreApp ?? null });
 }
 
-export async function verificarAppAbiertaEscritorio(aplicacion: string): Promise<boolean> {
+export async function verificarAppAbiertaEscritorio(aplicacion: string, nombreApp?: string): Promise<boolean> {
   const invoke = obtenerInvoke();
   if (!invoke) return false;
-  return invoke<boolean>("verificar_app_abierta", { aplicacion });
+  return invoke<boolean>("verificar_app_abierta", { aplicacion, nombreApp: nombreApp ?? null });
+}
+
+export async function iniciarEscuchaVozWindows(frases: string[]): Promise<string> {
+  const invoke = obtenerInvoke();
+  if (!invoke) throw new Error("El motor de voz nativo requiere la app de escritorio.");
+  return invoke<string>("iniciar_escucha_voz_windows", { frases });
+}
+
+export async function leerEventosVozWindows(): Promise<RespuestaVozWindows> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return { activo: false, motor: "", ultimoEstado: "", eventos: [] };
+  return invoke<RespuestaVozWindows>("leer_eventos_voz_windows");
+}
+
+export async function detenerEscuchaVozWindows(): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("detener_escucha_voz_windows").catch(() => undefined);
 }
 
 export async function ejecutarAccionEscritorio(accion: AccionEscritorio): Promise<string> {
@@ -200,6 +243,8 @@ export async function ejecutarAccionEscritorio(accion: AccionEscritorio): Promis
       return invoke<string>("enviar_atajo_teclado", {
         combinacion: accion.combinacion,
       });
+    case "texto":
+      return `Texto: «${accion.texto}»`;
     case "comando":
       return invoke<string>("ejecutar_comando_sistema", {
         comando: accion.comando,

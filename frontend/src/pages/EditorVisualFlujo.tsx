@@ -14,6 +14,12 @@ import { Interruptor } from "../components/ui/Interruptor";
 import { Selector } from "../components/ui/Selector";
 import { APLICACIONES_DETECTADAS, NAVEGADORES_DETECTADOS, PLANTILLAS_NODO } from "../data/mock";
 import { armarPipeline } from "../lib/accionFlujo";
+import {
+  esComandoVozId,
+  listarComandosVoz,
+  reproducirComandoVoz,
+  type ComandoVoz,
+} from "../lib/comandosVoz";
 import { crearAdaptadorReal, ejecutarFlujo, normalizarUrl } from "../lib/ejecutorFlujo";
 import {
   esAppEscritorio,
@@ -147,6 +153,8 @@ export function EditorVisualFlujo() {
   const estadoRuta = ubicacion.state as { gestoId?: string } | null;
 
   const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [comandosVoz] = useState<ComandoVoz[]>(() => listarComandosVoz());
+  const [oyendoVoz, setOyendoVoz] = useState(false);
   const [gestoId, setGestoId] = useState<string>(estadoRuta?.gestoId ?? "");
   const [nombreFlujo, setNombreFlujo] = useState("Nuevo flujo");
   const [guardando, setGuardando] = useState(false);
@@ -242,55 +250,99 @@ export function EditorVisualFlujo() {
     return catalogoApps.filter((a) => normalizar(a.nombre).includes(b));
   }, [catalogoApps, busquedaApp]);
 
-  // Carga los gestos guardados del usuario y restaura el flujo si venimos editando uno existente.
+  // Carga los gestos guardados y comandos de voz, y restaura el flujo si venimos editando uno existente.
   useEffect(() => {
     let vigente = true;
+    const aplicarInicial = (listaGestos: Gesto[]) => {
+      const inicialId = estadoRuta?.gestoId || listaGestos[0]?.id || comandosVoz[0]?.id || "";
+      if (!inicialId) return;
+      setGestoId(inicialId);
+      const g = listaGestos.find((x) => x.id === inicialId);
+      const v = comandosVoz.find((x) => x.id === inicialId);
+      const nombreDisp = v?.nombre ?? g?.nombre;
+      const guardado = obtenerAccionEscritorio(inicialId);
+      if (guardado?.tipo === "flujo") {
+        setFlujo(guardado.flujo);
+        setNombreFlujo(guardado.nombre || (nombreDisp ? `Flujo · ${nombreDisp}` : "Nuevo flujo"));
+        const maxNum = guardado.flujo.nodos.reduce((m, n) => {
+          const num = Number.parseInt(n.id.replace(/\D/g, ""), 10);
+          return Number.isFinite(num) ? Math.max(m, num) : m;
+        }, 100);
+        contadorNodos = Math.max(contadorNodos, maxNum);
+      } else if (nombreDisp) {
+        setFlujo((prev) => {
+          const disp = prev.nodos.find((n) => n.plantilla === "gesto");
+          return disp
+            ? {
+                ...prev,
+                nodos: prev.nodos.map((n) =>
+                  n.id === disp.id
+                    ? {
+                        ...n,
+                        tipo: v ? "Disparador · voz" : "Disparador · gesto",
+                        titulo: nombreDisp,
+                        config: { ...n.config, gestoId: inicialId },
+                      }
+                    : n,
+                ),
+              }
+            : prev;
+        });
+      }
+    };
+
     listarGestos(usuarioActual())
       .then((lista) => {
         if (!vigente) return;
         setGestos(lista);
-        const inicialId = estadoRuta?.gestoId || lista[0]?.id || "";
-        if (!inicialId) return;
-        setGestoId(inicialId);
-        const g = lista.find((x) => x.id === inicialId);
-        const guardado = obtenerAccionEscritorio(inicialId);
-        if (guardado?.tipo === "flujo") {
-          setFlujo(guardado.flujo);
-          setNombreFlujo(guardado.nombre || (g ? `Flujo · ${g.nombre}` : "Nuevo flujo"));
-          const maxNum = guardado.flujo.nodos.reduce((m, n) => {
-            const num = Number.parseInt(n.id.replace(/\D/g, ""), 10);
-            return Number.isFinite(num) ? Math.max(m, num) : m;
-          }, 100);
-          contadorNodos = Math.max(contadorNodos, maxNum);
-        } else if (g) {
-          setFlujo((prev) => {
-            const disp = prev.nodos.find((n) => n.plantilla === "gesto");
-            return disp ? actualizarNodo(prev, disp.id, { titulo: g.nombre, config: { gestoId: g.id } }) : prev;
-          });
-        }
+        aplicarInicial(lista);
       })
       .catch((e: unknown) => {
-        if (vigente) avisar(mensajePlayground(e, "No pudimos cargar tus gestos."));
+        if (!vigente) return;
+        if (comandosVoz.length > 0) aplicarInicial([]);
+        else avisar(mensajePlayground(e, "No pudimos cargar tus gestos."));
       });
     return () => {
       vigente = false;
     };
-  }, [avisar, estadoRuta?.gestoId]);
+  }, [avisar, estadoRuta?.gestoId, comandosVoz]);
 
   const seleccionarGestoEnFlujo = (id: string) => {
     setGestoId(id);
+    const v = comandosVoz.find((x) => x.id === id);
     const g = gestos.find((x) => x.id === id);
-    if (!g) return;
+    const nombre = v?.nombre ?? g?.nombre;
+    if (!nombre) return;
     setFlujo((prev) => {
       const disp = prev.nodos.find((n) => n.plantilla === "gesto");
-      return disp ? actualizarNodo(prev, disp.id, { titulo: g.nombre, config: { gestoId: g.id } }) : prev;
+      return disp
+        ? {
+            ...prev,
+            nodos: prev.nodos.map((n) =>
+              n.id === disp.id
+                ? {
+                    ...n,
+                    tipo: v ? "Disparador · voz" : "Disparador · gesto",
+                    titulo: nombre,
+                    config: { ...n.config, gestoId: id },
+                  }
+                : n,
+            ),
+          }
+        : prev;
     });
   };
 
   const yaTieneGesto = useMemo(() => flujo.nodos.some((n) => n.plantilla === "gesto"), [flujo.nodos]);
   const nodoSeleccionado = flujo.nodos.find((n) => n.id === seleccionado) ?? null;
   const plantillaSeleccionada = nodoSeleccionado ? plantillaDe(nodoSeleccionado.plantilla) : undefined;
+  const comandoVozSeleccionado = comandosVoz.find((c) => c.id === gestoId) ?? null;
   const gestoSeleccionado = gestos.find((g) => g.id === gestoId) ?? null;
+  const disparadorSeleccionado = comandoVozSeleccionado
+    ? { id: comandoVozSeleccionado.id, nombre: comandoVozSeleccionado.nombre, esVoz: true }
+    : gestoSeleccionado
+      ? { id: gestoSeleccionado.id, nombre: gestoSeleccionado.nombre, esVoz: false }
+      : null;
 
   const dimensiones = useMemo(() => {
     const base = dimensionesLienzo(flujo.nodos, visible, zoom);
@@ -617,8 +669,8 @@ export function EditorVisualFlujo() {
 
   // ------------------------------------------------------------ guardar flujo
   const guardar = async () => {
-    if (!gestoSeleccionado) {
-      avisar("Elige un gesto en el nodo «Gesto» del lienzo antes de guardar.");
+    if (!disparadorSeleccionado) {
+      avisar("Elige un gesto o comando de voz en el nodo disparador antes de guardar.");
       const disp = flujo.nodos.find((n) => n.plantilla === "gesto");
       if (disp) setSeleccionado(disp.id);
       return;
@@ -630,25 +682,27 @@ export function EditorVisualFlujo() {
     }
     setGuardando(true);
     try {
-      const tituloFinal = nombreFlujo.trim() || `Flujo · ${gestoSeleccionado.nombre}`;
-      guardarAccionEscritorio(gestoSeleccionado.id, {
+      const tituloFinal = nombreFlujo.trim() || `Flujo · ${disparadorSeleccionado.nombre}`;
+      guardarAccionEscritorio(disparadorSeleccionado.id, {
         tipo: "flujo",
         nombre: tituloFinal,
         flujo,
       });
 
-      const entradas = nodosAccion.map((n) => ({
-        clave: n.plantilla,
-        valor:
-          n.plantilla === "abrir-url"
-            ? (normalizarUrl(n.config?.url ?? "") ?? "")
-            : (n.config?.texto ?? (n.titulo === "Sin configurar" ? "" : n.titulo)),
-      }));
-      const { accion } = armarPipeline(entradas, tituloFinal);
-      if (accion) {
-        await asociarAccion(gestoSeleccionado.id, accion, usuarioActual()).catch(() => undefined);
+      if (!disparadorSeleccionado.esVoz && !esComandoVozId(disparadorSeleccionado.id)) {
+        const entradas = nodosAccion.map((n) => ({
+          clave: n.plantilla,
+          valor:
+            n.plantilla === "abrir-url"
+              ? (normalizarUrl(n.config?.url ?? "") ?? "")
+              : (n.config?.texto ?? (n.titulo === "Sin configurar" ? "" : n.titulo)),
+        }));
+        const { accion } = armarPipeline(entradas, tituloFinal);
+        if (accion) {
+          await asociarAccion(disparadorSeleccionado.id, accion, usuarioActual()).catch(() => undefined);
+        }
       }
-      avisar(`Flujo «${tituloFinal}» guardado para «${gestoSeleccionado.nombre}».`);
+      avisar(`Flujo «${tituloFinal}» guardado para «${disparadorSeleccionado.nombre}».`);
       navegar("/atajos");
     } catch (e) {
       avisar(mensajePlayground(e, "No se pudo guardar el flujo."));
@@ -992,7 +1046,10 @@ export function EditorVisualFlujo() {
                         {iconoApp ? (
                           <img src={iconoApp} alt="" className={estilos.nodoIconoImg} />
                         ) : (
-                          <Icon nombre={plantilla?.icono ?? "rayo"} tamano={18} />
+                          <Icon
+                            nombre={esDisparador && n.tipo.includes("voz") ? "volumen" : (plantilla?.icono ?? "rayo")}
+                            tamano={18}
+                          />
                         )}
                       </span>
                       <span className={estilos.nodoTextos}>
@@ -1181,36 +1238,68 @@ export function EditorVisualFlujo() {
                 <h2 className={estilos.inspectorNombre}>{plantillaSeleccionada?.nombre ?? nodoSeleccionado.tipo}</h2>
               </div>
 
-              {/* ---------- Inspector: Gesto ---------- */}
+              {/* ---------- Inspector: Gesto o Comando de voz ---------- */}
               {nodoSeleccionado.plantilla === "gesto" ? (
                 <div className={estilos.bloqueCampo}>
-                  <p className="rotulo">Elige tu gesto guardado</p>
-                  {gestos.length === 0 ? (
+                  <p className="rotulo">Elige gesto o comando de voz</p>
+                  {gestos.length === 0 && comandosVoz.length === 0 ? (
                     <div className={estilos.sinGestos}>
-                      <p className={estilos.salidaTexto}>Todavía no tienes gestos grabados.</p>
+                      <p className={estilos.salidaTexto}>Todavía no tienes gestos ni comandos de voz grabados.</p>
                       <Boton variante="acento" compacto onClick={() => navegar("/registrar")}>
-                        Grabar gesto
+                        Grabar gesto o voz
                       </Boton>
                     </div>
                   ) : (
-                    <div className={estilos.gestosLista} role="radiogroup" aria-label="Gestos guardados">
-                      {gestos.map((g) => {
-                        const activo = g.id === gestoId;
-                        return (
-                          <button
-                            key={g.id}
-                            type="button"
-                            role="radio"
-                            aria-checked={activo}
-                            className={[estilos.gestoChip, activo ? estilos.gestoChipActivo : ""].join(" ")}
-                            onClick={() => seleccionarGestoEnFlujo(g.id)}
-                          >
-                            <Icon nombre="mano" tamano={14} />
-                            <span>{g.nombre}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    <>
+                      <div className={estilos.gestosLista} role="radiogroup" aria-label="Gestos y comandos de voz">
+                        {comandosVoz.map((c) => {
+                          const activo = c.id === gestoId;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={activo}
+                              className={[estilos.gestoChip, activo ? estilos.gestoChipActivo : ""].join(" ")}
+                              onClick={() => seleccionarGestoEnFlujo(c.id)}
+                            >
+                              <Icon nombre="volumen" tamano={14} />
+                              <span>{c.nombre}</span>
+                            </button>
+                          );
+                        })}
+                        {gestos.map((g) => {
+                          const activo = g.id === gestoId;
+                          return (
+                            <button
+                              key={g.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={activo}
+                              className={[estilos.gestoChip, activo ? estilos.gestoChipActivo : ""].join(" ")}
+                              onClick={() => seleccionarGestoEnFlujo(g.id)}
+                            >
+                              <Icon nombre="mano" tamano={14} />
+                              <span>{g.nombre}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {comandoVozSeleccionado ? (
+                        <Boton
+                          variante="contorno"
+                          compacto
+                          icono="volumen"
+                          disabled={oyendoVoz}
+                          onClick={() => {
+                            setOyendoVoz(true);
+                            reproducirComandoVoz(comandoVozSeleccionado, () => setOyendoVoz(false));
+                          }}
+                        >
+                          {oyendoVoz ? "Oyendo…" : "Oír comando"}
+                        </Boton>
+                      ) : null}
+                    </>
                   )}
                 </div>
               ) : null}

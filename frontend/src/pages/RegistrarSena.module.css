@@ -9,7 +9,7 @@
 }
 .cuerpo {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 28px;
   align-items: start;
 }
@@ -166,4 +166,85 @@
   padding-left: 18px;
   line-height: 1.5;
   color: var(--color-text-soft);
+}
+
+/* ---------- Grabador de comando de voz ---------- */
+.panelVoz {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  min-height: 300px;
+  max-height: calc(100vh - 190px);
+  padding: 28px;
+  border-radius: var(--radius-camera);
+  border: 1px solid var(--color-line);
+  background: radial-gradient(ellipse farthest-side at 50% 45%, #1d1f19 0%, #101014 55%, #060608 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  text-align: center;
+}
+.etiquetaVoz {
+  position: absolute;
+  left: 20px;
+  top: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-text-nav);
+}
+.puntoVoz {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-text-3);
+}
+.puntoVozActivo {
+  background: var(--color-accent);
+  box-shadow: 0 0 12px var(--color-accent);
+}
+.circuloVoz {
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-accent);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+.circuloVozGrabando {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 14px var(--color-accent-soft), 0 0 36px rgba(212, 255, 58, 0.35);
+  transform: scale(1.06);
+}
+.fraseDetectada {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 22px;
+  line-height: 1.2;
+  color: var(--color-text);
+  max-width: 480px;
+}
+.accionesVoz {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.detenerVoz {
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--color-on-accent);
 }

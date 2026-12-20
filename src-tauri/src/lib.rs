@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize};
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, OnceLock};
 
 #[cfg(target_os = "windows")]
@@ -288,76 +290,232 @@ fn ejecutar_aplicacion(aplicacion: String, argumentos: String) -> Result<String,
     }
 }
 
-fn nombre_proceso_exe(aplicacion: &str) -> String {
-    let limpio = aplicacion.trim();
+fn agregar_candidato(lista: &mut Vec<String>, nombre: &str) {
+    let limpio = nombre.trim();
     if limpio.is_empty() {
-        return String::new();
+        return;
     }
-    let base = if Path::new(limpio).is_file() || limpio.contains('\\') || limpio.contains('/') {
-        Path::new(limpio)
-            .file_name()
-            .and_then(|s| s.to_str())
-            .unwrap_or(limpio)
-            .to_string()
+    let exe = if limpio.to_lowercase().ends_with(".exe") {
+        limpio.to_string()
     } else {
-        resolver_ejecutable_app(limpio).to_string()
+        format!("{limpio}.exe")
     };
-    if base.to_lowercase().ends_with(".exe") {
-        base
-    } else {
-        format!("{base}.exe")
+    let lower = exe.to_lowercase();
+    // Nunca matar Update.exe (lanzador Squirrel) ni explorer.exe (barra de tareas).
+    if lower == "update.exe" || lower == "explorer.exe" || lower == "cmd.exe" {
+        return;
+    }
+    if !lista.iter().any(|x| x.eq_ignore_ascii_case(&exe)) {
+        lista.push(exe);
     }
 }
 
+fn mapear_alias_proceso(lista: &mut Vec<String>, texto: &str) {
+    let t = texto.trim().to_lowercase();
+    match t.as_str() {
+        "calc" | "calc.exe" | "calculadora" | "calculator" => {
+            agregar_candidato(lista, "CalculatorApp.exe");
+            agregar_candidato(lista, "calc.exe");
+        }
+        "wt" | "wt.exe" | "terminal" | "windows terminal" => {
+            agregar_candidato(lista, "WindowsTerminal.exe");
+            agregar_candidato(lista, "wt.exe");
+        }
+        "notepad" | "notepad.exe" | "bloc de notas" => {
+            agregar_candidato(lista, "Notepad.exe");
+        }
+        "discord" | "discord.exe" => agregar_candidato(lista, "Discord.exe"),
+        "spotify" | "spotify.exe" => agregar_candidato(lista, "Spotify.exe"),
+        "chrome" | "chrome.exe" | "google chrome" => agregar_candidato(lista, "chrome.exe"),
+        "edge" | "msedge" | "msedge.exe" | "microsoft edge" => agregar_candidato(lista, "msedge.exe"),
+        "firefox" | "firefox.exe" | "mozilla firefox" => agregar_candidato(lista, "firefox.exe"),
+        "brave" | "brave.exe" => agregar_candidato(lista, "brave.exe"),
+        "vscode" | "vs code" | "visual studio code" | "code" | "code.exe" => agregar_candidato(lista, "Code.exe"),
+        "word" | "winword" | "winword.exe" | "microsoft word" => agregar_candidato(lista, "WINWORD.EXE"),
+        "excel" | "excel.exe" | "microsoft excel" => agregar_candidato(lista, "EXCEL.EXE"),
+        "powerpoint" | "powerpnt" | "powerpnt.exe" => agregar_candidato(lista, "POWERPNT.EXE"),
+        "obs" | "obs studio" | "obs64" | "obs64.exe" => {
+            agregar_candidato(lista, "obs64.exe");
+            agregar_candidato(lista, "obs32.exe");
+        }
+        "slack" | "slack.exe" => agregar_candidato(lista, "slack.exe"),
+        "teams" | "microsoft teams" => {
+            agregar_candidato(lista, "ms-teams.exe");
+            agregar_candidato(lista, "Teams.exe");
+        }
+        "telegram" | "telegram.exe" => agregar_candidato(lista, "Telegram.exe"),
+        "whatsapp" | "whatsapp.exe" => agregar_candidato(lista, "WhatsApp.exe"),
+        _ => {}
+    }
+}
+
+fn candidatos_procesos(aplicacion: &str, nombre_app: Option<&str>) -> Vec<String> {
+    let mut lista: Vec<String> = Vec::new();
+
+    let limpio = aplicacion.trim();
+    if !limpio.is_empty() {
+        mapear_alias_proceso(&mut lista, limpio);
+        if Path::new(limpio).is_file() || limpio.contains('\\') || limpio.contains('/') {
+            let ruta = Path::new(limpio);
+            if let Some(fname) = ruta.file_name().and_then(|s| s.to_str()) {
+                mapear_alias_proceso(&mut lista, fname);
+                let fl = fname.to_lowercase();
+                if fl == "update.exe" || fl == "launcher.exe" || fl == "stub.exe" {
+                    // En apps Electron/Squirrel (Discord, Slack, etc.), la carpeta padre tiene el nombre real.
+                    if let Some(padre) = ruta.parent().and_then(|p| p.file_name()).and_then(|s| s.to_str()) {
+                        mapear_alias_proceso(&mut lista, padre);
+                        agregar_candidato(&mut lista, padre);
+                    }
+                } else {
+                    agregar_candidato(&mut lista, fname);
+                }
+            }
+        } else {
+            let resuelto = resolver_ejecutable_app(limpio);
+            mapear_alias_proceso(&mut lista, resuelto);
+            agregar_candidato(&mut lista, resuelto);
+        }
+    }
+
+    if let Some(nom) = nombre_app {
+        let nom_limpio = nom.trim();
+        if !nom_limpio.is_empty() {
+            mapear_alias_proceso(&mut lista, nom_limpio);
+            let sin_espacios: String = nom_limpio
+                .chars()
+                .filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_')
+                .collect();
+            if sin_espacios.len() >= 3 {
+                agregar_candidato(&mut lista, &sin_espacios);
+            }
+            if let Some(primera) = nom_limpio.split_whitespace().next() {
+                if primera.len() >= 4 {
+                    agregar_candidato(&mut lista, primera);
+                }
+            }
+        }
+    }
+
+    lista
+}
+
+fn es_explorador_archivos(aplicacion: &str, nombre_app: Option<&str>) -> bool {
+    let a = aplicacion.trim().to_lowercase();
+    let n = nombre_app.unwrap_or("").trim().to_lowercase();
+    a.ends_with("explorer.exe") || a == "explorer" || a == "explorador" || n.contains("explorador")
+}
+
 #[tauri::command]
-fn cerrar_aplicacion(aplicacion: String) -> Result<String, String> {
-    let imagen = nombre_proceso_exe(&aplicacion);
-    if imagen.is_empty() {
+fn cerrar_aplicacion(aplicacion: String, nombre_app: Option<String>) -> Result<String, String> {
+    let etiqueta = nombre_app
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(aplicacion.trim())
+        .to_string();
+
+    if etiqueta.is_empty() {
         return Err("Indica la aplicación a cerrar".to_string());
     }
 
     #[cfg(target_os = "windows")]
     {
-        let salida = Command::new("taskkill")
-            .creation_flags(CREATE_NO_WINDOW)
-            .args(["/IM", &imagen, "/F"])
-            .output()
-            .map_err(|e| format!("No se pudo cerrar «{imagen}»: {e}"))?;
-        if !salida.status.success() {
-            return Ok(format!("«{imagen}» no estaba abierta"));
+        // Caso especial: cerrar solo ventanas del Explorador de archivos sin matar la barra de tareas.
+        if es_explorador_archivos(&aplicacion, nombre_app.as_deref()) {
+            let _ = Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args([
+                    "-NoProfile",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "(New-Object -ComObject Shell.Application).Windows() | ForEach-Object { try { $_.Quit() } catch {} }",
+                ])
+                .output();
+            return Ok("Ventanas del Explorador de archivos cerradas".to_string());
         }
-        Ok(format!("Aplicación «{imagen}» cerrada"))
+
+        let candidatos = candidatos_procesos(&aplicacion, nombre_app.as_deref());
+        let mut cerradas: Vec<String> = Vec::new();
+        for imagen in &candidatos {
+            if let Ok(salida) = Command::new("taskkill")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["/IM", imagen, "/F", "/T"])
+                .output()
+            {
+                if salida.status.success() {
+                    cerradas.push(imagen.clone());
+                }
+            }
+        }
+
+        if !cerradas.is_empty() {
+            return Ok(format!("Aplicación «{etiqueta}» cerrada"));
+        }
+
+        // Respaldo: buscar procesos abiertos cuyo nombre, título de ventana o descripción coincida con el nombre de la app.
+        let filtro_nombre = nombre_app
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| s.len() >= 3)
+            .unwrap_or("");
+        if !filtro_nombre.is_empty() {
+            let escapado = filtro_nombre.replace('\'', "''");
+            let script = format!(
+                "$q='{escapado}'; $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.ProcessName -notmatch 'senas|powershell|conhost' -and ($_.ProcessName -like \"*$q*\" -or $_.MainWindowTitle -like \"*$q*\" -or $_.Description -like \"*$q*\") }}; $n = @($procs).Count; if ($n -gt 0) {{ $procs | Stop-Process -Force -ErrorAction SilentlyContinue }}; Write-Output $n"
+            );
+            if let Ok(salida) = Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+                .output()
+            {
+                let count: usize = String::from_utf8_lossy(&salida.stdout)
+                    .trim()
+                    .parse()
+                    .unwrap_or(0);
+                if count > 0 {
+                    return Ok(format!("Aplicación «{etiqueta}» cerrada"));
+                }
+            }
+        }
+
+        Ok(format!("«{etiqueta}» no estaba abierta"))
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = imagen;
+        let _ = (aplicacion, nombre_app);
         Err("Cerrar aplicaciones solo está implementado en Windows".to_string())
     }
 }
 
 #[tauri::command]
-fn verificar_app_abierta(aplicacion: String) -> Result<bool, String> {
-    let imagen = nombre_proceso_exe(&aplicacion);
-    if imagen.is_empty() {
+fn verificar_app_abierta(aplicacion: String, nombre_app: Option<String>) -> Result<bool, String> {
+    let candidatos = candidatos_procesos(&aplicacion, nombre_app.as_deref());
+    if candidatos.is_empty() {
         return Ok(false);
     }
 
     #[cfg(target_os = "windows")]
     {
-        let filtro = format!("IMAGENAME eq {imagen}");
         let salida = Command::new("tasklist")
             .creation_flags(CREATE_NO_WINDOW)
-            .args(["/FI", &filtro, "/NH"])
+            .args(["/FO", "CSV", "/NH"])
             .output()
-            .map_err(|e| format!("No se pudo verificar «{imagen}»: {e}"))?;
+            .map_err(|e| format!("No se pudo verificar aplicaciones abiertas: {e}"))?;
         let texto = String::from_utf8_lossy(&salida.stdout).to_lowercase();
-        Ok(texto.contains(&imagen.to_lowercase()))
+        for imagen in &candidatos {
+            let buscado = format!("\"{}\"", imagen.to_lowercase());
+            if texto.contains(&buscado) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = imagen;
+        let _ = candidatos;
         Ok(false)
     }
 }
@@ -498,6 +656,294 @@ fn ejecutar_comando_sistema(comando: String) -> Result<String, String> {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct EventoVozWindows {
+    texto: String,
+    confianza: f64,
+    #[serde(rename = "esComando")]
+    es_comando: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct RespuestaVozWindows {
+    activo: bool,
+    motor: String,
+    #[serde(rename = "ultimoEstado")]
+    ultimo_estado: String,
+    eventos: Vec<EventoVozWindows>,
+}
+
+struct EstadoEscuchaVoz {
+    sesion_id: u64,
+    activo: bool,
+    motor: String,
+    ultimo_estado: String,
+    eventos: VecDeque<EventoVozWindows>,
+    proceso: Option<Child>,
+}
+
+impl Default for EstadoEscuchaVoz {
+    fn default() -> Self {
+        Self {
+            sesion_id: 0,
+            activo: false,
+            motor: String::new(),
+            ultimo_estado: String::new(),
+            eventos: VecDeque::new(),
+            proceso: None,
+        }
+    }
+}
+
+static ESCUCHA_VOZ: OnceLock<Mutex<EstadoEscuchaVoz>> = OnceLock::new();
+
+fn escucha_voz() -> &'static Mutex<EstadoEscuchaVoz> {
+    ESCUCHA_VOZ.get_or_init(|| Mutex::new(EstadoEscuchaVoz::default()))
+}
+
+#[cfg(target_os = "windows")]
+const SCRIPT_ESCUCHA_VOZ_WINDOWS: &str = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Speech
+
+function Emitir($obj) {
+  [Console]::Out.WriteLine(($obj | ConvertTo-Json -Compress))
+  [Console]::Out.Flush()
+}
+
+try {
+  $instalados = [System.Speech.Recognition.SpeechRecognitionEngine]::InstalledRecognizers()
+  $rec = $instalados | Where-Object { $_.Culture.Name -like 'es-*' } | Select-Object -First 1
+  if ($null -eq $rec) { $rec = $instalados | Select-Object -First 1 }
+  if ($null -eq $rec) {
+    Emitir @{ tipo = 'error'; mensaje = 'No hay un motor de reconocimiento de voz instalado en Windows.' }
+    exit 1
+  }
+
+  $engine = New-Object System.Speech.Recognition.SpeechRecognitionEngine($rec)
+
+  $lista = New-Object System.Collections.Generic.List[string]
+  $vistos = @{}
+  if ($env:SENAS_FRASES_JSON) {
+    $parsed = $env:SENAS_FRASES_JSON | ConvertFrom-Json
+    foreach ($item in @($parsed)) {
+      $limpia = ([string]$item).Trim()
+      if ($limpia.Length -gt 0) {
+        $clave = $limpia.ToLowerInvariant()
+        if (-not $vistos.ContainsKey($clave)) {
+          $vistos[$clave] = $true
+          $lista.Add($limpia)
+        }
+      }
+    }
+  }
+
+  if ($lista.Count -gt 0) {
+    $choices = New-Object System.Speech.Recognition.Choices
+    $choices.Add([string[]]$lista.ToArray())
+    $gb = New-Object System.Speech.Recognition.GrammarBuilder($choices)
+    $gb.Culture = $rec.Culture
+    $gCmd = New-Object System.Speech.Recognition.Grammar($gb)
+    $gCmd.Name = 'comandos'
+    $gCmd.Priority = 10
+    $gCmd.Weight = 0.75
+    $engine.LoadGrammar($gCmd)
+
+    $gDict = New-Object System.Speech.Recognition.DictationGrammar
+    $gDict.Name = 'dictado'
+    $gDict.Priority = 0
+    $gDict.Weight = 0.25
+    $engine.LoadGrammar($gDict)
+  } else {
+    $gDict = New-Object System.Speech.Recognition.DictationGrammar
+    $gDict.Name = 'dictado'
+    $engine.LoadGrammar($gDict)
+  }
+
+  $engine.SetInputToDefaultAudioDevice()
+  $engine.EndSilenceTimeout = [TimeSpan]::FromMilliseconds(450)
+  $engine.EndSilenceTimeoutAmbiguous = [TimeSpan]::FromMilliseconds(600)
+
+  Emitir @{ tipo = 'listo'; motor = $rec.Culture.Name }
+
+  while ($true) {
+    $res = $engine.Recognize([TimeSpan]::FromSeconds(10))
+    if ($null -ne $res -and $res.Text) {
+      $esCmd = ($null -ne $res.Grammar -and $res.Grammar.Name -eq 'comandos')
+      Emitir @{
+        tipo = 'reconocido'
+        texto = [string]$res.Text
+        confianza = [math]::Round([double]$res.Confidence, 3)
+        esComando = [bool]$esCmd
+      }
+    }
+  }
+} catch {
+  Emitir @{ tipo = 'error'; mensaje = $_.Exception.Message }
+  exit 1
+}
+"#;
+
+fn detener_escucha_interna() {
+    if let Ok(mut guard) = escucha_voz().lock() {
+        guard.sesion_id = guard.sesion_id.wrapping_add(1);
+        guard.activo = false;
+        if let Some(mut hijo) = guard.proceso.take() {
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+        }
+    }
+}
+
+#[tauri::command]
+fn iniciar_escucha_voz_windows(frases: Vec<String>) -> Result<String, String> {
+    detener_escucha_interna();
+
+    #[cfg(target_os = "windows")]
+    {
+        let frases_json = serde_json::to_string(&frases)
+            .map_err(|e| format!("No se pudieron serializar las frases: {e}"))?;
+
+        let mut hijo = Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .env("SENAS_FRASES_JSON", frases_json)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                SCRIPT_ESCUCHA_VOZ_WINDOWS,
+            ])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("No se pudo iniciar el motor de voz de Windows: {e}"))?;
+
+        let stdout = hijo
+            .stdout
+            .take()
+            .ok_or_else(|| "No se pudo leer la salida del motor de voz.".to_string())?;
+
+        let sesion_id = {
+            let mut guard = escucha_voz()
+                .lock()
+                .map_err(|_| "Error interno al iniciar la escucha de voz.".to_string())?;
+            guard.sesion_id = guard.sesion_id.wrapping_add(1);
+            let id = guard.sesion_id;
+            guard.activo = true;
+            guard.motor.clear();
+            guard.ultimo_estado = "Iniciando motor de voz de Windows…".to_string();
+            guard.eventos.clear();
+            guard.proceso = Some(hijo);
+            id
+        };
+
+        std::thread::spawn(move || {
+            let lector = BufReader::new(stdout);
+            for linea in lector.lines() {
+                let Ok(texto_linea) = linea else { break };
+                let limpia = texto_linea.trim();
+                if limpia.is_empty() {
+                    continue;
+                }
+                let Ok(valor) = serde_json::from_str::<serde_json::Value>(limpia) else {
+                    continue;
+                };
+                let tipo = valor.get("tipo").and_then(|v| v.as_str()).unwrap_or("");
+                if let Ok(mut guard) = escucha_voz().lock() {
+                    if guard.sesion_id != sesion_id {
+                        break;
+                    }
+                    match tipo {
+                        "listo" => {
+                            let motor = valor
+                                .get("motor")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("Windows")
+                                .to_string();
+                            guard.motor = motor.clone();
+                            guard.ultimo_estado = format!(
+                                "Escuchando voz offline ({motor})… di uno de tus comandos."
+                            );
+                        }
+                        "reconocido" => {
+                            let texto = valor
+                                .get("texto")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
+                                .trim()
+                                .to_string();
+                            let confianza = valor
+                                .get("confianza")
+                                .and_then(|v| v.as_f64())
+                                .unwrap_or(0.0);
+                            let es_comando = valor
+                                .get("esComando")
+                                .and_then(|v| v.as_bool())
+                                .unwrap_or(false);
+                            if !texto.is_empty() {
+                                guard.eventos.push_back(EventoVozWindows {
+                                    texto,
+                                    confianza,
+                                    es_comando,
+                                });
+                                while guard.eventos.len() > 24 {
+                                    guard.eventos.pop_front();
+                                }
+                            }
+                        }
+                        "error" => {
+                            let msg = valor
+                                .get("mensaje")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("Error en el motor de voz de Windows.");
+                            guard.ultimo_estado = msg.to_string();
+                            guard.activo = false;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if let Ok(mut guard) = escucha_voz().lock() {
+                if guard.sesion_id == sesion_id {
+                    guard.activo = false;
+                }
+            }
+        });
+
+        Ok("Escucha de voz nativa iniciada".to_string())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = frases;
+        Err("La escucha de voz nativa solo está implementada en Windows.".to_string())
+    }
+}
+
+#[tauri::command]
+fn leer_eventos_voz_windows() -> Result<RespuestaVozWindows, String> {
+    let mut guard = escucha_voz()
+        .lock()
+        .map_err(|_| "Error interno al leer eventos de voz.".to_string())?;
+    let eventos: Vec<EventoVozWindows> = guard.eventos.drain(..).collect();
+    Ok(RespuestaVozWindows {
+        activo: guard.activo,
+        motor: guard.motor.clone(),
+        ultimo_estado: guard.ultimo_estado.clone(),
+        eventos,
+    })
+}
+
+#[tauri::command]
+fn detener_escucha_voz_windows() -> Result<(), String> {
+    detener_escucha_interna();
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -508,6 +954,11 @@ pub fn run() {
             });
             Ok(())
         })
+        .on_window_event(|_window, event| {
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                detener_escucha_interna();
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             listar_aplicaciones_windows,
             ejecutar_aplicacion,
@@ -515,7 +966,10 @@ pub fn run() {
             verificar_app_abierta,
             abrir_en_navegador,
             enviar_atajo_teclado,
-            ejecutar_comando_sistema
+            ejecutar_comando_sistema,
+            iniciar_escucha_voz_windows,
+            leer_eventos_voz_windows,
+            detener_escucha_voz_windows
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la aplicación de escritorio");

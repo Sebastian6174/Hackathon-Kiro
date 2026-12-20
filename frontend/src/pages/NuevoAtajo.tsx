@@ -18,6 +18,13 @@ import {
   TIPOS_ACCION,
 } from "../data/mock";
 import { resumenAplicacion, resumenNavegador, resumenSimple } from "../lib/atajo";
+import { normalizarUrl } from "../lib/ejecutorFlujo";
+import {
+  esComandoVozId,
+  listarComandosVoz,
+  reproducirComandoVoz,
+  type ComandoVoz,
+} from "../lib/comandosVoz";
 import {
   borrarAccionEscritorio,
   ejecutarAccionEscritorio,
@@ -65,17 +72,26 @@ export function NuevoAtajo() {
   const estadoUbicacion = ubicacion.state as { gesto?: string; gestoId?: string } | null;
   const [gestoId, setGestoId] = useState(estadoUbicacion?.gestoId ?? "");
   const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [comandosVoz] = useState<ComandoVoz[]>(() => listarComandosVoz());
   const [cargandoGestos, setCargandoGestos] = useState(true);
   const [errorGestos, setErrorGestos] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [probando, setProbando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState("");
   const [verManiqui, setVerManiqui] = useState(false);
+  const [oyendoComando, setOyendoComando] = useState(false);
   const [referencia, setReferencia] = useState<Secuencia | null>(null);
   const [cargandoRef, setCargandoRef] = useState(false);
   const [errorRef, setErrorRef] = useState<string | null>(null);
 
-  const gesto = gestos.find((g) => g.id === gestoId)?.nombre ?? estadoUbicacion?.gesto ?? "";
+  const comandoVozActual = comandosVoz.find((c) => c.id === gestoId) ?? null;
+  const esVozSeleccionada = comandoVozActual !== null || esComandoVozId(gestoId);
+  const gesto =
+    comandoVozActual?.nombre ??
+    gestos.find((g) => g.id === gestoId)?.nombre ??
+    estadoUbicacion?.gesto ??
+    "";
+  const totalDisparadores = gestos.length + comandosVoz.length;
 
   useEffect(() => {
     let vigente = true;
@@ -85,11 +101,14 @@ export function NuevoAtajo() {
         if (!vigente) return;
         setGestos(r);
         setErrorGestos("");
-        // Si no llegó un gesto preseleccionado y hay gestos guardados, selecciona el primero automáticamente.
-        setGestoId((actual) => (actual || r.length === 0 ? actual : r[0]!.id));
+        const primero = r[0]?.id ?? comandosVoz[0]?.id ?? "";
+        setGestoId((actual) => (actual || !primero ? actual : primero));
       })
       .catch((e: unknown) => {
-        if (vigente) setErrorGestos(mensajePlayground(e, "No pudimos cargar tus gestos."));
+        if (vigente) {
+          setErrorGestos(mensajePlayground(e, "No pudimos cargar tus gestos."));
+          if (comandosVoz[0]) setGestoId((actual) => actual || comandosVoz[0]!.id);
+        }
       })
       .finally(() => {
         if (vigente) setCargandoGestos(false);
@@ -97,11 +116,11 @@ export function NuevoAtajo() {
     return () => {
       vigente = false;
     };
-  }, []);
+  }, [comandosVoz]);
 
-  // Carga la secuencia de referencia para el maniquí cuando se muestra la vista de pose del gesto elegido.
+  // Carga la secuencia de referencia para el maniquí cuando se muestra la vista de pose de un gesto.
   useEffect(() => {
-    if (!verManiqui || !gestoId) {
+    if (!verManiqui || !gestoId || esVozSeleccionada) {
       setReferencia(null);
       setErrorRef(null);
       return;
@@ -125,7 +144,7 @@ export function NuevoAtajo() {
     return () => {
       vigente = false;
     };
-  }, [verManiqui, gestoId]);
+  }, [verManiqui, gestoId, esVozSeleccionada]);
 
   const [appsWindows, setAppsWindows] = useState<AppInstalada[] | null>(null);
   const [cargandoApps, setCargandoApps] = useState(false);
@@ -191,6 +210,8 @@ export function NuevoAtajo() {
         setIncognito(previa.incognito);
       } else if (previa.tipo === "teclado") {
         setValorSimple((p) => ({ ...p, teclado: previa.combinacion }));
+      } else if (previa.tipo === "texto") {
+        setValorSimple((p) => ({ ...p, texto: previa.texto }));
       } else if (previa.tipo === "comando") {
         setValorSimple((p) => ({ ...p, comando: previa.comando }));
       }
@@ -275,7 +296,12 @@ export function NuevoAtajo() {
     navegar(`/atajos/nuevo/${nuevo}`, { replace: true, state: { gesto, gestoId } });
   };
 
-  const accionServidor = accionDeInterfaz(tipo, { texto: valorSimple.texto ?? "", urls });
+  const urlsNormalizadas = useMemo(
+    () => urls.map((u) => normalizarUrl(u)).filter((u): u is string => u !== null),
+    [urls],
+  );
+
+  const accionServidor = accionDeInterfaz(tipo, { texto: valorSimple.texto ?? "", urls: urlsNormalizadas });
 
   const accionEscritorio = useMemo<AccionEscritorio | null>(() => {
     if (tipo === "aplicacion") {
@@ -288,23 +314,30 @@ export function NuevoAtajo() {
       };
     }
     if (tipo === "navegador") {
-      const limpias = urls.map((u) => u.trim()).filter((u) => u.toLowerCase().startsWith("https://"));
-      if (limpias.length === 0) return null;
-      return { tipo: "navegador", navegador: navegador.id, urls: limpias, ventanaNueva, incognito };
+      if (urlsNormalizadas.length === 0) return null;
+      return { tipo: "navegador", navegador: navegador.id, urls: urlsNormalizadas, ventanaNueva, incognito };
     }
     if (tipo === "teclado") {
       const comb = (valorSimple.teclado ?? "").trim();
       return comb ? { tipo: "teclado", combinacion: comb } : null;
+    }
+    if (tipo === "texto") {
+      const txt = (valorSimple.texto ?? "").trim();
+      return txt ? { tipo: "texto", texto: txt } : null;
     }
     if (tipo === "comando") {
       const cmd = (valorSimple.comando ?? "").trim();
       return cmd ? { tipo: "comando", comando: cmd } : null;
     }
     return null;
-  }, [tipo, app, argumentos, navegador, urls, ventanaNueva, incognito, valorSimple]);
+  }, [tipo, app, argumentos, navegador, urlsNormalizadas, ventanaNueva, incognito, valorSimple]);
 
   const permitido = tipoPermitido(tipo, enEscritorio);
-  const accionValida = tipo === "texto" || tipo === "navegador" ? accionServidor !== null : enEscritorio && accionEscritorio !== null;
+  const accionValida = esVozSeleccionada
+    ? accionEscritorio !== null
+    : tipo === "texto" || tipo === "navegador"
+      ? accionServidor !== null
+      : enEscritorio && accionEscritorio !== null;
   const puedeGuardar = permitido && gestoId !== "" && accionValida && !guardando;
 
   const guardar = async () => {
@@ -312,7 +345,11 @@ export function NuevoAtajo() {
     setErrorGuardar("");
     setGuardando(true);
     try {
-      if (tipo === "texto" && accionServidor) {
+      if (esVozSeleccionada) {
+        if (accionEscritorio) {
+          guardarAccionEscritorio(gestoId, accionEscritorio);
+        }
+      } else if (tipo === "texto" && accionServidor) {
         await asociarAccion(gestoId, accionServidor, usuarioActual());
         borrarAccionEscritorio(gestoId);
       } else if (tipo === "navegador" && accionServidor) {
@@ -350,13 +387,12 @@ export function NuevoAtajo() {
         return;
       }
       if (tipo === "navegador") {
-        const limpias = urls.map((u) => u.trim()).filter((u) => u.toLowerCase().startsWith("https://"));
-        if (limpias.length === 0) {
-          avisar("Agrega al menos una URL que empiece por https://");
+        if (urlsNormalizadas.length === 0) {
+          avisar("Agrega al menos una URL válida (ej.: https://youtube.com)");
           return;
         }
-        for (const u of limpias) window.open(u, "_blank", "noopener,noreferrer");
-        avisar(`Abriendo ${limpias.length} página(s)…`);
+        for (const u of urlsNormalizadas) window.open(u, "_blank", "noopener,noreferrer");
+        avisar(`Abriendo ${urlsNormalizadas.length} página(s)…`);
         return;
       }
       avisar(`Simulación: ${resumen.pasos[0] ?? "sin pasos"}`);
@@ -388,36 +424,71 @@ export function NuevoAtajo() {
 
       <div className={estilos.cuerpo}>
         <div className={estilos.configuracion}>
-          <section className={estilos.gesto} aria-label="Gesto del atajo">
+          <section className={estilos.gesto} aria-label="Disparador del atajo">
             <span className={estilos.gestoVista}>
-              <Icon nombre="mano" tamano={28} />
+              <Icon nombre={esVozSeleccionada ? "volumen" : "mano"} tamano={28} />
             </span>
             <span className={estilos.gestoTextos}>
-              <span className="rotulo">1 · Gesto</span>
-              <span className={estilos.gestoNombre}>{gesto || "Sin gesto"}</span>
+              <span className="rotulo">{esVozSeleccionada ? "1 · Comando de voz" : "1 · Gesto o voz"}</span>
+              <span className={estilos.gestoNombre}>{gesto || "Sin elegir"}</span>
               <span className={estilos.gestoDetalle}>
-                {errorGestos ||
-                  (cargandoGestos
-                    ? "Cargando tus gestos guardados…"
-                    : gestos.length === 0
-                      ? "Aún no has grabado un gesto"
-                      : `${gestos.length} ${gestos.length === 1 ? "gesto guardado" : "gestos guardados"} · elige uno abajo`)}
+                {errorGestos && comandosVoz.length === 0
+                  ? errorGestos
+                  : cargandoGestos && comandosVoz.length === 0
+                    ? "Cargando tus gestos y comandos de voz…"
+                    : totalDisparadores === 0
+                      ? "Aún no has grabado un gesto ni un comando de voz"
+                      : comandoVozActual
+                        ? `Frase: «${comandoVozActual.frase}» · elige otro abajo`
+                        : `${gestos.length} gestos · ${comandosVoz.length} voz · elige uno abajo`}
               </span>
             </span>
             <div className={estilos.gestoAcciones}>
-              {gestoId ? (
+              {comandoVozActual ? (
+                <Boton
+                  variante="contorno"
+                  compacto
+                  icono="volumen"
+                  disabled={oyendoComando}
+                  onClick={() => {
+                    setOyendoComando(true);
+                    reproducirComandoVoz(comandoVozActual, () => setOyendoComando(false));
+                  }}
+                >
+                  {oyendoComando ? "Oyendo…" : "Oír comando"}
+                </Boton>
+              ) : gestoId ? (
                 <Boton variante="contorno" compacto onClick={() => setVerManiqui((v) => !v)}>
                   {verManiqui ? "Ocultar pose" : "Ver pose"}
                 </Boton>
               ) : null}
               <Boton variante="contorno" compacto icono="regrabar" onClick={() => navegar("/registrar")}>
-                {gestos.length === 0 ? "Grabar gesto" : "Nuevo gesto"}
+                {totalDisparadores === 0 ? "Grabar" : "Nuevo"}
               </Boton>
             </div>
           </section>
 
-          {gestos.length > 0 ? (
-            <div className={estilos.listaGestos} role="radiogroup" aria-label="Tus gestos guardados">
+          {totalDisparadores > 0 ? (
+            <div className={estilos.listaGestos} role="radiogroup" aria-label="Tus gestos y comandos de voz">
+              {comandosVoz.map((c) => {
+                const activo = c.id === gestoId;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={activo}
+                    className={[estilos.gestoChip, activo ? estilos.gestoChipActivo : ""].join(" ")}
+                    onClick={() => {
+                      setVerManiqui(false);
+                      setGestoId(c.id);
+                    }}
+                  >
+                    <Icon nombre="volumen" tamano={14} />
+                    <span>{c.nombre}</span>
+                  </button>
+                );
+              })}
               {gestos.map((g) => {
                 const activo = g.id === gestoId;
                 return (
@@ -437,7 +508,7 @@ export function NuevoAtajo() {
             </div>
           ) : null}
 
-          {verManiqui && gestoId ? (
+          {verManiqui && gestoId && !esVozSeleccionada ? (
             <ManiquiPose
               compacto
               titulo={`Pose guardada · ${gesto}`}
@@ -450,7 +521,7 @@ export function NuevoAtajo() {
           <div className={estilos.divisor} />
 
           <section className={estilos.paso}>
-            <p className="rotulo">2 · ¿Qué hace el gesto?</p>
+            <p className="rotulo">{esVozSeleccionada ? "2 · ¿Qué hace el comando de voz?" : "2 · ¿Qué hace el gesto?"}</p>
             <div className={estilos.tipos} role="radiogroup" aria-label="Tipo de acción">
               {TIPOS_ACCION.map((t) => {
                 const activo = t.id === tipo;
@@ -653,7 +724,11 @@ export function NuevoAtajo() {
             <Boton variante="contorno" icono="reproducir" disabled={probando} onClick={() => void probarAhora()}>
               {probando ? "Probando…" : "Probar ahora"}
             </Boton>
-            <p className={estilos.probarNota}>O haz el gesto frente a la cámara</p>
+            <p className={estilos.probarNota}>
+              {comandoVozActual
+                ? `O di «${comandoVozActual.frase}» en Atajos`
+                : "O haz el gesto frente a la cámara"}
+            </p>
           </div>
 
           <div className={estilos.divisor} />

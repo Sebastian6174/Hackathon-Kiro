@@ -13,8 +13,8 @@ const MAX_PASOS_EJECUCION = 60;
 export interface AdaptadorFlujo {
   enEscritorio: boolean;
   abrirApp: (aplicacion: string, nombreApp: string, argumentos: string) => Promise<string>;
-  cerrarApp: (aplicacion: string) => Promise<string>;
-  verificarAppAbierta: (aplicacion: string) => Promise<boolean>;
+  cerrarApp: (aplicacion: string, nombreApp?: string) => Promise<string>;
+  verificarAppAbierta: (aplicacion: string, nombreApp?: string) => Promise<boolean>;
   abrirUrl: (url: string, navegador: string, ventanaNueva: boolean, incognito: boolean) => Promise<string>;
   enviarTeclas: (combinacion: string) => Promise<string>;
   ejecutarComando: (comando: string) => Promise<string>;
@@ -43,8 +43,8 @@ export function crearAdaptadorReal(avisar: (texto: string) => void): AdaptadorFl
     enEscritorio,
     abrirApp: (aplicacion, nombreApp, argumentos) =>
       ejecutarAccionEscritorio({ tipo: "aplicacion", aplicacion, nombreApp, argumentos }),
-    cerrarApp: (aplicacion) => cerrarAplicacionEscritorio(aplicacion),
-    verificarAppAbierta: (aplicacion) => verificarAppAbiertaEscritorio(aplicacion),
+    cerrarApp: (aplicacion, nombreApp) => cerrarAplicacionEscritorio(aplicacion, nombreApp),
+    verificarAppAbierta: (aplicacion, nombreApp) => verificarAppAbiertaEscritorio(aplicacion, nombreApp),
     abrirUrl: async (url, navegador, ventanaNueva, incognito) => {
       if (enEscritorio) {
         return ejecutarAccionEscritorio({
@@ -75,7 +75,7 @@ async function evaluarCondicion(nodo: NodoFlujo, adaptador: AdaptadorFlujo): Pro
 
   if (tipo === "app_abierta") {
     const app = cfg.aplicacion?.trim() || cfg.nombreApp?.trim() || "";
-    const abierta = app ? await adaptador.verificarAppAbierta(app) : false;
+    const abierta = app ? await adaptador.verificarAppAbierta(app, cfg.nombreApp) : false;
     return {
       resultado: abierta,
       detalle: `${cfg.nombreApp || app || "Aplicación"}: ${abierta ? "abierta (Sí)" : "cerrada (No)"}`,
@@ -105,7 +105,7 @@ async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo):
     case "cerrar-app": {
       const app = cfg.aplicacion?.trim() || (nodo.titulo !== "Sin configurar" ? nodo.titulo : "");
       if (!app) throw new Error("El nodo «Cerrar aplicación» no tiene una aplicación elegida.");
-      return adaptador.cerrarApp(app);
+      return adaptador.cerrarApp(app, cfg.nombreApp ?? nodo.titulo);
     }
     case "abrir-url": {
       const cruda = cfg.url?.trim() || (nodo.titulo !== "Sin configurar" ? nodo.titulo : "");
