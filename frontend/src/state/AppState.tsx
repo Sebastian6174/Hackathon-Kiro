@@ -10,6 +10,7 @@ import {
   type HotkeysGlobales,
 } from "../lib/hotkeys";
 import { horaCorta } from "../lib/texto";
+import type { NivelFiltroRuido } from "../lib/voskVoz";
 import type { Atajo, EntradaHistorial, Mosaico } from "../types";
 
 interface EstadoApp {
@@ -18,6 +19,8 @@ interface EstadoApp {
   historial: EntradaHistorial[];
   modoEscucha: boolean;
   escuchaVoz: boolean;
+  filtrarRuido: boolean;
+  nivelFiltroRuido: NivelFiltroRuido;
   nivelMicro: number;
   parcialVoz: string;
   ultimaVoz: string;
@@ -30,6 +33,9 @@ interface EstadoApp {
   setModoEscucha: (activo: boolean) => void;
   alternarEscuchaVoz: () => void;
   setEscuchaVoz: (activo: boolean) => void;
+  setFiltrarRuido: (activo: boolean) => void;
+  alternarFiltrarRuido: () => void;
+  setNivelFiltroRuido: (nivel: NivelFiltroRuido) => void;
   setNivelMicro: (nivel: number) => void;
   setParcialVoz: (texto: string) => void;
   setUltimaVoz: (texto: string) => void;
@@ -44,6 +50,18 @@ const Contexto = createContext<EstadoApp | null>(null);
 
 const CLAVE_MODO_ESCUCHA = "senas-vivas.modo-escucha.v1";
 const CLAVE_ESCUCHA_VOZ = "senas-vivas.escucha-voz.v1";
+const CLAVE_FILTRAR_RUIDO = "senas-vivas.filtrar-ruido.v1";
+const CLAVE_NIVEL_RUIDO = "senas-vivas.nivel-ruido.v1";
+
+function leerNivelRuido(): NivelFiltroRuido {
+  try {
+    const v = window.localStorage.getItem(CLAVE_NIVEL_RUIDO);
+    if (v === "suave" || v === "medio" || v === "fuerte") return v;
+  } catch {
+    /* ignorar */
+  }
+  return "medio";
+}
 
 function crearId(prefijo: string): string {
   return `${prefijo}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -76,6 +94,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   const [escuchaVoz, setEscuchaVozEstado] = useState<boolean>(() =>
     leerBool(CLAVE_ESCUCHA_VOZ, listarComandosVoz().length > 0),
   );
+  const [filtrarRuido, setFiltrarRuidoEstado] = useState<boolean>(() => leerBool(CLAVE_FILTRAR_RUIDO, true));
+  const [nivelFiltroRuido, setNivelFiltroRuidoEstado] = useState<NivelFiltroRuido>(leerNivelRuido);
   const [nivelMicro, setNivelMicro] = useState(0);
   const [parcialVoz, setParcialVoz] = useState("");
   const [ultimaVoz, setUltimaVoz] = useState("");
@@ -140,6 +160,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const setFiltrarRuido = useCallback((activo: boolean) => {
+    setFiltrarRuidoEstado(activo);
+    guardarBool(CLAVE_FILTRAR_RUIDO, activo);
+  }, []);
+
+  const alternarFiltrarRuido = useCallback(() => {
+    setFiltrarRuidoEstado((v) => {
+      const proximo = !v;
+      guardarBool(CLAVE_FILTRAR_RUIDO, proximo);
+      return proximo;
+    });
+  }, []);
+
+  const setNivelFiltroRuido = useCallback((nivel: NivelFiltroRuido) => {
+    setNivelFiltroRuidoEstado(nivel);
+    try {
+      window.localStorage.setItem(CLAVE_NIVEL_RUIDO, nivel);
+    } catch {
+      /* ignorar */
+    }
+  }, []);
+
   const silenciarVozPor = useCallback((ms: number) => {
     silenciarVozHastaRef.current = Date.now() + ms;
   }, []);
@@ -167,6 +209,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       historial,
       modoEscucha,
       escuchaVoz,
+      filtrarRuido,
+      nivelFiltroRuido,
       nivelMicro,
       parcialVoz,
       ultimaVoz,
@@ -179,6 +223,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setModoEscucha,
       alternarEscuchaVoz,
       setEscuchaVoz,
+      setFiltrarRuido,
+      alternarFiltrarRuido,
+      setNivelFiltroRuido,
       setNivelMicro,
       setParcialVoz,
       setUltimaVoz,
@@ -194,6 +241,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       historial,
       modoEscucha,
       escuchaVoz,
+      filtrarRuido,
+      nivelFiltroRuido,
       nivelMicro,
       parcialVoz,
       ultimaVoz,
@@ -206,6 +255,9 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       setModoEscucha,
       alternarEscuchaVoz,
       setEscuchaVoz,
+      setFiltrarRuido,
+      alternarFiltrarRuido,
+      setNivelFiltroRuido,
       silenciarVozPor,
       estaVozSilenciada,
       hotkeys,

@@ -18,5 +18,8 @@ describe("lib/comandosVoz", () => {
     expect(coincideComandoVoz("pausar video", COMANDOS)?.id).toBe("voz-3");
     expect(coincideComandoVoz("Trabajo", COMANDOS)?.id).toBe("voz-1");
     expect(coincideComandoVoz("abrir calculadora", COMANDOS)).toBeNull();
+    // Evita falsos positivos por subcadenas parciales dentro de otras palabras o fragmentos incompletos.
+    expect(coincideComandoVoz("modo", COMANDOS)).toBeNull();
+    expect(coincideComandoVoz("retrabajado", COMANDOS)).toBeNull();
   });
 });

@@ -123,3 +123,30 @@
   color: var(--color-accent);
   box-shadow: 0 0 0 2px rgba(215, 255, 63, 0.18);
 }
+
+/* ---------- Selector de intensidad de filtro de ruido ---------- */
+.nivelesRuido {
+  display: inline-flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+.nivelBtn {
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  transition: background-color 60ms ease, border-color 60ms ease, color 60ms ease;
+}
+.nivelBtn:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-text);
+}
+.nivelBtnActivo {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}

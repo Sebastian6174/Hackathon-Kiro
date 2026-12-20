@@ -65,6 +65,10 @@ export function Atajos() {
     alternarModoEscucha,
     escuchaVoz,
     setEscuchaVoz,
+    filtrarRuido,
+    alternarFiltrarRuido,
+    nivelFiltroRuido,
+    setNivelFiltroRuido,
     nivelMicro,
     parcialVoz,
     ultimaVoz,
@@ -806,11 +810,38 @@ export function Atajos() {
                 <div className={estilos.medidorCaja}>
                   <div className={estilos.medidorCabecera}>
                     <span>Nivel de micrófono</span>
-                    <span>{nivelMicro > 0.04 ? "Detectando sonido" : "En silencio"}</span>
+                    <span>{nivelMicro > 0.04 ? "Detectando voz" : "En silencio"}</span>
                   </div>
                   <div className={estilos.medidorPista} aria-hidden="true">
                     <div className={estilos.medidorRelleno} style={{ width: `${Math.round(nivelMicro * 100)}%` }} />
                   </div>
+                  <div className={estilos.filtroRuidoFila}>
+                    <span className={estilos.filtroRuidoEtiqueta}>Quitar ruido externo</span>
+                    <Interruptor
+                      activo={filtrarRuido}
+                      onChange={alternarFiltrarRuido}
+                      etiqueta="Quitar ruido externo"
+                    />
+                  </div>
+                  {filtrarRuido ? (
+                    <div className={estilos.filtroRuidoNiveles} role="radiogroup" aria-label="Nivel de filtro de ruido">
+                      {(["suave", "medio", "fuerte"] as const).map((nivel) => (
+                        <button
+                          key={nivel}
+                          type="button"
+                          role="radio"
+                          aria-checked={nivelFiltroRuido === nivel}
+                          className={[
+                            estilos.filtroNivelBtn,
+                            nivelFiltroRuido === nivel ? estilos.filtroNivelBtnActivo : "",
+                          ].join(" ")}
+                          onClick={() => setNivelFiltroRuido(nivel)}
+                        >
+                          {nivel === "suave" ? "Suave" : nivel === "medio" ? "Medio" : "Fuerte"}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
                   {parcialVoz ? (
                     <p className={estilos.textoTranscripcion} aria-live="polite">
                       Oyendo: «{parcialVoz}»

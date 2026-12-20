@@ -1,6 +1,6 @@
 // Comandos de voz personales: almacenamiento local, grabación de audio (para "Oír comando"),
 // coincidencia tolerante de frases en español y reproducción.
-import { hablar } from "../speech/speak";
+import { hablar, silenciarPorEco } from "../speech/speak";
 import { borrarAccionEscritorio } from "./escritorio";
 
 export interface ComandoVoz {
@@ -89,7 +89,11 @@ export function eliminarComandoVoz(id: string): void {
   borrarAccionEscritorio(id);
 }
 
-/** Busca el comando de voz cuya frase (o nombre) coincide con el texto reconocido del micrófono. */
+function contieneFrasePorPalabras(texto: string, frase: string): boolean {
+  return ` ${texto} `.includes(` ${frase} `);
+}
+
+/** Busca el comando de voz cuya frase (o nombre) coincide por palabras completas con lo reconocido del micrófono. */
 export function coincideComandoVoz(transcripcion: string, comandos: readonly ComandoVoz[]): ComandoVoz | null {
   const escuchado = normalizarFraseVoz(transcripcion);
   if (!escuchado) return null;
@@ -101,10 +105,8 @@ export function coincideComandoVoz(transcripcion: string, comandos: readonly Com
       let puntaje = 0;
       if (escuchado === objetivo) {
         puntaje = 1000 + objetivo.length;
-      } else if (escuchado.includes(objetivo)) {
+      } else if (contieneFrasePorPalabras(escuchado, objetivo)) {
         puntaje = 500 + objetivo.length;
-      } else if (escuchado.length >= 4 && objetivo.includes(escuchado)) {
-        puntaje = 200 + escuchado.length;
       }
       if (puntaje > 0 && (!mejor || puntaje > mejor.puntaje)) {
         mejor = { comando: cmd, puntaje };
@@ -119,9 +121,11 @@ export function reproducirComandoVoz(cmd: ComandoVoz, alTerminar?: () => void): 
   if (cmd.audioDataUrl) {
     const audio = new Audio(cmd.audioDataUrl);
     let detenido = false;
+    silenciarPorEco(4500);
     const terminar = () => {
       if (detenido) return;
       detenido = true;
+      silenciarPorEco(1500);
       alTerminar?.();
     };
     audio.onended = terminar;
@@ -136,6 +140,7 @@ export function reproducirComandoVoz(cmd: ComandoVoz, alTerminar?: () => void): 
       detenido = true;
       audio.pause();
       audio.currentTime = 0;
+      silenciarPorEco(1000);
     };
   }
   void hablar(cmd.frase || cmd.nombre, alTerminar);

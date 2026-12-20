@@ -1,7 +1,18 @@
 // Cliente de escucha de voz 100 % offline por micrófono usando el backend Vosk (/voz/escuchar).
-// Captura audio PCM 16 kHz mono desde el navegador/WebView2, mide el nivel real del micrófono (RMS)
-// y transmite los fragmentos por WebSocket para transcripción en tiempo real sin depender de Windows.
+// Incluye protección anti-eco (pausa y vacía Vosk mientras habla el sistema) y filtro de ruido externo
+// (cancelación de eco/ruido del navegador + filtro paso-banda de voz 110–3800 Hz + puerta de ruido RMS).
 import { urlBase } from "../api/client";
+
+export type NivelFiltroRuido = "suave" | "medio" | "fuerte";
+
+const UMBRALES_PUERTA_RMS: Record<NivelFiltroRuido, number> = {
+  suave: 0.015,
+  medio: 0.028,
+  fuerte: 0.048,
+};
+
+/** Tiempo que la puerta permanece abierta tras bajar la voz para no cortar finales de palabra. */
+const HOLD_PUERTA_MS = 380;
 
 export interface OpcionesVosk {
   onListo?: (motor: string) => void;
@@ -9,10 +20,17 @@ export interface OpcionesVosk {
   onFinal?: (texto: string) => void;
   onNivel?: (nivel: number) => void;
   onError?: (mensaje: string) => void;
+  /** Cuando devuelve true (ej. mientras el sistema habla), se mutea el envío a Vosk y se vacía su búfer. */
+  estaPausado?: () => boolean;
+  /** Activa el filtro paso-banda de voz y puerta de ruido contra sonido ambiente externo. */
+  filtrarRuido?: boolean;
+  nivelFiltroRuido?: NivelFiltroRuido;
 }
 
 export interface SesionVosk {
   detener: () => void;
+  reiniciar: () => void;
+  actualizarFiltroRuido: (activo: boolean, nivel: NivelFiltroRuido) => void;
 }
 
 function urlWebSocketVoz(): string {
@@ -52,6 +70,9 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
     throw new Error("No tenemos acceso al micrófono en este entorno.");
   }
 
+  let filtroActivo = opciones.filtrarRuido ?? true;
+  let nivelFiltro: NivelFiltroRuido = opciones.nivelFiltroRuido ?? "medio";
+
   let stream: MediaStream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -75,6 +96,23 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
     await ctx.resume().catch(() => undefined);
   }
   const fuente = ctx.createMediaStreamSource(stream);
+
+  // Cadena DSP para limpiar ruido externo: elimina graves de ventilador/AC (<110 Hz) y agudos fuera de la voz (>3800 Hz).
+  const filtroAlto = ctx.createBiquadFilter();
+  filtroAlto.type = "highpass";
+  filtroAlto.Q.value = 0.7;
+
+  const filtroBajo = ctx.createBiquadFilter();
+  filtroBajo.type = "lowpass";
+  filtroBajo.Q.value = 0.7;
+
+  const aplicarFrecuenciasFiltro = () => {
+    const ahora = ctx.currentTime;
+    filtroAlto.frequency.setValueAtTime(filtroActivo ? 110 : 10, ahora);
+    filtroBajo.frequency.setValueAtTime(filtroActivo ? 3800 : Math.min(20000, ctx.sampleRate / 2 - 100), ahora);
+  };
+  aplicarFrecuenciasFiltro();
+
   const procesador = ctx.createScriptProcessor(4096, 1, 1);
   // Ganancia 0 para no generar eco en los parlantes mientras mantenemos activo el grafo de audio.
   const silencio = ctx.createGain();
@@ -83,6 +121,19 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
   let detenido = false;
   let listo = false;
   let ultimoNivelEmitido = 0;
+  let estabaPausado = false;
+  let puertaAbiertaHasta = 0;
+  let silencioPcmCache: Int16Array | null = null;
+
+  const enviarReinicio = () => {
+    if (ws.readyState === WebSocket.OPEN && listo) {
+      try {
+        ws.send(JSON.stringify({ accion: "reiniciar" }));
+      } catch {
+        /* ignorar */
+      }
+    }
+  };
 
   const limpiar = () => {
     if (detenido) return;
@@ -90,6 +141,8 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
     try {
       procesador.onaudioprocess = null;
       fuente.disconnect();
+      filtroAlto.disconnect();
+      filtroBajo.disconnect();
       procesador.disconnect();
       silencio.disconnect();
     } catch {
@@ -114,13 +167,19 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
       if (msg.tipo === "listo") {
         listo = true;
         opciones.onListo?.(msg.motor ?? "vosk-es");
-      } else if (msg.tipo === "parcial" && msg.texto) {
+        return;
+      }
+      if (msg.tipo === "error") {
+        opciones.onError?.(msg.mensaje ?? "Error en el motor de voz offline.");
+        limpiar();
+        return;
+      }
+      // Si el sistema está hablando o en ventana anti-eco, descarta cualquier transcripción residual.
+      if (opciones.estaPausado?.()) return;
+      if (msg.tipo === "parcial" && msg.texto) {
         opciones.onParcial?.(msg.texto);
       } else if (msg.tipo === "final" && msg.texto) {
         opciones.onFinal?.(msg.texto);
-      } else if (msg.tipo === "error") {
-        opciones.onError?.(msg.mensaje ?? "Error en el motor de voz offline.");
-        limpiar();
       }
     } catch {
       /* ignorar paquete mal formado */
@@ -143,31 +202,79 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
 
   procesador.onaudioprocess = (e) => {
     if (detenido) return;
+    const ahora = performance.now();
+    const pausado = opciones.estaPausado?.() ?? false;
+
+    if (pausado) {
+      if (!estabaPausado) {
+        estabaPausado = true;
+        enviarReinicio();
+        opciones.onNivel?.(0);
+      }
+      return;
+    }
+
+    if (estabaPausado) {
+      estabaPausado = false;
+      puertaAbiertaHasta = 0;
+      enviarReinicio();
+    }
+
     const canal = e.inputBuffer.getChannelData(0);
 
-    // Medición RMS normalizada para el indicador visual de micrófono.
+    // Medición RMS normalizada para la puerta de ruido y el indicador visual de micrófono.
     let suma = 0;
     for (let i = 0; i < canal.length; i += 1) {
       const v = canal[i]!;
       suma += v * v;
     }
     const rms = Math.sqrt(suma / canal.length);
-    const nivel = Math.min(1, rms * 6.5);
-    const ahora = performance.now();
+
+    let enviarVoz = true;
+    if (filtroActivo) {
+      const umbral = UMBRALES_PUERTA_RMS[nivelFiltro];
+      if (rms >= umbral) {
+        puertaAbiertaHasta = ahora + HOLD_PUERTA_MS;
+      } else if (ahora > puertaAbiertaHasta) {
+        enviarVoz = false;
+      }
+    }
+
+    const nivel = enviarVoz ? Math.min(1, rms * 6.5) : 0;
     if (ahora - ultimoNivelEmitido > 70) {
       ultimoNivelEmitido = ahora;
       opciones.onNivel?.(nivel);
     }
 
     if (ws.readyState === WebSocket.OPEN && listo) {
-      const pcm = remuestrearA16kInt16(canal, ctx.sampleRate);
-      ws.send(pcm.buffer as ArrayBuffer);
+      if (enviarVoz) {
+        const pcm = remuestrearA16kInt16(canal, ctx.sampleRate);
+        ws.send(pcm.buffer as ArrayBuffer);
+      } else {
+        // Envía silencio limpio para que Vosk cierre frases previas sin alucinar ruido ambiente.
+        const largo16k = Math.max(1, Math.round((canal.length * 16000) / ctx.sampleRate));
+        if (!silencioPcmCache || silencioPcmCache.length !== largo16k) {
+          silencioPcmCache = new Int16Array(largo16k);
+        }
+        ws.send(silencioPcmCache.buffer as ArrayBuffer);
+      }
     }
   };
 
-  fuente.connect(procesador);
+  fuente.connect(filtroAlto);
+  filtroAlto.connect(filtroBajo);
+  filtroBajo.connect(procesador);
   procesador.connect(silencio);
   silencio.connect(ctx.destination);
 
-  return { detener: limpiar };
+  return {
+    detener: limpiar,
+    reiniciar: enviarReinicio,
+    actualizarFiltroRuido: (activo, nivel) => {
+      filtroActivo = activo;
+      nivelFiltro = nivel;
+      puertaAbiertaHasta = 0;
+      aplicarFrecuenciasFiltro();
+    },
+  };
 }

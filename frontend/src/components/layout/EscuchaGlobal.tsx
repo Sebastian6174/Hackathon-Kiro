@@ -20,7 +20,7 @@ import {
 import { registrarActividadLocal } from "../../lib/flujosGuardados";
 import { coincideEventoConCombinacion } from "../../lib/hotkeys";
 import { iniciarEscuchaVosk, type SesionVosk } from "../../lib/voskVoz";
-import { hablar } from "../../speech/speak";
+import { estaHablandoSistema, hablar, suscribirEstadoHabla } from "../../speech/speak";
 import { useAppState } from "../../state/AppState";
 
 export function EscuchaGlobal() {
@@ -29,11 +29,14 @@ export function EscuchaGlobal() {
   const {
     modoEscucha,
     escuchaVoz,
+    filtrarRuido,
+    nivelFiltroRuido,
     setModoEscucha,
     setEscuchaVoz,
     setNivelMicro,
     setParcialVoz,
     setUltimaVoz,
+    silenciarVozPor,
     estaVozSilenciada,
     hotkeys,
     avisar,
@@ -41,16 +44,20 @@ export function EscuchaGlobal() {
 
   const sesionVoskRef = useRef<SesionVosk | null>(null);
   const ultimoDisparoRef = useRef<{ id: string; t: number }>({ id: "", t: 0 });
+  const ejecutandoAccionRef = useRef<boolean>(false);
   const ultimoHotkeyRef = useRef<number>(0);
 
   const estadoRef = useRef({
     modoEscucha,
     escuchaVoz,
+    filtrarRuido,
+    nivelFiltroRuido,
     setModoEscucha,
     setEscuchaVoz,
     setNivelMicro,
     setParcialVoz,
     setUltimaVoz,
+    silenciarVozPor,
     estaVozSilenciada,
     hotkeys,
     avisar,
@@ -58,15 +65,36 @@ export function EscuchaGlobal() {
   estadoRef.current = {
     modoEscucha,
     escuchaVoz,
+    filtrarRuido,
+    nivelFiltroRuido,
     setModoEscucha,
     setEscuchaVoz,
     setNivelMicro,
     setParcialVoz,
     setUltimaVoz,
+    silenciarVozPor,
     estaVozSilenciada,
     hotkeys,
     avisar,
   };
+
+  // Actualiza el filtro de ruido externo en vivo sin reiniciar el micrófono.
+  useEffect(() => {
+    sesionVoskRef.current?.actualizarFiltroRuido(filtrarRuido, nivelFiltroRuido);
+  }, [filtrarRuido, nivelFiltroRuido]);
+
+  // Cuando el sistema habla por parlantes, vacía el búfer de Vosk y limpia el parcial para evitar eco/bucles.
+  useEffect(() => {
+    return suscribirEstadoHabla((hablando) => {
+      if (hablando) {
+        sesionVoskRef.current?.reiniciar();
+        estadoRef.current.setParcialVoz("");
+        estadoRef.current.setNivelMicro(0);
+      } else {
+        sesionVoskRef.current?.reiniciar();
+      }
+    });
+  }, []);
 
   // Sincroniza las combinaciones personalizadas del usuario con RegisterHotKey en Windows.
   useEffect(() => {
@@ -249,7 +277,9 @@ export function EscuchaGlobal() {
     setParcialVoz("");
 
     const evaluarTexto = (texto: string, esFinal: boolean) => {
-      if (!activo || estadoRef.current.estaVozSilenciada()) return;
+      if (!activo || ejecutandoAccionRef.current || estaHablandoSistema() || estadoRef.current.estaVozSilenciada()) {
+        return;
+      }
       const comandos = listarComandosVoz();
       const match = coincideComandoVoz(texto, comandos);
       if (!match) {
@@ -263,18 +293,31 @@ export function EscuchaGlobal() {
         return;
       }
       const ahora = Date.now();
-      if (ultimoDisparoRef.current.id === match.id && ahora - ultimoDisparoRef.current.t < 2400) {
+      if (ultimoDisparoRef.current.id === match.id && ahora - ultimoDisparoRef.current.t < 3500) {
         return;
       }
       ultimoDisparoRef.current = { id: match.id, t: ahora };
+      ejecutandoAccionRef.current = true;
+      sesionVoskRef.current?.reiniciar();
       estadoRef.current.setParcialVoz("");
       estadoRef.current.setUltimaVoz(`Escuché «${match.nombre}» → ejecutando…`);
-      void ejecutarAccionGlobal(match.nombre, accion).catch((e: unknown) =>
-        estadoRef.current.avisar(e instanceof Error ? e.message : "Error ejecutando comando."),
-      );
+      void ejecutarAccionGlobal(match.nombre, accion)
+        .catch((e: unknown) =>
+          estadoRef.current.avisar(e instanceof Error ? e.message : "Error ejecutando comando."),
+        )
+        .finally(() => {
+          ejecutandoAccionRef.current = false;
+          ultimoDisparoRef.current = { id: match.id, t: Date.now() };
+          estadoRef.current.silenciarVozPor(1200);
+          sesionVoskRef.current?.reiniciar();
+        });
     };
 
     void iniciarEscuchaVosk({
+      filtrarRuido: estadoRef.current.filtrarRuido,
+      nivelFiltroRuido: estadoRef.current.nivelFiltroRuido,
+      estaPausado: () =>
+        ejecutandoAccionRef.current || estaHablandoSistema() || estadoRef.current.estaVozSilenciada(),
       onListo: () => {
         if (!activo) return;
         const hayComandos = listarComandosVoz().length > 0;

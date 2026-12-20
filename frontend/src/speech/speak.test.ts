@@ -1,6 +1,6 @@
 // Tarea 15 · spec frontend-app · /voz primero y speechSynthesis como respaldo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hablar, reiniciarVozServidor } from "./speak";
+import { detenerVoz, estaHablandoSistema, hablar, reiniciarVozServidor } from "./speak";
 
 class Utterance {
   lang = "";
@@ -63,5 +63,15 @@ describe("hablar", () => {
     expect(await hablar("   ", alTerminar)).toBe("ninguna");
     expect(llamadas).toEqual([]);
     expect(alTerminar).toHaveBeenCalledOnce();
+  });
+
+  it("activa protección anti-eco mientras el sistema habla", async () => {
+    vi.stubGlobal("fetch", async () => respuestaError(503));
+    expect(estaHablandoSistema()).toBe(false);
+    await hablar("Aviso enviado al celular");
+    expect(estaHablandoSistema()).toBe(true);
+    detenerVoz();
+    // Mantiene la ventana anti-eco posterior tras terminar de hablar.
+    expect(estaHablandoSistema()).toBe(true);
   });
 });

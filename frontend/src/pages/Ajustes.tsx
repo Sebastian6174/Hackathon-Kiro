@@ -10,10 +10,16 @@ import {
   obtenerAutoinicioWindows,
 } from "../lib/escritorio";
 import { combinacionDesdeEvento, type HotkeysGlobales } from "../lib/hotkeys";
+import type { NivelFiltroRuido } from "../lib/voskVoz";
 import { useAppState } from "../state/AppState";
 import estilos from "./Ajustes.module.css";
 
 const VOCES = ["Natural · es-CO", "Clara · es-MX", "Suave · es-ES"] as const;
+const NIVELES_RUIDO: { id: NivelFiltroRuido; etiqueta: string }[] = [
+  { id: "suave", etiqueta: "Suave" },
+  { id: "medio", etiqueta: "Medio" },
+  { id: "fuerte", etiqueta: "Fuerte" },
+];
 
 const FILAS_HOTKEY: { campo: keyof HotkeysGlobales; etiqueta: string; descripcion: string }[] = [
   {
@@ -40,6 +46,10 @@ export function Ajustes() {
     alternarModoEscucha,
     escuchaVoz,
     alternarEscuchaVoz,
+    filtrarRuido,
+    alternarFiltrarRuido,
+    nivelFiltroRuido,
+    setNivelFiltroRuido,
     hotkeys,
     actualizarHotkey,
     restablecerHotkeys,
@@ -189,6 +199,32 @@ export function Ajustes() {
             </p>
           </div>
           <Interruptor activo={escuchaVoz} onChange={alternarEscuchaVoz} etiqueta="Escucha por voz offline" />
+        </section>
+
+        <section className={estilos.fila}>
+          <div className={estilos.textos}>
+            <h2 className={estilos.nombre}>Quitar ruido externo</h2>
+            <p className={estilos.detalle}>
+              Aplica filtro de banda de voz (110–3800 Hz), cancelación de eco y puerta de ruido para ignorar ventiladores, voces lejanas y sonido ambiente.
+            </p>
+            {filtrarRuido ? (
+              <div className={estilos.nivelesRuido} role="radiogroup" aria-label="Intensidad del filtro de ruido">
+                {NIVELES_RUIDO.map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={nivelFiltroRuido === n.id}
+                    className={[estilos.nivelBtn, nivelFiltroRuido === n.id ? estilos.nivelBtnActivo : ""].join(" ")}
+                    onClick={() => setNivelFiltroRuido(n.id)}
+                  >
+                    {n.etiqueta}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <Interruptor activo={filtrarRuido} onChange={alternarFiltrarRuido} etiqueta="Quitar ruido externo" />
         </section>
 
         <section className={estilos.fila}>
