@@ -48,7 +48,7 @@ export class ErrorApi extends globalThis.Error {
 }
 
 export function urlBase(): string {
-  if (typeof window !== "undefined") {
+  if (typeof window !== "undefined" && window.location) {
     const { hostname, protocol } = window.location;
     if (hostname === "tauri.localhost" || protocol === "tauri:") {
       return URL_API_ESCRITORIO_EMBEBIDO;

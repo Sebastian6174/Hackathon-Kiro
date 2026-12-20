@@ -5,6 +5,7 @@ import {
   cerrarAplicacionEscritorio,
   ejecutarAccionEscritorio,
   esAppEscritorio,
+  mostrarTextoFlotanteEscritorio,
   verificarAppAbiertaEscritorio,
 } from "./escritorio";
 
@@ -61,9 +62,13 @@ export function crearAdaptadorReal(avisar: (texto: string) => void): AdaptadorFl
     enviarTeclas: (combinacion) => ejecutarAccionEscritorio({ tipo: "teclado", combinacion }),
     ejecutarComando: (comando) => ejecutarAccionEscritorio({ tipo: "comando", comando }),
     hablarTexto: async (texto) => {
+      if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Voz", texto, 4200);
       await hablar(texto);
     },
-    notificar: (texto) => avisar(texto),
+    notificar: (texto) => {
+      avisar(texto);
+      if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas", texto, 4200);
+    },
     esperar: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
     horaActual: () => new Date().getHours(),
   };

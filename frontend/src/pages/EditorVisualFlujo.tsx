@@ -42,6 +42,17 @@ import {
   rutaConexion,
   superaUmbralArrastre,
 } from "../lib/flujo";
+import {
+  eliminarFlujoGuardado,
+  guardarBorradorFlujo,
+  guardarFlujoGuardado,
+  leerBorradorFlujo,
+  limpiarBorradorFlujo,
+  listarFlujosGuardados,
+  obtenerFlujoGuardado,
+  type FlujoGuardado,
+} from "../lib/flujosGuardados";
+import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
 import { mensajePlayground } from "../lib/playground";
 import { normalizar } from "../lib/texto";
 import { useAppState } from "../state/AppState";
@@ -86,9 +97,107 @@ interface ConexionEnCurso {
   cursorY: number;
   arrastrando: boolean;
 }
+interface ImanConexion {
+  desdeId: string;
+  haciaId: string | null;
+  etiqueta?: "Sí" | "No";
+  sx: number;
+  sy: number;
+  ex: number;
+  ey: number;
+  targetX: number;
+  targetY: number;
+}
+
+const RADIO_IMAN_PX = 94;
+
+/** Verifica si `candidatoId` es descendiente de `raizId` para evitar ciclos al imantar cajas. */
+function esDescendiente(flujoActual: EstadoFlujo, raizId: string, candidatoId: string): boolean {
+  const visitados = new Set<string>();
+  const cola = [raizId];
+  while (cola.length > 0) {
+    const actual = cola.shift()!;
+    if (actual === candidatoId) return true;
+    if (visitados.has(actual)) continue;
+    visitados.add(actual);
+    for (const c of flujoActual.conexiones) {
+      if (c.desde === actual) cola.push(c.hacia);
+    }
+  }
+  return false;
+}
+
+/** Busca el botón "+" abierto más cercano al punto superior de la caja arrastrada. */
+function buscarImanCercano(
+  flujoActual: EstadoFlujo,
+  puntoX: number,
+  puntoY: number,
+  haciaId: string | null,
+): ImanConexion | null {
+  let mejor: { iman: ImanConexion; dist: number } | null = null;
+
+  const evaluar = (
+    desdeId: string,
+    etiqueta: "Sí" | "No" | undefined,
+    sx: number,
+    sy: number,
+    targetX: number,
+    targetY: number,
+  ) => {
+    if (haciaId) {
+      if (desdeId === haciaId) return;
+      if (esDescendiente(flujoActual, haciaId, desdeId)) return;
+      if (flujoActual.conexiones.some((c) => c.desde === desdeId && c.hacia === haciaId && c.etiqueta === etiqueta)) {
+        return;
+      }
+    }
+    const dist = Math.hypot(puntoX - targetX, puntoY - targetY);
+    if (dist <= RADIO_IMAN_PX && (!mejor || dist < mejor.dist)) {
+      mejor = {
+        dist,
+        iman: {
+          desdeId,
+          haciaId,
+          etiqueta,
+          sx,
+          sy,
+          ex: puntoX,
+          ey: puntoY,
+          targetX,
+          targetY,
+        },
+      };
+    }
+  };
+
+  for (const n of flujoActual.nodos) {
+    if (n.plantilla === "condicion") {
+      const cx = n.x + ANCHO_NODO / 2;
+      const sy = n.y + ALTO_NODO;
+      const ey = sy + 64;
+      const tieneSi = flujoActual.conexiones.some((c) => c.desde === n.id && c.etiqueta === "Sí");
+      const tieneNo = flujoActual.conexiones.some((c) => c.desde === n.id && c.etiqueta === "No");
+      if (!tieneSi) {
+        evaluar(n.id, "Sí", n.x + ANCHO_NODO * 0.28, sy, Math.max(24, cx - 96), ey + 14);
+      }
+      if (!tieneNo) {
+        evaluar(n.id, "No", n.x + ANCHO_NODO * 0.72, sy, cx + 96, ey + 14);
+      }
+    } else {
+      const tieneSalida = flujoActual.conexiones.some((c) => c.desde === n.id);
+      if (!tieneSalida) {
+        const sx = n.x + ANCHO_NODO / 2;
+        const sy = n.y + ALTO_NODO;
+        evaluar(n.id, undefined, sx, sy, sx, sy + 50);
+      }
+    }
+  }
+
+  return mejor ? (mejor as { iman: ImanConexion; dist: number }).iman : null;
+}
 
 const FLUJO_BASE: EstadoFlujo = {
-  nodos: [{ id: "n1", plantilla: "gesto", tipo: "Disparador · gesto", titulo: "Elige un gesto", x: 260, y: 40, config: {} }],
+  nodos: [{ id: "n1", plantilla: "gesto", tipo: "Disparador · opcional", titulo: "Sin asignar (reutilizable)", x: 260, y: 40, config: {} }],
   conexiones: [],
 };
 
@@ -150,15 +259,20 @@ export function EditorVisualFlujo() {
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const enEscritorio = esAppEscritorio();
-  const estadoRuta = ubicacion.state as { gestoId?: string } | null;
+  const estadoRuta = ubicacion.state as { gestoId?: string; flujoId?: string } | null;
 
   const [gestos, setGestos] = useState<Gesto[]>([]);
   const [comandosVoz] = useState<ComandoVoz[]>(() => listarComandosVoz());
+  const [flujosGuardados, setFlujosGuardados] = useState<FlujoGuardado[]>(() => listarFlujosGuardados());
+  const [flujoGuardadoId, setFlujoGuardadoId] = useState<string | null>(estadoRuta?.flujoId ?? null);
+  const [menuFlujosAbierto, setMenuFlujosAbierto] = useState(false);
+  const anclaFlujos = useRef<HTMLDivElement>(null);
   const [oyendoVoz, setOyendoVoz] = useState(false);
   const [gestoId, setGestoId] = useState<string>(estadoRuta?.gestoId ?? "");
   const [nombreFlujo, setNombreFlujo] = useState("Nuevo flujo");
   const [guardando, setGuardando] = useState(false);
   const [flujo, setFlujo] = useState<EstadoFlujo>(FLUJO_BASE);
+  const [inicializado, setInicializado] = useState(false);
   const [seleccionado, setSeleccionado] = useState<string | null>("n1");
   const [zoom, setZoom] = useState(1);
   const [busqueda, setBusqueda] = useState("");
@@ -173,6 +287,10 @@ export function EditorVisualFlujo() {
   const [tipoSiguienteNodo, setTipoSiguienteNodo] = useState<string>("abrir-url");
   const [menuMas, setMenuMas] = useState<MenuMas | null>(null);
   const [conectando, setConectando] = useState<ConexionEnCurso | null>(null);
+  const [iman, setIman] = useState<ImanConexion | null>(null);
+  const [recienUnidoId, setRecienUnidoId] = useState<string | null>(null);
+  const imanRef = useRef<ImanConexion | null>(null);
+  imanRef.current = iman;
 
   const lienzo = useRef<HTMLDivElement>(null);
   const arrastre = useRef<{ id: string; px: number; py: number; nx: number; ny: number } | null>(null);
@@ -250,45 +368,81 @@ export function EditorVisualFlujo() {
     return catalogoApps.filter((a) => normalizar(a.nombre).includes(b));
   }, [catalogoApps, busquedaApp]);
 
-  // Carga los gestos guardados y comandos de voz, y restaura el flujo si venimos editando uno existente.
+  useCerrarAlExterior(anclaFlujos, menuFlujosAbierto, () => setMenuFlujosAbierto(false));
+
+  const ajustarContador = (f: EstadoFlujo) => {
+    const maxNum = f.nodos.reduce((m, n) => {
+      const num = Number.parseInt(n.id.replace(/\D/g, ""), 10);
+      return Number.isFinite(num) ? Math.max(m, num) : m;
+    }, 100);
+    contadorNodos = Math.max(contadorNodos, maxNum);
+  };
+
+  // Carga inicial: si viene de un flujo guardado o de un gesto concreto lo abre; si entras por el menú "Flujos",
+  // restaura tu último borrador en caché o arranca limpio en blanco (sin pisarlo con otro flujo).
   useEffect(() => {
     let vigente = true;
     const aplicarInicial = (listaGestos: Gesto[]) => {
-      const inicialId = estadoRuta?.gestoId || listaGestos[0]?.id || comandosVoz[0]?.id || "";
-      if (!inicialId) return;
-      setGestoId(inicialId);
-      const g = listaGestos.find((x) => x.id === inicialId);
-      const v = comandosVoz.find((x) => x.id === inicialId);
-      const nombreDisp = v?.nombre ?? g?.nombre;
-      const guardado = obtenerAccionEscritorio(inicialId);
-      if (guardado?.tipo === "flujo") {
-        setFlujo(guardado.flujo);
-        setNombreFlujo(guardado.nombre || (nombreDisp ? `Flujo · ${nombreDisp}` : "Nuevo flujo"));
-        const maxNum = guardado.flujo.nodos.reduce((m, n) => {
-          const num = Number.parseInt(n.id.replace(/\D/g, ""), 10);
-          return Number.isFinite(num) ? Math.max(m, num) : m;
-        }, 100);
-        contadorNodos = Math.max(contadorNodos, maxNum);
-      } else if (nombreDisp) {
-        setFlujo((prev) => {
-          const disp = prev.nodos.find((n) => n.plantilla === "gesto");
-          return disp
-            ? {
-                ...prev,
-                nodos: prev.nodos.map((n) =>
-                  n.id === disp.id
-                    ? {
-                        ...n,
-                        tipo: v ? "Disparador · voz" : "Disparador · gesto",
-                        titulo: nombreDisp,
-                        config: { ...n.config, gestoId: inicialId },
-                      }
-                    : n,
-                ),
-              }
-            : prev;
-        });
+      if (estadoRuta?.flujoId) {
+        const encontrado = obtenerFlujoGuardado(estadoRuta.flujoId);
+        if (encontrado) {
+          setFlujoGuardadoId(encontrado.id);
+          setNombreFlujo(encontrado.nombre);
+          setFlujo(encontrado.flujo);
+          const dispCfg = encontrado.flujo.nodos.find((n) => n.plantilla === "gesto")?.config?.gestoId ?? "";
+          setGestoId(dispCfg);
+          ajustarContador(encontrado.flujo);
+          setInicializado(true);
+          return;
+        }
       }
+
+      if (estadoRuta?.gestoId) {
+        const idObj = estadoRuta.gestoId;
+        setGestoId(idObj);
+        const g = listaGestos.find((x) => x.id === idObj);
+        const v = comandosVoz.find((x) => x.id === idObj);
+        const nombreDisp = v?.nombre ?? g?.nombre;
+        const guardado = obtenerAccionEscritorio(idObj);
+        if (guardado?.tipo === "flujo") {
+          setFlujo(guardado.flujo);
+          setNombreFlujo(guardado.nombre || (nombreDisp ? `Flujo · ${nombreDisp}` : "Nuevo flujo"));
+          ajustarContador(guardado.flujo);
+        } else if (nombreDisp) {
+          setFlujo({
+            nodos: [
+              {
+                id: "n1",
+                plantilla: "gesto",
+                tipo: v ? "Disparador · voz" : "Disparador · gesto",
+                titulo: nombreDisp,
+                x: 260,
+                y: 40,
+                config: { gestoId: idObj },
+              },
+            ],
+            conexiones: [],
+          });
+          setNombreFlujo(`Flujo · ${nombreDisp}`);
+        }
+        setInicializado(true);
+        return;
+      }
+
+      const borrador = leerBorradorFlujo();
+      if (borrador) {
+        setFlujoGuardadoId(borrador.flujoId);
+        setNombreFlujo(borrador.nombre);
+        setGestoId(borrador.gestoId);
+        setFlujo(borrador.flujo);
+        ajustarContador(borrador.flujo);
+      } else {
+        setFlujoGuardadoId(null);
+        setNombreFlujo("Nuevo flujo");
+        setGestoId("");
+        setFlujo(FLUJO_BASE);
+      }
+      setInicializado(true);
     };
 
     listarGestos(usuarioActual())
@@ -299,16 +453,80 @@ export function EditorVisualFlujo() {
       })
       .catch((e: unknown) => {
         if (!vigente) return;
-        if (comandosVoz.length > 0) aplicarInicial([]);
-        else avisar(mensajePlayground(e, "No pudimos cargar tus gestos."));
+        aplicarInicial([]);
+        if (comandosVoz.length === 0) avisar(mensajePlayground(e, "No pudimos cargar tus gestos."));
       });
     return () => {
       vigente = false;
     };
-  }, [avisar, estadoRuta?.gestoId, comandosVoz]);
+  }, [avisar, estadoRuta?.gestoId, estadoRuta?.flujoId, comandosVoz]);
+
+  // Guarda el borrador en caché automáticamente mientras editas.
+  useEffect(() => {
+    if (!inicializado) return;
+    guardarBorradorFlujo({
+      flujoId: flujoGuardadoId,
+      nombre: nombreFlujo,
+      gestoId,
+      flujo,
+    });
+  }, [inicializado, flujoGuardadoId, nombreFlujo, gestoId, flujo]);
+
+  const nuevoFlujoEnBlanco = () => {
+    setFlujoGuardadoId(null);
+    setGestoId("");
+    setNombreFlujo("Nuevo flujo");
+    setFlujo(FLUJO_BASE);
+    setSeleccionado("n1");
+    setMenuFlujosAbierto(false);
+    limpiarBorradorFlujo();
+    avisar("Lienzo limpio para crear un nuevo flujo.");
+  };
+
+  const abrirFlujoGuardado = (item: FlujoGuardado) => {
+    setFlujoGuardadoId(item.id);
+    setNombreFlujo(item.nombre);
+    setFlujo(item.flujo);
+    const dispCfg = item.flujo.nodos.find((n) => n.plantilla === "gesto")?.config?.gestoId ?? "";
+    setGestoId(dispCfg);
+    ajustarContador(item.flujo);
+    setSeleccionado(item.flujo.nodos[0]?.id ?? null);
+    setMenuFlujosAbierto(false);
+    avisar(`Editando flujo «${item.nombre}».`);
+  };
+
+  const borrarDeBiblioteca = (item: FlujoGuardado) => {
+    eliminarFlujoGuardado(item.id);
+    setFlujosGuardados(listarFlujosGuardados());
+    if (flujoGuardadoId === item.id) {
+      setFlujoGuardadoId(null);
+    }
+    avisar(`Flujo «${item.nombre}» eliminado de Mis flujos.`);
+  };
 
   const seleccionarGestoEnFlujo = (id: string) => {
     setGestoId(id);
+    if (!id) {
+      setFlujo((prev) => {
+        const disp = prev.nodos.find((n) => n.plantilla === "gesto");
+        return disp
+          ? {
+              ...prev,
+              nodos: prev.nodos.map((n) =>
+                n.id === disp.id
+                  ? {
+                      ...n,
+                      tipo: "Disparador · opcional",
+                      titulo: "Sin asignar (reutilizable)",
+                      config: { ...n.config, gestoId: "" },
+                    }
+                  : n,
+              ),
+            }
+          : prev;
+      });
+      return;
+    }
     const v = comandosVoz.find((x) => x.id === id);
     const g = gestos.find((x) => x.id === id);
     const nombre = v?.nombre ?? g?.nombre;
@@ -551,7 +769,14 @@ export function EditorVisualFlujo() {
     setConectando((actual) => (actual ? { ...actual, cursorX: pt.x, cursorY: pt.y } : null));
   };
 
-  // ------------------------------------------------------------ arrastrar nodos dentro del lienzo
+  // ------------------------------------------------------------ arrastrar nodos dentro del lienzo (con imán al "+" de otra caja)
+  const marcarRecienUnido = (nodoId: string) => {
+    setRecienUnidoId(nodoId);
+    window.setTimeout(() => {
+      setRecienUnidoId((actual) => (actual === nodoId ? null : actual));
+    }, 550);
+  };
+
   const alPresionarNodo = (e: PointerEvent<HTMLDivElement>, nodo: NodoFlujo) => {
     if (conectando) {
       e.stopPropagation();
@@ -559,6 +784,7 @@ export function EditorVisualFlujo() {
       return;
     }
     setMenuMas(null);
+    setIman(null);
     e.currentTarget.setPointerCapture(e.pointerId);
     arrastre.current = { id: nodo.id, px: e.clientX, py: e.clientY, nx: nodo.x, ny: nodo.y };
     setSeleccionado(nodo.id);
@@ -569,9 +795,37 @@ export function EditorVisualFlujo() {
     const x = a.nx + (e.clientX - a.px) / zoom;
     const y = a.ny + (e.clientY - a.py) / zoom;
     setFlujo((previo) => moverNodo(previo, a.id, x, y));
+
+    // Si la caja no es el disparador, comprueba si su entrada superior se acercó al "+" de otra caja.
+    const nodoMovido = flujoRef.current.nodos.find((n) => n.id === a.id);
+    if (nodoMovido && nodoMovido.plantilla !== "gesto") {
+      const topX = Math.max(0, Math.round(x)) + ANCHO_NODO / 2;
+      const topY = Math.max(0, Math.round(y));
+      setIman(buscarImanCercano(flujoRef.current, topX, topY, a.id));
+    } else {
+      setIman(null);
+    }
   };
   const alSoltarNodo = () => {
+    const a = arrastre.current;
     arrastre.current = null;
+    const candidato = imanRef.current;
+    setIman(null);
+    if (!a || !candidato || candidato.haciaId !== a.id) return;
+
+    const destinoX = Math.max(20, Math.round(candidato.targetX - ANCHO_NODO / 2));
+    const destinoY = Math.round(candidato.targetY + 8);
+    setFlujo((prev) => {
+      const movido = moverNodo(prev, a.id, destinoX, destinoY);
+      return conectarNodos(movido, candidato.desdeId, a.id, candidato.etiqueta);
+    });
+    marcarRecienUnido(a.id);
+    const origen = flujoRef.current.nodos.find((n) => n.id === candidato.desdeId);
+    avisar(
+      candidato.etiqueta
+        ? `Unido por rama «${candidato.etiqueta}» a «${origen?.titulo ?? "nodo"}»`
+        : `Unido a «${origen?.titulo ?? "nodo"}»`,
+    );
   };
 
   // ------------------------------------------------------------ arrastrar desde la paleta
@@ -596,7 +850,21 @@ export function EditorVisualFlujo() {
         document.body.style.userSelect = "none";
       }
       setFantasma({ plantilla, x: ev.clientX, y: ev.clientY });
-      setSoltando(sobreElLienzo(ev.clientX, ev.clientY));
+      const dentro = sobreElLienzo(ev.clientX, ev.clientY);
+      setSoltando(dentro);
+      const marco = lienzo.current;
+      if (dentro && marco && plantilla.id !== "gesto") {
+        const pos = posicionEnLienzo(
+          ev.clientX,
+          ev.clientY,
+          marco.getBoundingClientRect(),
+          { x: marco.scrollLeft, y: marco.scrollTop },
+          zoom,
+        );
+        setIman(buscarImanCercano(flujoRef.current, pos.x + ANCHO_NODO / 2, pos.y, null));
+      } else {
+        setIman(null);
+      }
     };
     const terminar = (ev: globalThis.PointerEvent | null) => {
       window.removeEventListener("pointermove", alMoverVentana);
@@ -604,12 +872,27 @@ export function EditorVisualFlujo() {
       window.removeEventListener("pointercancel", alCancelarVentana);
       document.body.style.userSelect = estiloAnterior;
       limpiarArrastrePaleta.current = null;
+      const candidato = imanRef.current;
+      setIman(null);
       setFantasma(null);
       setSoltando(false);
       if (!estado.activo) return;
       ignorarClicHasta.current = performance.now() + IGNORAR_CLIC_MS;
       const marco = lienzo.current;
       if (ev && marco && sobreElLienzo(ev.clientX, ev.clientY)) {
+        if (candidato && plantilla.id !== "gesto") {
+          const destinoPos = {
+            x: Math.max(20, Math.round(candidato.targetX - ANCHO_NODO / 2)),
+            y: Math.round(candidato.targetY + 8),
+          };
+          anadirDesdePlantilla(plantilla, {
+            posicion: destinoPos,
+            desdeId: candidato.desdeId,
+            etiqueta: candidato.etiqueta,
+          });
+          marcarRecienUnido(`n${contadorNodos}`);
+          return;
+        }
         const posicion = posicionEnLienzo(
           ev.clientX,
           ev.clientY,
@@ -617,7 +900,7 @@ export function EditorVisualFlujo() {
           { x: marco.scrollLeft, y: marco.scrollTop },
           zoom,
         );
-        // Al soltar desde la paleta se coloca donde el usuario quiso; si no había nada seleccionado queda libre para unirlo después.
+        // Al soltar desde la paleta lejos de un "+", queda libre para unirlo después.
         anadirDesdePlantilla(plantilla, { posicion, desdeId: undefined });
       }
     };
@@ -667,14 +950,8 @@ export function EditorVisualFlujo() {
     }
   };
 
-  // ------------------------------------------------------------ guardar flujo
+  // ------------------------------------------------------------ guardar flujo (en biblioteca reutilizable y opcionalmente asociado al disparador)
   const guardar = async () => {
-    if (!disparadorSeleccionado) {
-      avisar("Elige un gesto o comando de voz en el nodo disparador antes de guardar.");
-      const disp = flujo.nodos.find((n) => n.plantilla === "gesto");
-      if (disp) setSeleccionado(disp.id);
-      return;
-    }
     const nodosAccion = flujo.nodos.filter((n) => n.plantilla !== "gesto");
     if (nodosAccion.length === 0) {
       avisar("Agrega al menos un nodo de acción al flujo antes de guardar.");
@@ -682,27 +959,43 @@ export function EditorVisualFlujo() {
     }
     setGuardando(true);
     try {
-      const tituloFinal = nombreFlujo.trim() || `Flujo · ${disparadorSeleccionado.nombre}`;
-      guardarAccionEscritorio(disparadorSeleccionado.id, {
-        tipo: "flujo",
+      const tituloFinal =
+        nombreFlujo.trim() ||
+        (disparadorSeleccionado ? `Flujo · ${disparadorSeleccionado.nombre}` : "Flujo sin nombre");
+
+      const guardadoBib = guardarFlujoGuardado({
+        id: flujoGuardadoId,
         nombre: tituloFinal,
         flujo,
       });
+      setFlujoGuardadoId(guardadoBib.id);
+      setFlujosGuardados(listarFlujosGuardados());
 
-      if (!disparadorSeleccionado.esVoz && !esComandoVozId(disparadorSeleccionado.id)) {
-        const entradas = nodosAccion.map((n) => ({
-          clave: n.plantilla,
-          valor:
-            n.plantilla === "abrir-url"
-              ? (normalizarUrl(n.config?.url ?? "") ?? "")
-              : (n.config?.texto ?? (n.titulo === "Sin configurar" ? "" : n.titulo)),
-        }));
-        const { accion } = armarPipeline(entradas, tituloFinal);
-        if (accion) {
-          await asociarAccion(disparadorSeleccionado.id, accion, usuarioActual()).catch(() => undefined);
+      if (disparadorSeleccionado) {
+        guardarAccionEscritorio(disparadorSeleccionado.id, {
+          tipo: "flujo",
+          nombre: tituloFinal,
+          flujo,
+        });
+
+        if (!disparadorSeleccionado.esVoz && !esComandoVozId(disparadorSeleccionado.id)) {
+          const entradas = nodosAccion.map((n) => ({
+            clave: n.plantilla,
+            valor:
+              n.plantilla === "abrir-url"
+                ? (normalizarUrl(n.config?.url ?? "") ?? "")
+                : (n.config?.texto ?? (n.titulo === "Sin configurar" ? "" : n.titulo)),
+          }));
+          const { accion } = armarPipeline(entradas, tituloFinal);
+          if (accion) {
+            await asociarAccion(disparadorSeleccionado.id, accion, usuarioActual()).catch(() => undefined);
+          }
         }
+        avisar(`Flujo «${tituloFinal}» guardado y asociado a «${disparadorSeleccionado.nombre}».`);
+      } else {
+        avisar(`Flujo «${tituloFinal}» guardado en Mis flujos (puedes asignarlo en Atajos).`);
       }
-      avisar(`Flujo «${tituloFinal}» guardado para «${disparadorSeleccionado.nombre}».`);
+      limpiarBorradorFlujo();
       navegar("/atajos");
     } catch (e) {
       avisar(mensajePlayground(e, "No se pudo guardar el flujo."));
@@ -811,6 +1104,68 @@ export function EditorVisualFlujo() {
 
         <div className={estilos.espacio} />
         <div className={estilos.acciones}>
+          <div className={estilos.menuFlujosAncla} ref={anclaFlujos}>
+            <Boton
+              variante="contorno"
+              compacto
+              icono="flujos"
+              onClick={() => {
+                setFlujosGuardados(listarFlujosGuardados());
+                setMenuFlujosAbierto((v) => !v);
+              }}
+            >
+              Mis flujos ({flujosGuardados.length})
+            </Boton>
+            {menuFlujosAbierto ? (
+              <div className={estilos.menuFlujos} role="menu">
+                <div className={estilos.menuFlujosCabecera}>
+                  <span className="rotulo">Biblioteca de flujos</span>
+                  <button type="button" className={estilos.enBlancoPeq} onClick={nuevoFlujoEnBlanco}>
+                    + En blanco
+                  </button>
+                </div>
+                {flujosGuardados.length === 0 ? (
+                  <p className={estilos.menuFlujosVacio}>
+                    Aún no has guardado flujos. Arma uno aquí y guárdalo para reusarlo en cualquier gesto o voz.
+                  </p>
+                ) : (
+                  flujosGuardados.map((item) => {
+                    const pasos = item.flujo.nodos.filter((n) => n.plantilla !== "gesto").length;
+                    const activo = flujoGuardadoId === item.id;
+                    return (
+                      <div
+                        key={item.id}
+                        className={[estilos.flujoGuardadoFila, activo ? estilos.flujoGuardadoActivo : ""].join(" ")}
+                      >
+                        <button
+                          type="button"
+                          className={estilos.flujoGuardadoBtn}
+                          onClick={() => abrirFlujoGuardado(item)}
+                        >
+                          <span className={estilos.flujoGuardadoNombre}>{item.nombre}</span>
+                          <span className={estilos.flujoGuardadoMeta}>
+                            {pasos} {pasos === 1 ? "paso" : "pasos"}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          className={estilos.flujoGuardadoBorrar}
+                          title="Eliminar flujo guardado"
+                          aria-label={`Eliminar flujo ${item.nombre}`}
+                          onClick={() => borrarDeBiblioteca(item)}
+                        >
+                          <Icon nombre="cerrar" tamano={13} />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            ) : null}
+          </div>
+          <Boton variante="contorno" compacto onClick={nuevoFlujoEnBlanco}>
+            Nuevo
+          </Boton>
           <Boton variante="contorno" compacto icono="reproducir" disabled={ejecutando} onClick={() => void probar()}>
             {ejecutando ? "Ejecutando…" : "Probar"}
           </Boton>
@@ -899,7 +1254,7 @@ export function EditorVisualFlujo() {
                     const ex = hacia.x + ANCHO_NODO / 2;
                     const ey = hacia.y;
                     const d = curvaBezier(salida.x, salida.y, ex, ey);
-                    const encendida = activoId === c.hacia;
+                    const encendida = activoId === c.hacia || recienUnidoId === c.hacia;
                     const color = encendida
                       ? "#d4ff3a"
                       : c.etiqueta === "Sí"
@@ -913,23 +1268,27 @@ export function EditorVisualFlujo() {
                         d={d}
                         fill="none"
                         stroke={color}
-                        strokeWidth={encendida ? 2.6 : 2}
+                        strokeWidth={encendida ? 3 : 2}
                         strokeLinecap="round"
+                        className={recienUnidoId === c.hacia ? estilos.lineaRecienUnida : undefined}
                       />
                     );
                   })}
 
                   {/* Guías punteadas de hojas normales */}
-                  {hojas.map((h) => (
-                    <path
-                      key={`hoja-${h.id}`}
-                      d={`M ${h.x + ANCHO_NODO / 2} ${h.y + ALTO_NODO} V ${h.y + ALTO_NODO + 36}`}
-                      stroke="#3f3f46"
-                      strokeWidth={2}
-                      strokeDasharray="4 4"
-                      fill="none"
-                    />
-                  ))}
+                  {hojas.map((h) => {
+                    const imantada = iman?.desdeId === h.id && !iman.etiqueta;
+                    return (
+                      <path
+                        key={`hoja-${h.id}`}
+                        d={`M ${h.x + ANCHO_NODO / 2} ${h.y + ALTO_NODO} V ${h.y + ALTO_NODO + 36}`}
+                        stroke={imantada ? "rgba(215, 255, 63, 0.25)" : "#3f3f46"}
+                        strokeWidth={2}
+                        strokeDasharray="4 4"
+                        fill="none"
+                      />
+                    );
+                  })}
 
                   {/* Guías punteadas de las dos ramas Sí / No pendientes en cada Condición */}
                   {ramasCondicionPendientes.map((r) => (
@@ -942,6 +1301,34 @@ export function EditorVisualFlujo() {
                       fill="none"
                     />
                   ))}
+
+                  {/* Animación de unión magnética al acercar una caja al "+" de otra */}
+                  {iman ? (
+                    <g>
+                      <path
+                        d={curvaBezier(iman.sx, iman.sy, iman.ex, iman.ey)}
+                        stroke={iman.etiqueta === "No" ? "rgba(239, 68, 68, 0.28)" : "rgba(215, 255, 63, 0.28)"}
+                        strokeWidth={8}
+                        strokeLinecap="round"
+                        fill="none"
+                      />
+                      <path
+                        d={curvaBezier(iman.sx, iman.sy, iman.ex, iman.ey)}
+                        stroke={iman.etiqueta === "No" ? "#f87171" : "#d7ff3f"}
+                        strokeWidth={2.8}
+                        strokeDasharray="8 6"
+                        strokeLinecap="round"
+                        fill="none"
+                        className={estilos.lineaIman}
+                      />
+                      <circle
+                        cx={iman.ex}
+                        cy={iman.ey}
+                        r={5}
+                        fill={iman.etiqueta === "No" ? "#f87171" : "#d7ff3f"}
+                      />
+                    </g>
+                  ) : null}
 
                   {/* Línea viva mientras se conecta un nodo con otro */}
                   {conectando ? (
@@ -1008,12 +1395,16 @@ export function EditorVisualFlujo() {
                   const esCondicion = n.plantilla === "condicion";
                   const iconoApp = n.config?.iconoApp;
                   const esDestinoValido = conectando !== null && conectando.desdeId !== n.id && !esDisparador;
+                  const estaImantado = iman?.haciaId === n.id;
+                  const fueRecienUnido = recienUnidoId === n.id;
                   const clases = [
                     estilos.nodo,
                     esDisparador ? estilos.nodoDisparador : "",
                     n.id === seleccionado ? estilos.nodoSeleccionado : "",
                     n.id === activoId ? estilos.nodoActivo : "",
                     esDestinoValido ? estilos.nodoDestino : "",
+                    estaImantado ? estilos.nodoImantado : "",
+                    fueRecienUnido ? estilos.nodoRecienUnido : "",
                   ].join(" ");
                   return (
                     <div
@@ -1036,9 +1427,18 @@ export function EditorVisualFlujo() {
                         }
                       }}
                     >
+                      {estaImantado ? (
+                        <span className={estilos.insigniaIman}>
+                          Soltar para unir{iman?.etiqueta ? ` · ${iman.etiqueta}` : ""}
+                        </span>
+                      ) : null}
                       {!esDisparador ? (
                         <span
-                          className={[estilos.puerto, estilos.puertoArriba, esDestinoValido ? estilos.puertoDestino : ""].join(" ")}
+                          className={[
+                            estilos.puerto,
+                            estilos.puertoArriba,
+                            esDestinoValido || estaImantado ? estilos.puertoDestino : "",
+                          ].join(" ")}
                           title="Entrada del nodo"
                         />
                       ) : null}
@@ -1088,16 +1488,21 @@ export function EditorVisualFlujo() {
                   );
                 })}
 
-                {/* Botones "+" de hojas normales (abren menú de selección de nodo) */}
+                {/* Botones "+" de hojas normales (abren menú de selección de nodo y sirven de imán al arrastrar cajas) */}
                 {hojas.map((h) => {
                   const x = h.x + ANCHO_NODO / 2 - 14;
                   const y = h.y + ALTO_NODO + 36;
                   const abierto = menuMas?.desdeId === h.id && !menuMas.etiqueta;
+                  const imantado = iman?.desdeId === h.id && !iman.etiqueta;
                   return (
                     <button
                       key={`mas-${h.id}`}
                       type="button"
-                      className={[estilos.anadirNodo, abierto ? estilos.anadirNodoActivo : ""].join(" ")}
+                      className={[
+                        estilos.anadirNodo,
+                        abierto ? estilos.anadirNodoActivo : "",
+                        imantado ? estilos.anadirNodoIman : "",
+                      ].join(" ")}
                       style={{ left: x, top: y }}
                       title={`Elegir qué nodo añadir después de ${h.titulo}`}
                       aria-label={`Elegir nodo para añadir después de ${h.titulo}`}
@@ -1116,6 +1521,7 @@ export function EditorVisualFlujo() {
                   const x = r.ex - 14;
                   const y = r.ey;
                   const abierto = menuMas?.desdeId === r.nodo.id && menuMas.etiqueta === r.etiqueta;
+                  const imantado = iman?.desdeId === r.nodo.id && iman.etiqueta === r.etiqueta;
                   return (
                     <button
                       key={`mas-cond-${r.nodo.id}-${r.etiqueta}`}
@@ -1124,6 +1530,7 @@ export function EditorVisualFlujo() {
                         estilos.anadirNodo,
                         r.etiqueta === "Sí" ? estilos.anadirNodoSi : estilos.anadirNodoNo,
                         abierto ? estilos.anadirNodoActivo : "",
+                        imantado ? estilos.anadirNodoIman : "",
                       ].join(" ")}
                       style={{ left: x, top: y }}
                       title={`Elegir nodo para la rama «${r.etiqueta}»`}
@@ -1252,6 +1659,16 @@ export function EditorVisualFlujo() {
                   ) : (
                     <>
                       <div className={estilos.gestosLista} role="radiogroup" aria-label="Gestos y comandos de voz">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={gestoId === ""}
+                          className={[estilos.gestoChip, gestoId === "" ? estilos.gestoChipActivo : ""].join(" ")}
+                          onClick={() => seleccionarGestoEnFlujo("")}
+                        >
+                          <Icon nombre="flujos" tamano={14} />
+                          <span>Sin asignar (reutilizable)</span>
+                        </button>
                         {comandosVoz.map((c) => {
                           const activo = c.id === gestoId;
                           return (

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Response, status
+from fastapi import APIRouter, Header, Response, WebSocket, WebSocketDisconnect, status
 
 from backend.core.errors import ErrorApi
 from backend.core.schemas import (
@@ -29,6 +29,7 @@ from backend.lsc import (
     practicar,
     reconocer,
     repositorio,
+    stt_vosk,
     voz,
 )
 
@@ -101,3 +102,43 @@ def get_referencia(id: UUID) -> Secuencia:
     if not grabaciones:
         raise ErrorApi("sena_no_encontrada", "No encontramos esa seña", 404)
     return grabaciones[0]
+
+
+@router.websocket("/voz/escuchar")
+async def ws_escuchar_voz(websocket: WebSocket) -> None:
+    """Recibe audio PCM 16 kHz Int16 mono desde el micrófono y devuelve transcripción offline en vivo con Vosk."""
+    await websocket.accept()
+    try:
+        reconocedor = stt_vosk.crear_reconocedor(16000)
+    except Exception as exc:  # noqa: BLE001
+        await websocket.send_json({"tipo": "error", "mensaje": str(exc)})
+        await websocket.close()
+        return
+
+    await websocket.send_json({"tipo": "listo", "motor": "vosk-es"})
+    ultimo_parcial = ""
+    try:
+        while True:
+            mensaje = await websocket.receive()
+            if mensaje.get("type") == "websocket.disconnect":
+                break
+            datos = mensaje.get("bytes")
+            if datos:
+                if reconocedor.AcceptWaveform(datos):
+                    texto = stt_vosk.extraer_texto(reconocedor.Result(), "text")
+                    ultimo_parcial = ""
+                    if texto:
+                        await websocket.send_json({"tipo": "final", "texto": texto})
+                else:
+                    parcial = stt_vosk.extraer_texto(reconocedor.PartialResult(), "partial")
+                    if parcial and parcial != ultimo_parcial:
+                        ultimo_parcial = parcial
+                        await websocket.send_json({"tipo": "parcial", "texto": parcial})
+            elif mensaje.get("text"):
+                if "reiniciar" in mensaje["text"]:
+                    reconocedor.Reset()
+                    ultimo_parcial = ""
+    except WebSocketDisconnect:
+        pass
+    except Exception:  # noqa: BLE001
+        pass

@@ -1,8 +1,158 @@
 /* Tarea 5 · spec frontend-app · estructura general (menú lateral 232 px + contenido) y encabezado de página. */
-.app {
+.marcoApp {
   display: flex;
+  flex-direction: column;
   height: 100%;
   background: var(--color-bg);
+  overflow: hidden;
+}
+.app {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--color-bg);
+}
+
+/* ---------- Barra de ventana personalizada (Tauri frameless) ---------- */
+.barraVentana {
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-left: 14px;
+  background: #09090c;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 200;
+}
+.barraMarca {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-accent);
+  pointer-events: none;
+}
+.barraTitulo {
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+.barraInsignia {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(215, 255, 63, 0.12);
+  color: var(--color-accent);
+}
+.barraControles {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+}
+.barraBoton {
+  width: 46px;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--color-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 60ms ease, color 60ms ease;
+}
+.barraBoton:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+.barraCerrar:hover {
+  background: #e11d48;
+  color: #fff;
+}
+
+/* ---------- Splash de arranque ---------- */
+.splash {
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 40%, rgba(215, 255, 63, 0.08), transparent 55%), var(--color-bg);
+  padding: 32px;
+}
+.splashTarjeta {
+  width: 100%;
+  max-width: 380px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+.splashLogo {
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  background: rgba(215, 255, 63, 0.1);
+  border: 1px solid rgba(215, 255, 63, 0.25);
+  color: var(--color-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: pulsoSplash 1.6s ease-in-out infinite;
+}
+@keyframes pulsoSplash {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(215, 255, 63, 0.25);
+  }
+  50% {
+    transform: scale(1.04);
+    box-shadow: 0 0 28px 4px rgba(215, 255, 63, 0.14);
+  }
+}
+.splashTitulo {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: 26px;
+  letter-spacing: -0.02em;
+  text-transform: uppercase;
+  color: var(--color-text);
+  margin: 0;
+}
+.splashSubtitulo {
+  font-size: 13px;
+  color: var(--color-text-2);
+  margin: 0;
+  line-height: 1.45;
+}
+.splashBarra {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 6px;
+}
+.splashProgreso {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-accent);
+  transition: width 350ms ease;
+}
+.splashAcciones {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
 }
 .principal {
   position: relative;
@@ -13,6 +163,7 @@
   overflow-x: hidden;
 }
 .vistaRuta {
+  height: 100%;
   min-height: 100%;
   display: flex;
   flex-direction: column;

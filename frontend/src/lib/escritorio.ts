@@ -13,13 +13,19 @@ declare global {
   }
 }
 
+export interface SeguridadAtajo {
+  confirmar: boolean;
+  sostener: boolean;
+  confianza: number; // 50..99
+}
+
 export type AccionEscritorio =
-  | { tipo: "aplicacion"; aplicacion: string; nombreApp: string; argumentos: string; icono?: string | null }
-  | { tipo: "navegador"; navegador: string; urls: string[]; ventanaNueva: boolean; incognito: boolean }
-  | { tipo: "teclado"; combinacion: string }
-  | { tipo: "texto"; texto: string }
-  | { tipo: "comando"; comando: string }
-  | { tipo: "flujo"; nombre: string; flujo: EstadoFlujo };
+  | { tipo: "aplicacion"; aplicacion: string; nombreApp: string; argumentos: string; icono?: string | null; seguridad?: SeguridadAtajo }
+  | { tipo: "navegador"; navegador: string; urls: string[]; ventanaNueva: boolean; incognito: boolean; seguridad?: SeguridadAtajo }
+  | { tipo: "teclado"; combinacion: string; seguridad?: SeguridadAtajo }
+  | { tipo: "texto"; texto: string; seguridad?: SeguridadAtajo }
+  | { tipo: "comando"; comando: string; seguridad?: SeguridadAtajo }
+  | { tipo: "flujo"; nombre: string; flujoId?: string | null; flujo: EstadoFlujo; seguridad?: SeguridadAtajo };
 
 export interface AppInstalada {
   id: string;
@@ -216,6 +222,86 @@ export async function detenerEscuchaVozWindows(): Promise<void> {
   const invoke = obtenerInvoke();
   if (!invoke) return;
   await invoke("detener_escucha_voz_windows").catch(() => undefined);
+}
+
+export async function ventanaMinimizar(): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("ventana_minimizar").catch(() => undefined);
+}
+
+export async function ventanaAlternarMaximizar(): Promise<boolean> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return false;
+  return invoke<boolean>("ventana_alternar_maximizar").catch(() => false);
+}
+
+export async function ventanaEstaMaximizada(): Promise<boolean> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return false;
+  return invoke<boolean>("ventana_esta_maximizada").catch(() => false);
+}
+
+export async function ventanaCerrar(): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("ventana_cerrar").catch(() => undefined);
+}
+
+export async function ventanaIniciarArrastre(): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("ventana_iniciar_arrastre").catch(() => undefined);
+}
+
+/** Muestra un cartel flotante TopMost (encima de todas las ventanas de Windows) sin robar foco. */
+export async function mostrarTextoFlotanteEscritorio(
+  titulo: string,
+  texto: string,
+  duracionMs = 4200,
+): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("mostrar_texto_flotante_windows", { titulo, texto, duracionMs }).catch(() => undefined);
+}
+
+/** Muestra una ventana flotante TopMost encima de todo el PC para confirmar o cancelar antes de ejecutar. */
+export async function confirmarFlotanteEscritorio(
+  titulo: string,
+  detalle: string,
+  segundos = 4,
+): Promise<boolean> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return true;
+  return invoke<boolean>("confirmar_flotante_windows", { titulo, detalle, segundos }).catch(() => false);
+}
+
+export async function leerAtajosGlobalesWindows(): Promise<string[]> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return [];
+  return invoke<string[]>("leer_atajos_globales_windows").catch(() => []);
+}
+
+export async function configurarAtajosGlobalesWindows(hotkeys: {
+  escucha: string;
+  voz: string;
+  camara: string;
+}): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("configurar_atajos_globales_windows", hotkeys).catch(() => undefined);
+}
+
+export async function obtenerAutoinicioWindows(): Promise<boolean> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return false;
+  return invoke<boolean>("obtener_autoinicio_windows").catch(() => false);
+}
+
+export async function configurarAutoinicioWindows(habilitar: boolean): Promise<boolean> {
+  const invoke = obtenerInvoke();
+  if (!invoke) throw new Error("El auto-inicio requiere la app de escritorio Señas Vivas.");
+  return invoke<boolean>("configurar_autoinicio_windows", { habilitar });
 }
 
 export async function ejecutarAccionEscritorio(accion: AccionEscritorio): Promise<string> {

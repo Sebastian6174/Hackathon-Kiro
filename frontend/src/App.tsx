@@ -8,6 +8,7 @@ import { Atajos } from "./pages/Atajos";
 import { Biblioteca } from "./pages/Biblioteca";
 import { EditorFlujo } from "./pages/EditorFlujo";
 import { EditorVisualFlujo } from "./pages/EditorVisualFlujo";
+import { HistorialAtajos } from "./pages/HistorialAtajos";
 import { NuevoAtajo } from "./pages/NuevoAtajo";
 import { RegistrarSena } from "./pages/RegistrarSena";
 import { Traducir } from "./pages/Traducir";
@@ -24,6 +25,7 @@ export default function App() {
               <Route path="registrar" element={<RegistrarSena />} />
               <Route path="biblioteca" element={<Biblioteca />} />
               <Route path="atajos" element={<Atajos />} />
+              <Route path="atajos/historial" element={<HistorialAtajos />} />
               <Route path="atajos/nuevo/:tipo" element={<NuevoAtajo />} />
               <Route path="atajos/:id/flujo" element={<EditorFlujo />} />
               <Route path="flujos" element={<EditorVisualFlujo />} />

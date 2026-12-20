@@ -39,6 +39,7 @@ class Configuracion:
     umbral_accion: float = 0.85
     encoder_path: Path = Path("ml/modelos/encoder.pt")
     letras_path: Path = Path("ml/modelos/letras.joblib")
+    vosk_model_path: Path = Path("ml/modelos/vosk-model-small-es-0.42")
     cuadros_estables: int = 8
     data_dir: Path = Path("backend/data")
     cors_origenes: tuple[str, ...] = field(default=("http://localhost:5173",))
@@ -65,6 +66,7 @@ def cargar_config() -> Configuracion:
         umbral_accion=_numero("UMBRAL_ACCION", base.umbral_accion),
         encoder_path=Path(_texto("ENCODER_PATH", str(base.encoder_path))),
         letras_path=Path(_texto("LETRAS_PATH", str(base.letras_path))),
+        vosk_model_path=Path(_texto("VOSK_MODEL_PATH", str(base.vosk_model_path))),
         cuadros_estables=_entero("CUADROS_ESTABLES", base.cuadros_estables),
         data_dir=Path(_texto("DATA_DIR", str(base.data_dir))),
         cors_origenes=tuple(o.strip() for o in origenes.split(",") if o.strip()),

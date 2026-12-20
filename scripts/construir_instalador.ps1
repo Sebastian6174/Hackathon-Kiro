@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
@@ -29,7 +29,10 @@ python -m PyInstaller `
     --paths $raiz `
     --add-data "$(Join-Path $raiz 'ml\modelos\encoder.pt');ml\modelos" `
     --add-data "$(Join-Path $raiz 'ml\modelos\letras.joblib');ml\modelos" `
+    --add-data "$(Join-Path $raiz 'ml\modelos\vosk-model-small-es-0.42');ml\modelos\vosk-model-small-es-0.42" `
     --add-data "$(Join-Path $raiz 'backend\lsc\prompts\glosas_a_frase.md');backend\lsc\prompts" `
+    --collect-binaries "vosk" `
+    --hidden-import "vosk" `
     --hidden-import "backend.main" `
     --hidden-import "backend.playground.router" `
     --hidden-import "ml.modelo" `

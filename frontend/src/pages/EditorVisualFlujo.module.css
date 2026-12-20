@@ -2,17 +2,23 @@
 .pagina {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  min-height: 760px;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 .barra {
+  position: sticky;
+  top: 0;
+  z-index: 40;
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 68px;
+  min-height: 64px;
   padding: 10px 24px;
   flex-shrink: 0;
   flex-wrap: wrap;
+  background: var(--color-bg);
+  border-bottom: 1px solid var(--color-line);
 }
 .titulo {
   display: flex;
@@ -81,13 +87,110 @@
 .acciones {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 10px;
+}
+.menuFlujosAncla {
+  position: relative;
+}
+.menuFlujos {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 310px;
+  max-height: 380px;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line-strong);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  z-index: 60;
+}
+.menuFlujosCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 6px;
+  border-bottom: 1px solid var(--color-line);
+}
+.enBlancoPeq {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transition: opacity 50ms ease;
+}
+.enBlancoPeq:hover {
+  opacity: 0.88;
+}
+.menuFlujosVacio {
+  font-size: 12px;
+  color: var(--color-text-3);
+  padding: 12px 6px;
+  margin: 0;
+}
+.flujoGuardadoFila {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  transition: background-color 50ms ease, border-color 50ms ease;
+}
+.flujoGuardadoFila:hover {
+  background: rgba(255, 255, 255, 0.07);
+}
+.flujoGuardadoActivo {
+  border-color: rgba(215, 255, 63, 0.4);
+  background: rgba(215, 255, 63, 0.08);
+}
+.flujoGuardadoBtn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.flujoGuardadoNombre {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flujoGuardadoMeta {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+.flujoGuardadoBorrar {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-3);
+  transition: background-color 50ms ease, color 50ms ease;
+}
+.flujoGuardadoBorrar:hover {
+  background: rgba(239, 68, 68, 0.16);
+  color: #f87171;
 }
 .editor {
   flex: 1 1 0;
   display: flex;
   min-height: 0;
-  border-top: 1px solid var(--color-line);
 }
 
 /* ---------- Paleta ---------- */
@@ -877,4 +980,71 @@
 .areaUrl:focus {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-accent-soft);
+}
+
+/* ---------- Animación de unión magnética al acercar una caja al "+" de otra ---------- */
+@keyframes flujoIman {
+  from {
+    stroke-dashoffset: 28;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pulsoIman {
+  0%, 100% {
+    transform: scale(1.25);
+    box-shadow: 0 0 0 4px rgba(215, 255, 63, 0.24), 0 0 18px rgba(215, 255, 63, 0.5);
+  }
+  50% {
+    transform: scale(1.38);
+    box-shadow: 0 0 0 8px rgba(215, 255, 63, 0.12), 0 0 26px rgba(215, 255, 63, 0.72);
+  }
+}
+@keyframes destelloUnion {
+  0% {
+    transform: scale(1.04);
+    box-shadow: 0 0 0 6px rgba(215, 255, 63, 0.45), 0 0 28px rgba(215, 255, 63, 0.55);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(215, 255, 63, 0);
+  }
+}
+.lineaIman {
+  animation: flujoIman 0.45s linear infinite;
+}
+.lineaRecienUnida {
+  filter: drop-shadow(0 0 6px rgba(215, 255, 63, 0.75));
+  transition: stroke 350ms ease, filter 350ms ease;
+}
+.anadirNodoIman {
+  background: var(--color-accent) !important;
+  color: var(--color-on-accent) !important;
+  border-color: var(--color-accent) !important;
+  animation: pulsoIman 0.75s ease-in-out infinite;
+  z-index: 15;
+}
+.nodoImantado {
+  border-color: var(--color-accent) !important;
+  box-shadow: 0 0 0 3px rgba(215, 255, 63, 0.22), 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+}
+.nodoRecienUnido {
+  animation: destelloUnion 0.52s cubic-bezier(0.22, 1, 0.36, 1);
+  border-color: var(--color-accent) !important;
+}
+.insigniaIman {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }

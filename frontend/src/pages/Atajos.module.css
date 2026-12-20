@@ -456,3 +456,409 @@
   font-size: 12px;
   color: var(--color-text-3);
 }
+
+/* ---------- Tarjetas switch de Escucha (Cámara y Voz) ---------- */
+.tarjetaControl {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 70ms ease, background-color 70ms ease, box-shadow 70ms ease;
+}
+.tarjetaControl:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-2);
+}
+.tarjetaControlActiva {
+  border-color: rgba(215, 255, 63, 0.42);
+  background: rgba(215, 255, 63, 0.06);
+  box-shadow: 0 0 0 1px rgba(215, 255, 63, 0.12) inset;
+}
+.tarjetaControlIzq {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.tarjetaControlIcono {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 70ms ease, color 70ms ease;
+}
+.tarjetaControlActiva .tarjetaControlIcono {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.tarjetaControlTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.tarjetaControlTitulo {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+  line-height: 1.2;
+}
+.tarjetaControlEstado {
+  font-size: 11px;
+  color: var(--color-text-3);
+  line-height: 1.25;
+}
+.tarjetaControlActiva .tarjetaControlEstado {
+  color: var(--color-accent);
+}
+
+/* ---------- Medidor en vivo de micrófono ---------- */
+.medidorCaja {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-line);
+}
+.medidorCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+.medidorPista {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.medidorRelleno {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #a7e82a, var(--color-accent));
+  transition: width 70ms linear;
+}
+.textoTranscripcion {
+  font-size: 12px;
+  color: var(--color-text-soft);
+  line-height: 1.4;
+  margin: 0;
+}
+.confirmarAcciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.cabeceraBotones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.desvincularBoton {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-3);
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  transition: color 60ms ease, border-color 60ms ease, background-color 60ms ease;
+}
+.desvincularBoton:hover {
+  color: var(--color-text);
+  border-color: var(--color-line-strong);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* ---------- Bloques secundarios en la columna principal (Flujos guardados + Actividad) ---------- */
+.bloqueSecundario {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.bloqueCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bloqueSubtitulo {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.bloqueContador {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+.flujosGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.flujoTarjeta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  flex-wrap: wrap;
+}
+.flujoTarjetaInfo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.flujoTarjetaIcono {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: rgba(215, 255, 63, 0.1);
+  color: var(--color-accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.flujoTarjetaTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.flujoTarjetaNombre {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.flujoTarjetaMeta {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+.flujoTarjetaAcciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.asignarSelect {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+}
+.asignarSelect:hover,
+.asignarSelect:focus {
+  border-color: var(--color-accent);
+}
+.historialGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.registroTarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.registroCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.registroHora {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+
+/* ---------- Resumen compacto de Seguridad + Ventana modal ---------- */
+.resumenSeguridadBtn {
+  margin-top: 6px;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-line);
+  color: var(--color-text-2);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 60ms ease, background-color 60ms ease;
+}
+.resumenSeguridadBtn:hover {
+  border-color: var(--color-line-strong);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--color-text);
+}
+.resumenSeguridadIzq {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}
+.resumenSeguridadTags {
+  font-size: 11px;
+  color: var(--color-accent);
+  font-weight: 600;
+}
+.modalFondo {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  background: rgba(0, 0, 0, 0.68);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.modalTarjeta {
+  width: 100%;
+  max-width: 460px;
+  border-radius: 20px;
+  background: #141418;
+  border: 1px solid var(--color-line-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.modalCabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.modalTitulo {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--color-text);
+}
+.modalCuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.opcionTitulo {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.opcionDesc {
+  font-size: 11.5px;
+  color: var(--color-text-3);
+  margin-top: 2px;
+  line-height: 1.35;
+  max-width: 310px;
+}
+.modalPie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-line);
+}
+.modalNota {
+  font-size: 11px;
+  color: var(--color-text-3);
+}
+
+/* ---------- Botones compactos de fila (3 acciones limpias: Oír/Ver pose, Editar, Eliminar) ---------- */
+.filaAccionesPeq {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.accionPeq {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  transition: background-color 50ms ease, border-color 50ms ease, color 50ms ease;
+}
+.accionPeq:hover {
+  background: var(--color-surface-2);
+  border-color: var(--color-line-strong);
+  color: var(--color-text);
+}
+.accionPeqActiva {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.accionPeqActiva:hover {
+  background: var(--color-accent);
+  border-color: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.borrarBotonPeq {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-3);
+  border: 1px solid var(--color-line);
+  background: transparent;
+  transition: background-color 50ms ease, border-color 50ms ease, color 50ms ease;
+}
+.borrarBotonPeq:hover {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #f87171;
+}

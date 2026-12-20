@@ -1003,12 +1003,726 @@ fn detener_backend_embebido() {
     }
 }
 
+#[tauri::command]
+fn ventana_minimizar(window: tauri::Window) -> Result<(), String> {
+    window.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ventana_alternar_maximizar(window: tauri::Window) -> Result<bool, String> {
+    let max = window.is_maximized().map_err(|e| e.to_string())?;
+    if max {
+        window.unmaximize().map_err(|e| e.to_string())?;
+        Ok(false)
+    } else {
+        window.maximize().map_err(|e| e.to_string())?;
+        Ok(true)
+    }
+}
+
+#[tauri::command]
+fn ventana_esta_maximizada(window: tauri::Window) -> Result<bool, String> {
+    window.is_maximized().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ventana_cerrar(window: tauri::Window) -> Result<(), String> {
+    detener_escucha_interna();
+    detener_backend_embebido();
+    window.close().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn ventana_iniciar_arrastre(window: tauri::Window) -> Result<(), String> {
+    window.start_dragging().map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "windows")]
+const SCRIPT_OVERLAY_TEXTO: &str = r#"
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @"
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public static class DpiTextHelper {
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDPIAware();
+
+    public static void EnableHiDpi() {
+        try {
+            if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) {
+                SetProcessDPIAware();
+            }
+        } catch {
+            try { SetProcessDPIAware(); } catch {}
+        }
+    }
+}
+
+public class NoFocusHudForm : Form {
+    public NoFocusHudForm() {
+        this.DoubleBuffered = true;
+    }
+    protected override bool ShowWithoutActivation { get { return true; } }
+    protected override CreateParams CreateParams {
+        get {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x08000000 | 0x00000008 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+            return cp;
+        }
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (Pen p = new Pen(Color.FromArgb(62, 62, 74), 1)) {
+            e.Graphics.DrawRectangle(p, 0, 0, this.Width - 1, this.Height - 1);
+        }
+    }
+}
+"@ -ReferencedAssemblies System.Windows.Forms,System.Drawing
+
+[DpiTextHelper]::EnableHiDpi()
+[System.Windows.Forms.Application]::EnableVisualStyles()
+[System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false)
+
+$titulo = if ($env:SENAS_OV_TITULO) { $env:SENAS_OV_TITULO } else { "SEÑAS VIVAS" }
+$texto = if ($env:SENAS_OV_TEXTO) { $env:SENAS_OV_TEXTO } else { "" }
+$ms = 4200
+if ($env:SENAS_OV_MS) { [void][int]::TryParse($env:SENAS_OV_MS, [ref]$ms) }
+if ($ms -lt 1500) { $ms = 1500 }
+
+$form = New-Object NoFocusHudForm
+$g = $form.CreateGraphics()
+$scale = [math]::Max(1.0, ($g.DpiX / 96.0))
+$g.Dispose()
+function S([int]$px) { return [int][math]::Round($px * $scale) }
+
+$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+$form.TopMost = $true
+$form.ShowInTaskbar = $false
+$form.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 22)
+$form.Opacity = 0.97
+
+$ancho = S 540
+$alto = S 96
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$form.Size = New-Object System.Drawing.Size($ancho, $alto)
+$form.Location = New-Object System.Drawing.Point([int]($area.Left + ($area.Width - $ancho) / 2), [int]($area.Bottom - $alto - (S 32)))
+
+$borde = New-Object System.Windows.Forms.Panel
+$borde.Dock = [System.Windows.Forms.DockStyle]::Left
+$borde.Width = S 5
+$borde.BackColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
+$form.Controls.Add($borde)
+
+$lblTit = New-Object System.Windows.Forms.Label
+$lblTit.Text = $titulo.ToUpperInvariant()
+$lblTit.ForeColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
+$lblTit.Font = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
+$lblTit.Location = New-Object System.Drawing.Point((S 22), (S 14))
+$lblTit.Size = New-Object System.Drawing.Size(($ancho - (S 38)), (S 18))
+$lblTit.UseCompatibleTextRendering = $false
+$form.Controls.Add($lblTit)
+
+$lblTxt = New-Object System.Windows.Forms.Label
+$lblTxt.Text = $texto
+$lblTxt.ForeColor = [System.Drawing.Color]::White
+$lblTxt.Font = New-Object System.Drawing.Font("Segoe UI", 12.5, [System.Drawing.FontStyle]::Bold)
+$lblTxt.Location = New-Object System.Drawing.Point((S 22), (S 36))
+$lblTxt.Size = New-Object System.Drawing.Size(($ancho - (S 38)), (S 46))
+$lblTxt.AutoEllipsis = $true
+$lblTxt.UseCompatibleTextRendering = $false
+$form.Controls.Add($lblTxt)
+
+$cerrar = { $form.Close() }
+$form.Add_Click($cerrar)
+$lblTit.Add_Click($cerrar)
+$lblTxt.Add_Click($cerrar)
+
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = $ms
+$timer.Add_Tick({ $timer.Stop(); $form.Close() })
+$timer.Start()
+
+[System.Windows.Forms.Application]::Run($form)
+"#;
+
+#[cfg(target_os = "windows")]
+const SCRIPT_OVERLAY_CONFIRMAR: &str = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+Add-Type -TypeDefinition @"
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+public static class DpiConfirmHelper {
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    public static void EnableHiDpi() {
+        try {
+            if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) {
+                SetProcessDPIAware();
+            }
+        } catch {
+            try { SetProcessDPIAware(); } catch {}
+        }
+    }
+}
+
+public class ConfirmTopForm : Form {
+    public ConfirmTopForm() {
+        this.DoubleBuffered = true;
+    }
+    protected override CreateParams CreateParams {
+        get {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x00000008 | 0x00000080; // WS_EX_TOPMOST | WS_EX_TOOLWINDOW
+            return cp;
+        }
+    }
+    protected override void OnPaint(PaintEventArgs e) {
+        base.OnPaint(e);
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (Pen p = new Pen(Color.FromArgb(66, 66, 78), 1)) {
+            e.Graphics.DrawRectangle(p, 0, 0, this.Width - 1, this.Height - 1);
+        }
+    }
+}
+"@ -ReferencedAssemblies System.Windows.Forms,System.Drawing
+
+[DpiConfirmHelper]::EnableHiDpi()
+[System.Windows.Forms.Application]::EnableVisualStyles()
+[System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false)
+
+$titulo = if ($env:SENAS_OV_TITULO) { $env:SENAS_OV_TITULO } else { "Confirmar flujo" }
+$detalle = if ($env:SENAS_OV_TEXTO) { $env:SENAS_OV_TEXTO } else { "¿Ejecutar acción?" }
+$restantes = 4
+if ($env:SENAS_OV_SEGUNDOS) { [void][int]::TryParse($env:SENAS_OV_SEGUNDOS, [ref]$restantes) }
+if ($restantes -lt 1) { $restantes = 3 }
+
+$form = New-Object ConfirmTopForm
+$g = $form.CreateGraphics()
+$scale = [math]::Max(1.0, ($g.DpiX / 96.0))
+$g.Dispose()
+function S([int]$px) { return [int][math]::Round($px * $scale) }
+
+$form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::None
+$form.StartPosition = [System.Windows.Forms.FormStartPosition]::Manual
+$form.TopMost = $true
+$form.ShowInTaskbar = $false
+$form.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 22)
+$form.Opacity = 0.98
+$form.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+
+$ancho = S 560
+$alto = S 132
+$area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+$form.Size = New-Object System.Drawing.Size($ancho, $alto)
+$form.Location = New-Object System.Drawing.Point([int]($area.Left + ($area.Width - $ancho) / 2), [int]($area.Bottom - $alto - (S 36)))
+
+$borde = New-Object System.Windows.Forms.Panel
+$borde.Dock = [System.Windows.Forms.DockStyle]::Left
+$borde.Width = S 5
+$borde.BackColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
+$form.Controls.Add($borde)
+
+$lblTit = New-Object System.Windows.Forms.Label
+$lblTit.Text = ("SEÑAS VIVAS · " + $titulo).ToUpperInvariant()
+$lblTit.ForeColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
+$lblTit.Font = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
+$lblTit.Location = New-Object System.Drawing.Point((S 22), (S 14))
+$lblTit.Size = New-Object System.Drawing.Size(($ancho - (S 38)), (S 18))
+$lblTit.UseCompatibleTextRendering = $false
+$form.Controls.Add($lblTit)
+
+$lblMsg = New-Object System.Windows.Forms.Label
+$lblMsg.Text = "$detalle · Inicia en $restantes s"
+$lblMsg.ForeColor = [System.Drawing.Color]::White
+$lblMsg.Font = New-Object System.Drawing.Font("Segoe UI", 11.5, [System.Drawing.FontStyle]::Bold)
+$lblMsg.Location = New-Object System.Drawing.Point((S 22), (S 38))
+$lblMsg.Size = New-Object System.Drawing.Size(($ancho - (S 38)), (S 28))
+$lblMsg.AutoEllipsis = $true
+$lblMsg.UseCompatibleTextRendering = $false
+$form.Controls.Add($lblMsg)
+
+$timer = New-Object System.Windows.Forms.Timer
+$timer.Interval = 1000
+
+$btnOk = New-Object System.Windows.Forms.Button
+$btnOk.Text = "Ejecutar ahora (Enter)"
+$btnOk.DialogResult = [System.Windows.Forms.DialogResult]::OK
+$btnOk.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$btnOk.FlatAppearance.BorderSize = 0
+$btnOk.BackColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
+$btnOk.ForeColor = [System.Drawing.Color]::FromArgb(14, 14, 17)
+$btnOk.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+$btnOk.Location = New-Object System.Drawing.Point((S 22), (S 78))
+$btnOk.Size = New-Object System.Drawing.Size((S 196), (S 36))
+$btnOk.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnOk.UseCompatibleTextRendering = $false
+$btnOk.Add_Click({ $timer.Stop() })
+$form.Controls.Add($btnOk)
+
+$btnCancelar = New-Object System.Windows.Forms.Button
+$btnCancelar.Text = "Cancelar (Esc)"
+$btnCancelar.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+$btnCancelar.FlatStyle = [System.Windows.Forms.FlatStyle]::Flat
+$btnCancelar.FlatAppearance.BorderColor = [System.Drawing.Color]::FromArgb(84, 84, 96)
+$btnCancelar.FlatAppearance.BorderSize = 1
+$btnCancelar.BackColor = [System.Drawing.Color]::FromArgb(30, 30, 36)
+$btnCancelar.ForeColor = [System.Drawing.Color]::White
+$btnCancelar.Font = New-Object System.Drawing.Font("Segoe UI", 9.5, [System.Drawing.FontStyle]::Bold)
+$btnCancelar.Location = New-Object System.Drawing.Point((S 228), (S 78))
+$btnCancelar.Size = New-Object System.Drawing.Size((S 148), (S 36))
+$btnCancelar.Cursor = [System.Windows.Forms.Cursors]::Hand
+$btnCancelar.UseCompatibleTextRendering = $false
+$btnCancelar.Add_Click({ $timer.Stop() })
+$form.Controls.Add($btnCancelar)
+
+$form.AcceptButton = $btnOk
+$form.CancelButton = $btnCancelar
+$form.KeyPreview = $true
+$form.Add_KeyDown({
+    if ($_.KeyCode -eq [System.Windows.Forms.Keys]::Escape) {
+        $_.Handled = $true
+        $timer.Stop()
+        $form.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+        $form.Close()
+    } elseif ($_.KeyCode -eq [System.Windows.Forms.Keys]::Enter) {
+        $_.Handled = $true
+        $timer.Stop()
+        $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $form.Close()
+    }
+})
+$form.Add_Shown({
+    $form.Activate()
+    [void][DpiConfirmHelper]::SetForegroundWindow($form.Handle)
+    $btnOk.Focus()
+})
+
+$timer.Add_Tick({
+    $script:restantes--
+    if ($script:restantes -le 0) {
+        $timer.Stop()
+        $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
+        $form.Close()
+    } else {
+        $lblMsg.Text = "$detalle · Inicia en $($script:restantes) s"
+    }
+})
+$timer.Start()
+
+$resultado = $form.ShowDialog()
+$timer.Stop()
+if ($resultado -eq [System.Windows.Forms.DialogResult]::OK) {
+    Write-Output "ejecutar"
+} else {
+    Write-Output "cancelar"
+}
+"#;
+
+#[tauri::command]
+fn mostrar_texto_flotante_windows(
+    titulo: String,
+    texto: String,
+    duracion_ms: Option<u32>,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        let ms = duracion_ms.unwrap_or(4200).clamp(1500, 12000);
+        Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .env("SENAS_OV_TITULO", titulo)
+            .env("SENAS_OV_TEXTO", texto)
+            .env("SENAS_OV_MS", ms.to_string())
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                SCRIPT_OVERLAY_TEXTO,
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|e| format!("No se pudo mostrar el texto flotante: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (titulo, texto, duracion_ms);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+async fn confirmar_flotante_windows(
+    titulo: String,
+    detalle: String,
+    segundos: Option<u32>,
+) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let seg = segundos.unwrap_or(4).clamp(2, 15);
+        tauri::async_runtime::spawn_blocking(move || {
+            let salida = Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .env("SENAS_OV_TITULO", titulo)
+                .env("SENAS_OV_TEXTO", detalle)
+                .env("SENAS_OV_SEGUNDOS", seg.to_string())
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    SCRIPT_OVERLAY_CONFIRMAR,
+                ])
+                .output()
+                .map_err(|e| format!("No se pudo mostrar la confirmación flotante: {e}"))?;
+            let stdout = String::from_utf8_lossy(&salida.stdout);
+            let ultima = stdout
+                .lines()
+                .rev()
+                .map(str::trim)
+                .find(|l| !l.is_empty())
+                .unwrap_or("cancelar")
+                .to_lowercase();
+            Ok(ultima == "ejecutar")
+        })
+        .await
+        .map_err(|e| format!("Error en confirmación flotante: {e}"))?
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (titulo, detalle, segundos);
+        Ok(true)
+    }
+}
+
+#[cfg(target_os = "windows")]
+mod hotkeys_windows {
+    use std::collections::VecDeque;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Mutex, OnceLock};
+
+    const MOD_ALT: u32 = 0x0001;
+    const MOD_CONTROL: u32 = 0x0002;
+    const MOD_SHIFT: u32 = 0x0004;
+    const MOD_NOREPEAT: u32 = 0x4000;
+    const WM_HOTKEY: u32 = 0x0312;
+    const WM_APP_RECARGAR: u32 = 0x8001;
+
+    #[derive(Clone, Debug)]
+    pub struct ConfigHotkeys {
+        pub escucha: String,
+        pub voz: String,
+        pub camara: String,
+    }
+
+    impl Default for ConfigHotkeys {
+        fn default() -> Self {
+            Self {
+                escucha: "Ctrl + Alt + E".to_string(),
+                voz: "Ctrl + Alt + V".to_string(),
+                camara: "Ctrl + Alt + G".to_string(),
+            }
+        }
+    }
+
+    #[repr(C)]
+    struct Point {
+        x: i32,
+        y: i32,
+    }
+
+    #[repr(C)]
+    struct Msg {
+        hwnd: isize,
+        message: u32,
+        wparam: usize,
+        lparam: isize,
+        time: u32,
+        pt: Point,
+        lprivate: u32,
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn RegisterHotKey(hwnd: isize, id: i32, fs_modifiers: u32, vk: u32) -> i32;
+        fn UnregisterHotKey(hwnd: isize, id: i32) -> i32;
+        fn GetMessageW(lp_msg: *mut Msg, hwnd: isize, w_msg_filter_min: u32, w_msg_filter_max: u32) -> i32;
+        fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentThreadId() -> u32;
+    }
+
+    static COLA: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
+    static CONFIG: OnceLock<Mutex<ConfigHotkeys>> = OnceLock::new();
+    static HILO_ID: AtomicU32 = AtomicU32::new(0);
+
+    fn cola() -> &'static Mutex<VecDeque<String>> {
+        COLA.get_or_init(|| Mutex::new(VecDeque::new()))
+    }
+
+    fn config() -> &'static Mutex<ConfigHotkeys> {
+        CONFIG.get_or_init(|| Mutex::new(ConfigHotkeys::default()))
+    }
+
+    fn parsear_combinacion(texto: &str) -> Option<(u32, u32)> {
+        let mut mods: u32 = MOD_NOREPEAT;
+        let mut vk: Option<u32> = None;
+
+        for parte in texto.split('+').map(str::trim).filter(|s| !s.is_empty()) {
+            let p = parte.to_lowercase();
+            match p.as_str() {
+                "ctrl" | "control" => mods |= MOD_CONTROL,
+                "alt" => mods |= MOD_ALT,
+                "shift" | "mayus" | "mayús" => mods |= MOD_SHIFT,
+                "space" | "espacio" => vk = Some(0x20),
+                "enter" | "intro" => vk = Some(0x0D),
+                "tab" => vk = Some(0x09),
+                "esc" | "escape" => vk = Some(0x1B),
+                "up" | "arriba" => vk = Some(0x26),
+                "down" | "abajo" => vk = Some(0x28),
+                "left" | "izquierda" => vk = Some(0x25),
+                "right" | "derecha" => vk = Some(0x27),
+                f if f.starts_with('f') && f.len() >= 2 && f.len() <= 3 => {
+                    if let Ok(num) = f[1..].parse::<u32>() {
+                        if (1..=12).contains(&num) {
+                            vk = Some(0x6F + num); // F1 = 0x70
+                        }
+                    }
+                }
+                s if s.len() == 1 => {
+                    let ch = s.chars().next().unwrap().to_ascii_uppercase();
+                    if ch.is_ascii_alphanumeric() {
+                        vk = Some(ch as u32);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // Exigimos al menos una tecla y al menos un modificador (Ctrl, Alt o Shift) para no secuestrar escritura normal.
+        let tecla = vk?;
+        if (mods & (MOD_CONTROL | MOD_ALT | MOD_SHIFT)) == 0 {
+            return None;
+        }
+        Some((mods, tecla))
+    }
+
+    unsafe fn registrar_todos() {
+        let _ = UnregisterHotKey(0, 1);
+        let _ = UnregisterHotKey(0, 2);
+        let _ = UnregisterHotKey(0, 3);
+
+        let cfg = config().lock().map(|g| g.clone()).unwrap_or_default();
+        if let Some((m, k)) = parsear_combinacion(&cfg.escucha) {
+            let _ = RegisterHotKey(0, 1, m, k);
+        }
+        if let Some((m, k)) = parsear_combinacion(&cfg.voz) {
+            let _ = RegisterHotKey(0, 2, m, k);
+        }
+        if let Some((m, k)) = parsear_combinacion(&cfg.camara) {
+            let _ = RegisterHotKey(0, 3, m, k);
+        }
+    }
+
+    pub fn iniciar_hilo_hotkeys() {
+        std::thread::spawn(|| unsafe {
+            let tid = GetCurrentThreadId();
+            HILO_ID.store(tid, Ordering::SeqCst);
+            registrar_todos();
+
+            let mut msg = Msg {
+                hwnd: 0,
+                message: 0,
+                wparam: 0,
+                lparam: 0,
+                time: 0,
+                pt: Point { x: 0, y: 0 },
+                lprivate: 0,
+            };
+
+            while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+                if msg.message == WM_APP_RECARGAR {
+                    registrar_todos();
+                } else if msg.message == WM_HOTKEY {
+                    let accion = match msg.wparam {
+                        1 => Some("alternar_escucha"),
+                        2 => Some("alternar_voz"),
+                        3 => Some("alternar_camara"),
+                        _ => None,
+                    };
+                    if let Some(a) = accion {
+                        if let Ok(mut guard) = cola().lock() {
+                            guard.push_back(a.to_string());
+                            while guard.len() > 16 {
+                                guard.pop_front();
+                            }
+                        }
+                    }
+                }
+            }
+
+            let _ = UnregisterHotKey(0, 1);
+            let _ = UnregisterHotKey(0, 2);
+            let _ = UnregisterHotKey(0, 3);
+        });
+    }
+
+    pub fn actualizar_hotkeys(escucha: String, voz: String, camara: String) {
+        if let Ok(mut guard) = config().lock() {
+            guard.escucha = escucha;
+            guard.voz = voz;
+            guard.camara = camara;
+        }
+        let tid = HILO_ID.load(Ordering::SeqCst);
+        if tid != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(tid, WM_APP_RECARGAR, 0, 0);
+            }
+        }
+    }
+
+    pub fn drenar_eventos() -> Vec<String> {
+        if let Ok(mut guard) = cola().lock() {
+            guard.drain(..).collect()
+        } else {
+            Vec::new()
+        }
+    }
+}
+
+#[tauri::command]
+fn configurar_atajos_globales_windows(
+    escucha: String,
+    voz: String,
+    camara: String,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        hotkeys_windows::actualizar_hotkeys(escucha, voz, camara);
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (escucha, voz, camara);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn leer_atajos_globales_windows() -> Result<Vec<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        Ok(hotkeys_windows::drenar_eventos())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(Vec::new())
+    }
+}
+
+#[tauri::command]
+fn obtener_autoinicio_windows() -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let script = r#"$v = (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'SenasVivas' -ErrorAction SilentlyContinue).SenasVivas; if ($v) { Write-Output 'true' } else { Write-Output 'false' }"#;
+        let salida = Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script])
+            .output()
+            .map_err(|e| format!("No se pudo consultar el auto-inicio: {e}"))?;
+        Ok(String::from_utf8_lossy(&salida.stdout).trim().eq_ignore_ascii_case("true"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+fn configurar_autoinicio_windows(habilitar: bool) -> Result<bool, String> {
+    #[cfg(target_os = "windows")]
+    {
+        if habilitar {
+            let exe = std::env::current_exe()
+                .map_err(|e| format!("No se pudo ubicar el ejecutable actual: {e}"))?;
+            let ruta = exe.to_string_lossy().to_string();
+            let valor = format!("\"{ruta}\"");
+            let salida = Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .env("SENAS_RUN_VAL", valor)
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'SenasVivas' -Value $env:SENAS_RUN_VAL",
+                ])
+                .output()
+                .map_err(|e| format!("No se pudo activar el auto-inicio: {e}"))?;
+            if !salida.status.success() {
+                return Err("Windows no permitió guardar el auto-inicio.".to_string());
+            }
+            Ok(true)
+        } else {
+            let _ = Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    "Remove-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -Name 'SenasVivas' -ErrorAction SilentlyContinue",
+                ])
+                .output();
+            Ok(false)
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = habilitar;
+        Err("El auto-inicio solo está disponible en Windows.".to_string())
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .setup(|_| {
             // En la versión empaquetada (.exe), levanta el backend local embebido sin requerir Docker ni Python.
             iniciar_backend_embebido();
+            // Registra los atajos globales de Windows (Ctrl+Alt+E y Ctrl+Alt+V) para activar/pausar escucha desde cualquier app.
+            #[cfg(target_os = "windows")]
+            hotkeys_windows::iniciar_hilo_hotkeys();
             // Precarga la lista de aplicaciones e íconos de Windows en segundo plano al abrir la app.
             std::thread::spawn(|| {
                 let _ = obtener_o_escanear_apps(false);
@@ -1031,7 +1745,18 @@ pub fn run() {
             ejecutar_comando_sistema,
             iniciar_escucha_voz_windows,
             leer_eventos_voz_windows,
-            detener_escucha_voz_windows
+            detener_escucha_voz_windows,
+            ventana_minimizar,
+            ventana_alternar_maximizar,
+            ventana_esta_maximizada,
+            ventana_cerrar,
+            ventana_iniciar_arrastre,
+            mostrar_texto_flotante_windows,
+            confirmar_flotante_windows,
+            leer_atajos_globales_windows,
+            configurar_atajos_globales_windows,
+            obtener_autoinicio_windows,
+            configurar_autoinicio_windows
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la aplicación de escritorio");

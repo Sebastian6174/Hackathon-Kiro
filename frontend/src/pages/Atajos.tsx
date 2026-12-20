@@ -1,16 +1,15 @@
-// Tarea 8 · spec frontend-app · pantalla "4 · Atajos con gestos": lista de atajos, vista de pose en maniquí,
-// eliminación de gestos, modo escucha y seguridad.
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+// Pantalla "4 · Atajos": interfaz limpia con 3 botones compactos por registro (Oír/Ver pose, Editar, Eliminar),
+// modo escucha (Cámara + Micrófono Vosk offline) y acceso discreto al historial en /atajos/historial.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   asociarAccion,
   eliminarGesto,
-  historialAcciones,
   listarGestos,
   obtenerReferenciaGesto,
   reconocerGesto,
 } from "../api/client";
-import type { Gesto, RegistroHistorial, Secuencia } from "../api/types";
+import type { Gesto, Secuencia } from "../api/types";
 import { usuarioActual } from "../api/usuario";
 import { useSignCapture } from "../camera/useSignCapture";
 import { CameraView } from "../components/camara/CameraView";
@@ -19,35 +18,32 @@ import { Icon, type NombreIcono } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { TarjetaResultado } from "../components/playground/TarjetaResultado";
 import { Boton } from "../components/ui/Boton";
-import { Casilla } from "../components/ui/Casilla";
 import { EstadoVacio } from "../components/ui/EstadoVacio";
+import { Interruptor } from "../components/ui/Interruptor";
 import { CONFIANZA_MINIMA, TEXTO_MODO_ESCUCHA } from "../data/mock";
 import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
 import { useEjecucion } from "../hooks/useEjecucion";
 import {
-  coincideComandoVoz,
-  crearReconocimientoVoz,
   eliminarComandoVoz,
   listarComandosVoz,
   reproducirComandoVoz,
   type ComandoVoz,
-  type ReconocimientoVozWeb,
 } from "../lib/comandosVoz";
 import { crearAdaptadorReal, ejecutarFlujo } from "../lib/ejecutorFlujo";
 import {
   borrarAccionEscritorio,
+  confirmarFlotanteEscritorio,
   describirAccionEscritorio,
-  detenerEscuchaVozWindows,
   ejecutarAccionEscritorio,
   encontrarAppInstalada,
   esAppEscritorio,
-  iniciarEscuchaVozWindows,
-  leerEventosVozWindows,
   listarAccionesEscritorio,
   listarAplicacionesWindows,
+  mostrarTextoFlotanteEscritorio,
   type AccionEscritorio,
   type AppInstalada,
 } from "../lib/escritorio";
+import { registrarActividadLocal } from "../lib/flujosGuardados";
 import { NOMBRE_GESTO_AYUDA, descripcionAccion, mensajePlayground, pipelineAyuda } from "../lib/playground";
 import { formatearDecimal } from "../lib/texto";
 import { hablar } from "../speech/speak";
@@ -55,18 +51,25 @@ import { useAppState } from "../state/AppState";
 import estilos from "./Atajos.module.css";
 
 const OPCIONES_NUEVO: { nombre: string; descripcion: string; icono: NombreIcono; ruta: string }[] = [
-  { nombre: "Acción simple", descripcion: "Mostrar texto, abrir páginas o ejecutar en escritorio", icono: "rayo", ruta: "/atajos/nuevo/navegador" },
-  { nombre: "Flujo", descripcion: "Varios pasos unidos como nodos", icono: "flujos", ruta: "/flujos" },
+  { nombre: "Acción o flujo asignado", descripcion: "Configurar un gesto o comando de voz", icono: "rayo", ruta: "/atajos/nuevo/aplicacion" },
+  { nombre: "Crear flujo visual", descripcion: "Armar varios pasos unidos como nodos", icono: "flujos", ruta: "/flujos" },
 ];
 
 export function Atajos() {
   const navegar = useNavigate();
-  const { avisar, modoEscucha, alternarModoEscucha } = useAppState();
+  const {
+    avisar,
+    modoEscucha,
+    alternarModoEscucha,
+    escuchaVoz,
+    setEscuchaVoz,
+    nivelMicro,
+    parcialVoz,
+    ultimaVoz,
+    silenciarVozPor,
+  } = useAppState();
   const enEscritorio = esAppEscritorio();
   const [menuAbierto, setMenuAbierto] = useState(false);
-  const [confirmarFlujo, setConfirmarFlujo] = useState(true);
-  const [sostener, setSostener] = useState(true);
-  const [confianza, setConfianza] = useState(Math.round(CONFIANZA_MINIMA * 100));
   const ancla = useRef<HTMLDivElement>(null);
   const [gestos, setGestos] = useState<Gesto[]>([]);
   const [comandosVoz, setComandosVoz] = useState<ComandoVoz[]>(() => listarComandosVoz());
@@ -75,11 +78,8 @@ export function Atajos() {
   const [estado, setEstado] = useState<"cargando" | "listo" | "error">("cargando");
   const [mensajeError, setMensajeError] = useState("");
   const [recarga, setRecarga] = useState(0);
-  const [registros, setRegistros] = useState<RegistroHistorial[]>([]);
-  const [errorHistorial, setErrorHistorial] = useState("");
-  const [recargaHistorial, setRecargaHistorial] = useState(0);
 
-  // Eliminación, vista previa en maniquí y reproducción de comandos de voz.
+  // Eliminación, vista previa en maniquí y confirmación.
   const [confirmandoBorrado, setConfirmandoBorrado] = useState<string | null>(null);
   const [borrandoId, setBorrandoId] = useState<string | null>(null);
   const [gestoPose, setGestoPose] = useState<Gesto | null>(null);
@@ -88,23 +88,20 @@ export function Atajos() {
   const [errorPose, setErrorPose] = useState<string | null>(null);
   const [oyendoId, setOyendoId] = useState<string | null>(null);
   const detenerAudioRef = useRef<(() => void) | null>(null);
-  const [escuchaVoz, setEscuchaVoz] = useState<boolean>(() => modoEscucha && listarComandosVoz().length > 0);
-  const [ultimaVoz, setUltimaVoz] = useState("");
-  const recVozRef = useRef<ReconocimientoVozWeb | null>(null);
-  const ultimoDisparoVozRef = useRef<{ id: string; t: number }>({ id: "", t: 0 });
-  const silenciarVozHastaRef = useRef<number>(0);
+
+  // Confirmación en navegador cuando no está en la app de escritorio (en Windows usa overlay flotante TopMost).
+  const [accionPendiente, setAccionPendiente] = useState<{
+    id: string;
+    nombre: string;
+    accion: AccionEscritorio;
+    segundos: number;
+  } | null>(null);
 
   useEffect(
     () => () => {
       detenerAudioRef.current?.();
-      try {
-        recVozRef.current?.stop();
-      } catch {
-        /* ignorar */
-      }
-      if (enEscritorio) void detenerEscuchaVozWindows();
     },
-    [enEscritorio],
+    [],
   );
 
   useEffect(() => {
@@ -142,22 +139,6 @@ export function Atajos() {
   }, [recarga]);
 
   useEffect(() => {
-    let vigente = true;
-    historialAcciones(usuarioActual(), 8)
-      .then((r) => {
-        if (!vigente) return;
-        setRegistros(r);
-        setErrorHistorial("");
-      })
-      .catch((e: unknown) => {
-        if (vigente) setErrorHistorial(mensajePlayground(e, "No pudimos cargar el historial."));
-      });
-    return () => {
-      vigente = false;
-    };
-  }, [recargaHistorial]);
-
-  useEffect(() => {
     if (!gestoPose) {
       setSecuenciaPose(null);
       setErrorPose(null);
@@ -184,14 +165,18 @@ export function Atajos() {
     };
   }, [gestoPose]);
 
-  const refrescarHistorial = useCallback(() => setRecargaHistorial((n) => n + 1), []);
-  const ejecucion = useEjecucion(refrescarHistorial, avisar);
+  const ejecucion = useEjecucion(() => undefined, avisar);
   const { porConfirmar, segundos, cancelar, resultado, cerrarResultado } = ejecucion;
 
-  const ejecutarLocal = useCallback(
-    async (id: string, local: AccionEscritorio): Promise<void> => {
+  const correrAccionDirecta = useCallback(
+    async (local: AccionEscritorio): Promise<void> => {
       if (local.tipo === "flujo") {
         const res = await ejecutarFlujo(local.flujo, crearAdaptadorReal(avisar));
+        registrarActividadLocal({
+          estado: "ejecutada",
+          nombre: local.nombre,
+          detalle: `Flujo ejecutado (${res.pasosEjecutados} nodos)`,
+        });
         avisar(`Flujo «${local.nombre}» ejecutado (${res.pasosEjecutados} nodos).`);
         return;
       }
@@ -199,65 +184,90 @@ export function Atajos() {
         if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(local.texto).catch(() => undefined);
         }
+        if (enEscritorio) {
+          void mostrarTextoFlotanteEscritorio("Señas Vivas · Texto", local.texto, 4500);
+        }
+        registrarActividadLocal({ estado: "ejecutada", nombre: "Texto", detalle: local.texto });
         avisar(`Texto: «${local.texto}»`);
         void hablar(local.texto);
         return;
       }
       if (local.tipo === "navegador" && !enEscritorio) {
         for (const u of local.urls) window.open(u, "_blank", "noopener,noreferrer");
+        registrarActividadLocal({
+          estado: "ejecutada",
+          nombre: "Navegador",
+          detalle: `Abiertas ${local.urls.length} página(s)`,
+        });
         avisar(`Abriendo ${local.urls.length} página(s)…`);
         return;
       }
       const msg = await ejecutarAccionEscritorio(local);
+      registrarActividadLocal({
+        estado: "ejecutada",
+        nombre: describirAccionEscritorio(local),
+        detalle: msg,
+      });
       avisar(msg);
-      void id;
     },
     [avisar, enEscritorio],
   );
 
-  const probar = async (gesto: Gesto) => {
-    const local = accionesLocales[gesto.id];
-    if (local) {
-      try {
-        await ejecutarLocal(gesto.id, local);
-      } catch (e) {
-        avisar(e instanceof Error ? e.message : "No se pudo ejecutar la acción.");
-      }
+  // Cuenta regresiva en navegador cuando un atajo requiere confirmación.
+  useEffect(() => {
+    if (!accionPendiente) return;
+    if (accionPendiente.segundos <= 0) {
+      const actual = accionPendiente;
+      setAccionPendiente(null);
+      void correrAccionDirecta(actual.accion).catch((e: unknown) =>
+        avisar(e instanceof Error ? e.message : "Error al ejecutar atajo."),
+      );
       return;
     }
-    if (!gesto.accion) return;
-    void ejecucion.ejecutar({ id: gesto.id, nombre: gesto.nombre, accionId: gesto.accion.id });
-  };
+    const t = window.setTimeout(() => {
+      setAccionPendiente((prev) => (prev ? { ...prev, segundos: prev.segundos - 1 } : null));
+    }, 1000);
+    return () => window.clearTimeout(t);
+  }, [accionPendiente, correrAccionDirecta, avisar]);
 
-  const probarComandoVoz = async (cmd: ComandoVoz) => {
-    const local = accionesLocales[cmd.id];
-    if (!local) {
-      avisar(`«${cmd.nombre}» aún no tiene acción. Haz clic en él para configurarlo.`);
-      return;
-    }
-    try {
-      await ejecutarLocal(cmd.id, local);
-    } catch (e) {
-      avisar(e instanceof Error ? e.message : "No se pudo ejecutar el comando de voz.");
-    }
-  };
+  const ejecutarLocal = useCallback(
+    async (id: string, nombreDisparador: string, local: AccionEscritorio): Promise<void> => {
+      const requiereConfirmar = local.seguridad?.confirmar ?? (local.tipo === "flujo");
+      if (requiereConfirmar) {
+        const titulo = local.tipo === "flujo" ? "Confirmar flujo" : "Confirmar atajo";
+        const detalle = `¿Ejecutar «${local.tipo === "flujo" ? local.nombre : nombreDisparador}»?`;
+        if (enEscritorio) {
+          const ok = await confirmarFlotanteEscritorio(titulo, detalle, 4);
+          if (!ok) {
+            avisar(`Ejecución de «${nombreDisparador}» cancelada.`);
+            return;
+          }
+          await correrAccionDirecta(local);
+          return;
+        }
+        setAccionPendiente({ id, nombre: nombreDisparador, accion: local, segundos: 3 });
+        return;
+      }
+      await correrAccionDirecta(local);
+    },
+    [avisar, correrAccionDirecta, enEscritorio],
+  );
 
   const oirComandoVoz = (cmd: ComandoVoz) => {
     if (oyendoId === cmd.id) {
       detenerAudioRef.current?.();
       detenerAudioRef.current = null;
       setOyendoId(null);
-      silenciarVozHastaRef.current = Date.now() + 800;
+      silenciarVozPor(800);
       return;
     }
     detenerAudioRef.current?.();
     setOyendoId(cmd.id);
-    // Evita que el micrófono capte el propio audio reproducido por "Oír comando".
-    silenciarVozHastaRef.current = Date.now() + 15_000;
+    silenciarVozPor(15_000);
     detenerAudioRef.current = reproducirComandoVoz(cmd, () => {
       detenerAudioRef.current = null;
       setOyendoId(null);
-      silenciarVozHastaRef.current = Date.now() + 800;
+      silenciarVozPor(800);
     });
   };
 
@@ -302,7 +312,7 @@ export function Atajos() {
     }
   };
 
-  // Modo escucha: cada segmento de la cámara se compara solo con los gestos del usuario.
+  // Modo escucha por cámara: aplica la seguridad configurada en cada atajo.
   const captura = useSignCapture({
     modo: "pausa",
     pausaMs: 350,
@@ -311,33 +321,54 @@ export function Atajos() {
     maxCuadrosSalida: 48,
   });
   const { onSegmento } = captura;
-  const ajustes = useRef({ modoEscucha, confianza, ejecutar: ejecucion.ejecutar, accionesLocales, enEscritorio, avisar });
-  ajustes.current = { modoEscucha, confianza, ejecutar: ejecucion.ejecutar, accionesLocales, enEscritorio, avisar };
+  const ajustes = useRef({
+    modoEscucha,
+    ejecutar: ejecucion.ejecutar,
+    ejecutarLocal,
+    accionesLocales,
+    avisar,
+  });
+  ajustes.current = {
+    modoEscucha,
+    ejecutar: ejecucion.ejecutar,
+    ejecutarLocal,
+    accionesLocales,
+    avisar,
+  };
   const [ultimaEscucha, setUltimaEscucha] = useState("");
   useEffect(
     () =>
       onSegmento((secuencia) => {
         if (!ajustes.current.modoEscucha) return;
+        const duracionMs =
+          secuencia.cuadros.length >= 2
+            ? secuencia.cuadros[secuencia.cuadros.length - 1]!.t_ms - secuencia.cuadros[0]!.t_ms
+            : 0;
         reconocerGesto(secuencia, usuarioActual())
           .then((r) => {
-            const minima = Math.max(r.umbral, ajustes.current.confianza / 100);
-            if (r.estado !== "coincidencia" || !r.gesto || r.gesto.confianza < minima) {
+            if (r.estado !== "coincidencia" || !r.gesto) {
               setUltimaEscucha("No reconocí ningún atajo.");
               return;
             }
             const local = ajustes.current.accionesLocales[r.gesto.id];
-            if (local?.tipo === "flujo") {
-              setUltimaEscucha(`Reconocí «${r.gesto.nombre}» (${formatearDecimal(r.gesto.confianza)}).`);
-              void ejecutarFlujo(local.flujo, crearAdaptadorReal(ajustes.current.avisar))
-                .then((res) => ajustes.current.avisar(`Flujo «${local.nombre}» ejecutado (${res.pasosEjecutados} nodos).`))
-                .catch((e: unknown) => ajustes.current.avisar(e instanceof Error ? e.message : "Error al ejecutar flujo."));
+            const seg = local?.seguridad;
+            const minima = Math.max(r.umbral, (seg?.confianza ?? Math.round(CONFIANZA_MINIMA * 100)) / 100);
+            if (r.gesto.confianza < minima) {
+              setUltimaEscucha("Confianza insuficiente para disparar este atajo.");
               return;
             }
-            if (ajustes.current.enEscritorio && local) {
+            const requiereSostener = seg?.sostener ?? true;
+            if (requiereSostener && duracionMs > 0 && duracionMs < 850) {
+              setUltimaEscucha(`Sostén «${r.gesto.nombre}» al menos 1 s (editable en Editar).`);
+              return;
+            }
+            if (local) {
               setUltimaEscucha(`Reconocí «${r.gesto.nombre}» (${formatearDecimal(r.gesto.confianza)}).`);
-              void ejecutarAccionEscritorio(local)
-                .then((msg) => ajustes.current.avisar(msg))
-                .catch((e: unknown) => ajustes.current.avisar(e instanceof Error ? e.message : "Error al ejecutar acción."));
+              void ajustes.current
+                .ejecutarLocal(r.gesto.id, r.gesto.nombre, local)
+                .catch((e: unknown) =>
+                  ajustes.current.avisar(e instanceof Error ? e.message : "Error al ejecutar acción."),
+                );
               return;
             }
             if (!r.accion) {
@@ -351,182 +382,13 @@ export function Atajos() {
       }),
     [onSegmento],
   );
-  // Escucha activa de comandos de voz por micrófono (motor nativo offline de Windows en Tauri, o Web Speech API en navegador).
-  const vozRef = useRef({ comandosVoz, accionesLocales, ejecutarLocal, avisar });
-  vozRef.current = { comandosVoz, accionesLocales, ejecutarLocal, avisar };
-  const claveFrasesVoz = comandosVoz.map((c) => `${c.id}:${c.frase}:${c.nombre}`).join("|");
-
-  useEffect(() => {
-    if (!escuchaVoz) {
-      try {
-        recVozRef.current?.stop();
-      } catch {
-        /* ignorar */
-      }
-      recVozRef.current = null;
-      if (enEscritorio) void detenerEscuchaVozWindows();
-      return;
-    }
-
-    const procesarTextoReconocido = (texto: string, confianza?: number) => {
-      if (Date.now() < silenciarVozHastaRef.current) return;
-      const match = coincideComandoVoz(texto, vozRef.current.comandosVoz);
-      if (!match) {
-        setUltimaVoz(`Escuché «${texto}» (sin comando coincidente).`);
-        return;
-      }
-      const accion = vozRef.current.accionesLocales[match.id];
-      if (!accion) {
-        setUltimaVoz(`Escuché «${match.nombre}», pero aún no tiene actividad asignada.`);
-        return;
-      }
-      const ahora = Date.now();
-      if (ultimoDisparoVozRef.current.id === match.id && ahora - ultimoDisparoVozRef.current.t < 2200) {
-        return;
-      }
-      ultimoDisparoVozRef.current = { id: match.id, t: ahora };
-      const pct = typeof confianza === "number" && confianza > 0 ? ` (${Math.round(confianza * 100)}%)` : "";
-      setUltimaVoz(`Escuché «${match.nombre}»${pct} → ejecutando…`);
-      void vozRef.current
-        .ejecutarLocal(match.id, accion)
-        .catch((e: unknown) => vozRef.current.avisar(e instanceof Error ? e.message : "Error ejecutando comando."));
-    };
-
-    if (enEscritorio) {
-      const frases = Array.from(
-        new Set(
-          vozRef.current.comandosVoz
-            .flatMap((c) => [c.frase.trim(), c.nombre.trim()])
-            .filter((s) => s.length > 0),
-        ),
-      );
-      if (frases.length === 0) {
-        setUltimaVoz("Graba al menos un comando de voz para escucharlo.");
-        setEscuchaVoz(false);
-        return;
-      }
-
-      let activo = true;
-      let temporizador: number | null = null;
-      let consultando = false;
-      setUltimaVoz("Iniciando reconocimiento de voz nativo de Windows…");
-
-      void iniciarEscuchaVozWindows(frases)
-        .then(() => {
-          if (!activo) return;
-          temporizador = window.setInterval(() => {
-            if (!activo || consultando) return;
-            consultando = true;
-            void leerEventosVozWindows()
-              .then((res) => {
-                if (!activo) return;
-                if (res.ultimoEstado && res.eventos.length === 0) {
-                  setUltimaVoz((prev) => (prev.startsWith("Escuché") ? prev : res.ultimoEstado));
-                }
-                for (const ev of res.eventos) {
-                  const umbral = ev.esComando ? 0.42 : 0.5;
-                  if (ev.confianza >= umbral) {
-                    procesarTextoReconocido(ev.texto, ev.confianza);
-                  }
-                }
-                if (!res.activo && res.ultimoEstado) {
-                  setUltimaVoz(res.ultimoEstado);
-                  setEscuchaVoz(false);
-                }
-              })
-              .catch(() => undefined)
-              .finally(() => {
-                consultando = false;
-              });
-          }, 220);
-        })
-        .catch((e: unknown) => {
-          if (!activo) return;
-          setUltimaVoz(e instanceof Error ? e.message : "No se pudo iniciar el motor de voz de Windows.");
-          setEscuchaVoz(false);
-        });
-
-      return () => {
-        activo = false;
-        if (temporizador !== null) window.clearInterval(temporizador);
-        void detenerEscuchaVozWindows();
-      };
-    }
-
-    const rec = crearReconocimientoVoz();
-    if (!rec) {
-      setUltimaVoz("Este navegador no soporta reconocimiento de voz continuo.");
-      setEscuchaVoz(false);
-      return;
-    }
-    let activo = true;
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.onresult = (ev) => {
-      const ultimo = ev.results[ev.results.length - 1];
-      const texto = ultimo?.[0]?.transcript?.trim() ?? "";
-      if (texto) procesarTextoReconocido(texto);
-    };
-    rec.onerror = (ev) => {
-      if (ev.error === "no-speech" || ev.error === "aborted") return;
-      if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
-        setUltimaVoz("Sin permiso de micrófono para escuchar comandos de voz.");
-      } else if (ev.error === "network") {
-        setUltimaVoz("El reconocimiento de voz del navegador requiere conexión a internet.");
-      } else {
-        setUltimaVoz(`Error al escuchar voz (${ev.error}).`);
-      }
-      activo = false;
-      setEscuchaVoz(false);
-    };
-    rec.onend = () => {
-      if (activo) {
-        try {
-          rec.start();
-        } catch {
-          setEscuchaVoz(false);
-        }
-      }
-    };
-    try {
-      rec.start();
-      recVozRef.current = rec;
-      setUltimaVoz("Escuchando micrófono… di uno de tus comandos de voz.");
-    } catch {
-      setUltimaVoz("No se pudo iniciar la escucha de voz.");
-      setEscuchaVoz(false);
-    }
-    return () => {
-      activo = false;
-      try {
-        rec.stop();
-      } catch {
-        /* ignorar */
-      }
-      recVozRef.current = null;
-    };
-  }, [escuchaVoz, enEscritorio, claveFrasesVoz]);
 
   useCerrarAlExterior(ancla, menuAbierto, () => setMenuAbierto(false));
 
-  const abrir = (g: Gesto) => {
-    const local = accionesLocales[g.id];
-    if (local?.tipo === "flujo") {
-      navegar("/flujos", { state: { gestoId: g.id } });
-      return;
-    }
-    const tipoRuta = local?.tipo ?? (g.accion?.accion.tipo === "texto" ? "texto" : "navegador");
-    navegar(`/atajos/nuevo/${tipoRuta}`, { state: { gesto: g.nombre, gestoId: g.id } });
-  };
-
-  const abrirComandoVoz = (cmd: ComandoVoz) => {
-    const local = accionesLocales[cmd.id];
-    if (local?.tipo === "flujo") {
-      navegar("/flujos", { state: { gestoId: cmd.id } });
-      return;
-    }
-    const tipoRuta = local?.tipo ?? (enEscritorio ? "aplicacion" : "navegador");
-    navegar(`/atajos/nuevo/${tipoRuta}`, { state: { gesto: cmd.nombre, gestoId: cmd.id } });
+  const editarAtajo = (id: string, nombre: string) => {
+    const local = accionesLocales[id];
+    const tipoRuta = local && local.tipo !== "flujo" ? local.tipo : enEscritorio ? "aplicacion" : "navegador";
+    navegar(`/atajos/nuevo/${tipoRuta}`, { state: { gesto: nombre, gestoId: id } });
   };
 
   const textoAccion = (g: Gesto): string => {
@@ -545,37 +407,42 @@ export function Atajos() {
   return (
     <div className={estilos.pagina}>
       <PageHeader
-        rotulo="Un gesto · una acción o un flujo"
+        rotulo="Un gesto o voz · una tarea o flujo"
         titulo="Atajos"
         acciones={
-          <div className={estilos.menuAncla} ref={ancla}>
-            <Boton variante="acento" onClick={() => setMenuAbierto((v) => !v)}>
-              + Nuevo atajo
+          <div className={estilos.cabeceraBotones}>
+            <Boton variante="fantasma" compacto onClick={() => navegar("/atajos/historial")}>
+              Historial
             </Boton>
-            {menuAbierto ? (
-              <div className={estilos.menu} role="menu">
-                {OPCIONES_NUEVO.map((o) => (
-                  <button
-                    key={o.nombre}
-                    type="button"
-                    role="menuitem"
-                    className={estilos.menuOpcion}
-                    onClick={() => {
-                      setMenuAbierto(false);
-                      navegar(o.ruta);
-                    }}
-                  >
-                    <span className={estilos.menuIcono}>
-                      <Icon nombre={o.icono} tamano={18} />
-                    </span>
-                    <span className={estilos.menuTextos}>
-                      <span className={estilos.menuNombre}>{o.nombre}</span>
-                      <span className={estilos.menuDescripcion}>{o.descripcion}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
+            <div className={estilos.menuAncla} ref={ancla}>
+              <Boton variante="acento" onClick={() => setMenuAbierto((v) => !v)}>
+                + Nuevo atajo
+              </Boton>
+              {menuAbierto ? (
+                <div className={estilos.menu} role="menu">
+                  {OPCIONES_NUEVO.map((o) => (
+                    <button
+                      key={o.nombre}
+                      type="button"
+                      role="menuitem"
+                      className={estilos.menuOpcion}
+                      onClick={() => {
+                        setMenuAbierto(false);
+                        navegar(o.ruta);
+                      }}
+                    >
+                      <span className={estilos.menuIcono}>
+                        <Icon nombre={o.icono} tamano={18} />
+                      </span>
+                      <span className={estilos.menuTextos}>
+                        <span className={estilos.menuNombre}>{o.nombre}</span>
+                        <span className={estilos.menuDescripcion}>{o.descripcion}</span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
         }
       />
@@ -590,6 +457,31 @@ export function Atajos() {
               <Boton variante="contorno" compacto onClick={cancelar}>
                 Cancelar
               </Boton>
+            </div>
+          ) : null}
+          {accionPendiente ? (
+            <div className={estilos.confirmar} role="alertdialog" aria-live="assertive" aria-label="Confirmar atajo">
+              <span>
+                ¿Ejecutar «{accionPendiente.nombre}»? Inicia en {accionPendiente.segundos} s.
+              </span>
+              <div className={estilos.confirmarAcciones}>
+                <Boton
+                  variante="acento"
+                  compacto
+                  onClick={() => {
+                    const actual = accionPendiente;
+                    setAccionPendiente(null);
+                    void correrAccionDirecta(actual.accion).catch((e: unknown) =>
+                      avisar(e instanceof Error ? e.message : "Error al ejecutar atajo."),
+                    );
+                  }}
+                >
+                  Ejecutar ahora
+                </Boton>
+                <Boton variante="contorno" compacto onClick={() => setAccionPendiente(null)}>
+                  Cancelar
+                </Boton>
+              </div>
             </div>
           ) : null}
           {resultado ? <TarjetaResultado datos={resultado} onCerrar={cerrarResultado} /> : null}
@@ -613,12 +505,17 @@ export function Atajos() {
             </EstadoVacio>
           ) : null}
           {estado === "listo" && gestos.length === 0 && comandosVoz.length === 0 ? (
-            <EstadoVacio icono="rayo" titulo="Aún no tienes atajos" texto="Graba un gesto o un comando de voz en Registrar seña. Si llamas AYUDA a un gesto, aquí podrás cargar la demo AYUDA con un botón.">
+            <EstadoVacio
+              icono="rayo"
+              titulo="Aún no tienes atajos"
+              texto="Graba un gesto o un comando de voz en Registrar seña para asignarle una tarea o flujo."
+            >
               <Boton variante="acento" onClick={() => navegar("/registrar")}>
                 Registrar gesto o voz
               </Boton>
             </EstadoVacio>
           ) : null}
+
           {comandosVoz.map((cmd) => {
             const local = accionesLocales[cmd.id];
             const iconoApp = iconoDeId(cmd.id);
@@ -630,14 +527,14 @@ export function Atajos() {
                 <button
                   type="button"
                   className={estilos.filaBoton}
-                  aria-label={`Comando de voz ${cmd.nombre}: ${desc}. Abrir`}
-                  onClick={() => abrirComandoVoz(cmd)}
+                  aria-label={`Comando de voz ${cmd.nombre}: ${desc}. Editar`}
+                  onClick={() => editarAtajo(cmd.id, cmd.nombre)}
                 >
                   <span className={estilos.icono}>
                     {iconoApp ? (
                       <img src={iconoApp} alt="" className={estilos.iconoApp} />
                     ) : (
-                      <Icon nombre={local?.tipo === "flujo" ? "flujos" : "volumen"} tamano={24} />
+                      <Icon nombre={local?.tipo === "flujo" ? "flujos" : "volumen"} tamano={22} />
                     )}
                   </span>
                   <span className={estilos.textos}>
@@ -648,21 +545,28 @@ export function Atajos() {
                   </span>
                 </button>
 
-                <div className={estilos.filaAcciones}>
-                  <Boton variante={oyendo ? "acento" : "contorno"} compacto icono="volumen" onClick={() => oirComandoVoz(cmd)}>
-                    {oyendo ? "Detener" : "Oír comando"}
-                  </Boton>
+                <div className={estilos.filaAccionesPeq}>
+                  <button
+                    type="button"
+                    className={[estilos.accionPeq, oyendo ? estilos.accionPeqActiva : ""].join(" ")}
+                    onClick={() => oirComandoVoz(cmd)}
+                  >
+                    <Icon nombre="volumen" tamano={13} />
+                    {oyendo ? "Parar" : "Oír"}
+                  </button>
 
-                  {local ? (
-                    <Boton variante="contorno" compacto onClick={() => void probarComandoVoz(cmd)}>
-                      Probar
-                    </Boton>
-                  ) : null}
+                  <button
+                    type="button"
+                    className={estilos.accionPeq}
+                    onClick={() => editarAtajo(cmd.id, cmd.nombre)}
+                  >
+                    Editar
+                  </button>
 
                   {pidiendoBorrado ? (
                     <div className={estilos.confirmarBorrado}>
                       <button type="button" className={estilos.borrarConfirmar} onClick={() => borrarComandoVoz(cmd)}>
-                        Sí, eliminar
+                        Sí
                       </button>
                       <button type="button" className={estilos.borrarCancelar} onClick={() => setConfirmandoBorrado(null)}>
                         No
@@ -671,18 +575,19 @@ export function Atajos() {
                   ) : (
                     <button
                       type="button"
-                      className={estilos.borrarBoton}
+                      className={estilos.borrarBotonPeq}
                       aria-label={`Eliminar comando de voz ${cmd.nombre}`}
-                      title="Eliminar comando de voz"
+                      title="Eliminar"
                       onClick={() => setConfirmandoBorrado(cmd.id)}
                     >
-                      <Icon nombre="cerrar" tamano={15} />
+                      <Icon nombre="cerrar" tamano={13} />
                     </button>
                   )}
                 </div>
               </div>
             );
           })}
+
           {estado === "listo"
             ? gestos.map((g) => {
                 const tieneAccion = Boolean(g.accion || accionesLocales[g.id]);
@@ -694,8 +599,8 @@ export function Atajos() {
                     <button
                       type="button"
                       className={estilos.filaBoton}
-                      aria-label={`${g.nombre}: ${textoAccion(g)}. Abrir`}
-                      onClick={() => abrir(g)}
+                      aria-label={`${g.nombre}: ${textoAccion(g)}. Editar`}
+                      onClick={() => editarAtajo(g.id, g.nombre)}
                     >
                       <span className={estilos.icono}>
                         {iconoApp ? (
@@ -707,7 +612,7 @@ export function Atajos() {
                                 ? "flujos"
                                 : "mano"
                             }
-                            tamano={26}
+                            tamano={22}
                           />
                         )}
                       </span>
@@ -717,24 +622,32 @@ export function Atajos() {
                       </span>
                     </button>
 
-                    <div className={estilos.filaAcciones}>
-                      <Boton
-                        variante={mostrandoPose ? "acento" : "contorno"}
-                        compacto
+                    <div className={estilos.filaAccionesPeq}>
+                      <button
+                        type="button"
+                        className={[estilos.accionPeq, mostrandoPose ? estilos.accionPeqActiva : ""].join(" ")}
                         onClick={() => setGestoPose((actual) => (actual?.id === g.id ? null : g))}
                       >
-                        {mostrandoPose ? "Ocultar pose" : "Ver pose"}
-                      </Boton>
+                        {mostrandoPose ? "Ocultar" : "Ver pose"}
+                      </button>
 
-                      {tieneAccion ? (
-                        <Boton variante="contorno" compacto disabled={ejecucion.ocupado} onClick={() => void probar(g)}>
-                          Probar
-                        </Boton>
-                      ) : g.nombre.trim().toUpperCase() === NOMBRE_GESTO_AYUDA ? (
-                        <Boton variante="contorno" compacto onClick={() => void asignarDemoAyuda(g)}>
+                      {!tieneAccion && g.nombre.trim().toUpperCase() === NOMBRE_GESTO_AYUDA ? (
+                        <button
+                          type="button"
+                          className={estilos.accionPeq}
+                          onClick={() => void asignarDemoAyuda(g)}
+                        >
                           Demo AYUDA
-                        </Boton>
-                      ) : null}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={estilos.accionPeq}
+                          onClick={() => editarAtajo(g.id, g.nombre)}
+                        >
+                          Editar
+                        </button>
+                      )}
 
                       {pidiendoBorrado ? (
                         <div className={estilos.confirmarBorrado}>
@@ -744,7 +657,7 @@ export function Atajos() {
                             disabled={borrandoId === g.id}
                             onClick={() => void borrar(g)}
                           >
-                            {borrandoId === g.id ? "Borrando…" : "Sí, eliminar"}
+                            {borrandoId === g.id ? "…" : "Sí"}
                           </button>
                           <button
                             type="button"
@@ -757,12 +670,12 @@ export function Atajos() {
                       ) : (
                         <button
                           type="button"
-                          className={estilos.borrarBoton}
+                          className={estilos.borrarBotonPeq}
                           aria-label={`Eliminar gesto ${g.nombre}`}
-                          title="Eliminar gesto"
+                          title="Eliminar"
                           onClick={() => setConfirmandoBorrado(g.id)}
                         >
-                          <Icon nombre="cerrar" tamano={15} />
+                          <Icon nombre="cerrar" tamano={13} />
                         </button>
                       )}
                     </div>
@@ -770,36 +683,51 @@ export function Atajos() {
                 );
               })
             : null}
+
           {estado === "listo" && (gestos.length > 0 || comandosVoz.length > 0) ? (
             <button
               type="button"
               className={estilos.anadir}
-              onClick={() => navegar("/atajos/nuevo/navegador")}
+              onClick={() => navegar("/atajos/nuevo/aplicacion")}
             >
               <span className={estilos.anadirTexto}>+ Añadir atajo</span>
-              <span className={estilos.anadirNota}>{enEscritorio ? "· app, páginas, teclado o texto" : "· texto o páginas"}</span>
+              <span className={estilos.anadirNota}>{enEscritorio ? "· tarea o flujo guardado" : "· texto, páginas o flujo"}</span>
             </button>
           ) : null}
         </div>
 
-        <aside className={estilos.panel} aria-label="Ajustes de los atajos">
+        <aside className={estilos.panel} aria-label="Modo escucha">
           <section className={estilos.seccion}>
             <p className="rotulo">Modo escucha</p>
-            <button
-              type="button"
-              className={[estilos.estadoEscucha, modoEscucha ? "" : estilos.estadoEscuchaPausa].join(" ")}
-              onClick={() => {
-                const proximo = !modoEscucha;
-                alternarModoEscucha();
-                if (comandosVoz.length > 0) setEscuchaVoz(proximo);
+
+            <div
+              role="button"
+              tabIndex={0}
+              className={[estilos.tarjetaControl, modoEscucha ? estilos.tarjetaControlActiva : ""].join(" ")}
+              onClick={alternarModoEscucha}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  alternarModoEscucha();
+                }
               }}
-              aria-pressed={modoEscucha}
-              title={modoEscucha ? "Pulsa para pausar" : "Pulsa para activar"}
             >
-              <span className={[estilos.puntoEstado, modoEscucha ? estilos.puntoEstadoActivo : ""].join(" ")} />
-              {modoEscucha ? "Activo" : "En pausa"}
-            </button>
-            <p className={estilos.textoPanel}>{TEXTO_MODO_ESCUCHA}</p>
+              <span className={estilos.tarjetaControlIzq}>
+                <span className={estilos.tarjetaControlIcono}>
+                  <Icon nombre="mano" tamano={18} />
+                </span>
+                <span className={estilos.tarjetaControlTextos}>
+                  <span className={estilos.tarjetaControlTitulo}>Cámara (gestos)</span>
+                  <span className={estilos.tarjetaControlEstado}>
+                    {modoEscucha ? "Activa · vigilando gestos" : "En pausa · pulsa para activar"}
+                  </span>
+                </span>
+              </span>
+              <span onClick={(e) => e.stopPropagation()}>
+                <Interruptor activo={modoEscucha} onChange={alternarModoEscucha} etiqueta="Activar escucha por cámara" />
+              </span>
+            </div>
+
             {modoEscucha ? (
               <div className={estilos.camaraEscucha}>
                 <CameraView
@@ -811,71 +739,67 @@ export function Atajos() {
                   cargandoModelo={captura.cargando}
                 />
               </div>
-            ) : null}
+            ) : (
+              <p className={estilos.textoPanel}>{TEXTO_MODO_ESCUCHA}</p>
+            )}
             {modoEscucha && captura.error ? <p className={estilos.textoPanel} role="alert">{captura.error}</p> : null}
             {modoEscucha && ultimaEscucha ? <p className={estilos.textoPanel} aria-live="polite">{ultimaEscucha}</p> : null}
 
             <div className={estilos.escuchaVozBloque}>
-              <button
-                type="button"
-                className={[estilos.estadoEscucha, estilos.estadoEscuchaPeq, escuchaVoz ? "" : estilos.estadoEscuchaPausa].join(" ")}
-                onClick={() => setEscuchaVoz((v) => !v)}
-                aria-pressed={escuchaVoz}
+              <div
+                role="button"
+                tabIndex={0}
+                className={[estilos.tarjetaControl, escuchaVoz ? estilos.tarjetaControlActiva : ""].join(" ")}
+                onClick={() => setEscuchaVoz(!escuchaVoz)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    setEscuchaVoz(!escuchaVoz);
+                  }
+                }}
               >
-                <span className={[estilos.puntoEstado, escuchaVoz ? estilos.puntoEstadoActivo : ""].join(" ")} />
-                {escuchaVoz ? "Escuchando voz" : "Escuchar voz"}
-              </button>
-              {ultimaVoz ? <p className={estilos.textoPanel} aria-live="polite">{ultimaVoz}</p> : null}
-            </div>
-          </section>
-
-          <section className={[estilos.seccion, estilos.seccionLinea].join(" ")}>
-            <p className="rotulo">Seguridad</p>
-            <div className={estilos.opcion}>
-              <span>Confirmar antes de un flujo</span>
-              <Casilla marcada={confirmarFlujo} onChange={setConfirmarFlujo} etiqueta="Confirmar antes de un flujo" />
-            </div>
-            <div className={estilos.opcion}>
-              <span>Sostener el gesto 1 s</span>
-              <Casilla marcada={sostener} onChange={setSostener} etiqueta="Sostener el gesto 1 segundo" />
-            </div>
-            <div className={estilos.confianza}>
-              <div className={estilos.confianzaFila}>
-                <label htmlFor="confianza-minima">Confianza mínima</label>
-                <span className={estilos.confianzaValor}>{formatearDecimal(confianza / 100)}</span>
-              </div>
-              <input
-                id="confianza-minima"
-                className={estilos.rango}
-                type="range"
-                min={50}
-                max={99}
-                value={confianza}
-                style={{ "--llenado": `${((confianza - 50) / 49) * 100}%` } as CSSProperties}
-                onChange={(e) => setConfianza(Number(e.target.value))}
-              />
-            </div>
-          </section>
-
-          <section className={[estilos.seccion, estilos.seccionLinea].join(" ")}>
-            <p className="rotulo">Últimas ejecuciones</p>
-            {errorHistorial ? (
-              <p className={estilos.textoPanel}>{errorHistorial}</p>
-            ) : registros.length === 0 ? (
-              <p className={estilos.textoPanel}>Todavía no se ha ejecutado ninguna acción.</p>
-            ) : (
-              <ul className={estilos.historial}>
-                {registros.map((r) => (
-                  <li key={r.id} className={estilos.registro}>
-                    <span className={[estilos.registroEstado, r.estado === "fallida" ? estilos.registroFallo : ""].join(" ")}>
-                      {r.estado}
+                <span className={estilos.tarjetaControlIzq}>
+                  <span className={estilos.tarjetaControlIcono}>
+                    <Icon nombre="volumen" tamano={18} />
+                  </span>
+                  <span className={estilos.tarjetaControlTextos}>
+                    <span className={estilos.tarjetaControlTitulo}>Micrófono (voz offline)</span>
+                    <span className={estilos.tarjetaControlEstado}>
+                      {escuchaVoz ? "Activo · Vosk en español" : "En pausa · pulsa para activar"}
                     </span>
-                    <span className={estilos.registroNombre}>{r.gesto_nombre ?? r.tipo}</span>
-                    <span className={estilos.registroDetalle}>{r.detalle}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
+                  </span>
+                </span>
+                <span onClick={(e) => e.stopPropagation()}>
+                  <Interruptor activo={escuchaVoz} onChange={setEscuchaVoz} etiqueta="Activar escucha por voz" />
+                </span>
+              </div>
+
+              {escuchaVoz ? (
+                <div className={estilos.medidorCaja}>
+                  <div className={estilos.medidorCabecera}>
+                    <span>Nivel de micrófono</span>
+                    <span>{nivelMicro > 0.04 ? "Detectando sonido" : "En silencio"}</span>
+                  </div>
+                  <div className={estilos.medidorPista} aria-hidden="true">
+                    <div className={estilos.medidorRelleno} style={{ width: `${Math.round(nivelMicro * 100)}%` }} />
+                  </div>
+                  {parcialVoz ? (
+                    <p className={estilos.textoTranscripcion} aria-live="polite">
+                      Oyendo: «{parcialVoz}»
+                    </p>
+                  ) : null}
+                  {ultimaVoz ? (
+                    <p className={estilos.textoPanel} aria-live="polite">
+                      {ultimaVoz}
+                    </p>
+                  ) : null}
+                </div>
+              ) : ultimaVoz ? (
+                <p className={estilos.textoPanel} aria-live="polite">
+                  {ultimaVoz}
+                </p>
+              ) : null}
+            </div>
           </section>
         </aside>
       </div>

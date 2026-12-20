@@ -1,5 +1,5 @@
 // Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo": configurar la acción de un gesto con vista previa.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { asociarAccion, listarGestos, obtenerReferenciaGesto } from "../api/client";
 import type { Gesto, Secuencia } from "../api/types";
@@ -13,12 +13,13 @@ import { Interruptor } from "../components/ui/Interruptor";
 import { Selector } from "../components/ui/Selector";
 import {
   APLICACIONES_DETECTADAS,
+  CONFIANZA_MINIMA,
   NAVEGADORES_DETECTADOS,
   OPCIONES_SI_ABIERTA,
   TIPOS_ACCION,
 } from "../data/mock";
 import { resumenAplicacion, resumenNavegador, resumenSimple } from "../lib/atajo";
-import { normalizarUrl } from "../lib/ejecutorFlujo";
+import { crearAdaptadorReal, ejecutarFlujo, normalizarUrl } from "../lib/ejecutorFlujo";
 import {
   esComandoVozId,
   listarComandosVoz,
@@ -32,12 +33,15 @@ import {
   esAppEscritorio,
   guardarAccionEscritorio,
   listarAplicacionesWindows,
+  mostrarTextoFlotanteEscritorio,
   obtenerAccionEscritorio,
   type AccionEscritorio,
   type AppInstalada,
+  type SeguridadAtajo,
 } from "../lib/escritorio";
+import { listarFlujosGuardados, type FlujoGuardado } from "../lib/flujosGuardados";
 import { accionDeInterfaz, mensajePlayground, NOTA_ESCRITORIO, tipoPermitido } from "../lib/playground";
-import { normalizar } from "../lib/texto";
+import { formatearDecimal, normalizar } from "../lib/texto";
 import { hablar } from "../speech/speak";
 import { useAppState } from "../state/AppState";
 import type { TipoAccion } from "../types";
@@ -73,6 +77,22 @@ export function NuevoAtajo() {
   const [gestoId, setGestoId] = useState(estadoUbicacion?.gestoId ?? "");
   const [gestos, setGestos] = useState<Gesto[]>([]);
   const [comandosVoz] = useState<ComandoVoz[]>(() => listarComandosVoz());
+  const [flujosGuardados] = useState<FlujoGuardado[]>(() => listarFlujosGuardados());
+  const [modoAccion, setModoAccion] = useState<"tarea" | "flujo">(() => {
+    const previa = estadoUbicacion?.gestoId ? obtenerAccionEscritorio(estadoUbicacion.gestoId) : null;
+    return previa?.tipo === "flujo" ? "flujo" : "tarea";
+  });
+  const [flujoElegidoId, setFlujoElegidoId] = useState<string>(() => {
+    const lista = listarFlujosGuardados();
+    const previa = estadoUbicacion?.gestoId ? obtenerAccionEscritorio(estadoUbicacion.gestoId) : null;
+    if (previa?.tipo === "flujo") {
+      const porId = previa.flujoId ? lista.find((f) => f.id === previa.flujoId) : undefined;
+      if (porId) return porId.id;
+      const porNombre = lista.find((f) => f.nombre === previa.nombre);
+      if (porNombre) return porNombre.id;
+    }
+    return lista[0]?.id ?? "";
+  });
   const [cargandoGestos, setCargandoGestos] = useState(true);
   const [errorGestos, setErrorGestos] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -86,6 +106,7 @@ export function NuevoAtajo() {
 
   const comandoVozActual = comandosVoz.find((c) => c.id === gestoId) ?? null;
   const esVozSeleccionada = comandoVozActual !== null || esComandoVozId(gestoId);
+  const accionActualGuardada = gestoId ? obtenerAccionEscritorio(gestoId) : null;
   const gesto =
     comandoVozActual?.nombre ??
     gestos.find((g) => g.id === gestoId)?.nombre ??
@@ -165,6 +186,7 @@ export function NuevoAtajo() {
   });
   const [pedirConfirmacion, setPedirConfirmacion] = useState(false);
   const [sostener, setSostener] = useState(true);
+  const [confianza, setConfianza] = useState(Math.round(CONFIANZA_MINIMA * 100));
 
   const cargarAppsWindows = (forzar = false) => {
     if (!enEscritorio) return;
@@ -194,11 +216,31 @@ export function NuevoAtajo() {
     };
   }, [enEscritorio]);
 
-  // Precarga la acción guardada del gesto (escritorio o backend) y la empareja con la app real de Windows.
+  // Precarga la acción guardada del gesto (escritorio o backend) y su configuración de seguridad.
   useEffect(() => {
     if (!gestoId) return;
     const previa = obtenerAccionEscritorio(gestoId);
     if (previa) {
+      if (previa.seguridad) {
+        setPedirConfirmacion(previa.seguridad.confirmar);
+        setSostener(previa.seguridad.sostener);
+        setConfianza(previa.seguridad.confianza);
+      } else {
+        setPedirConfirmacion(previa.tipo === "flujo");
+        setSostener(true);
+        setConfianza(Math.round(CONFIANZA_MINIMA * 100));
+      }
+
+      if (previa.tipo === "flujo") {
+        setModoAccion("flujo");
+        const match =
+          (previa.flujoId ? flujosGuardados.find((f) => f.id === previa.flujoId) : undefined) ??
+          flujosGuardados.find((f) => f.nombre === previa.nombre);
+        if (match) setFlujoElegidoId(match.id);
+        return;
+      }
+
+      setModoAccion("tarea");
       if (previa.tipo === "aplicacion") {
         const emparejada = appsWindows ? encontrarAppInstalada(appsWindows, previa.aplicacion, previa.nombreApp) : null;
         setAppId(emparejada ? emparejada.id : previa.aplicacion);
@@ -221,6 +263,7 @@ export function NuevoAtajo() {
     const gestoActual = gestos.find((g) => g.id === gestoId);
     const accionSrv = gestoActual?.accion?.accion;
     if (accionSrv) {
+      setModoAccion("tarea");
       if (accionSrv.tipo === "texto") {
         setValorSimple((p) => ({ ...p, texto: accionSrv.texto }));
       } else if (accionSrv.tipo === "url") {
@@ -230,7 +273,7 @@ export function NuevoAtajo() {
         if (urlsPipeline.length > 0) setUrls(urlsPipeline);
       }
     }
-  }, [gestoId, gestos, appsWindows]);
+  }, [gestoId, gestos, appsWindows, flujosGuardados]);
 
   // Si ya cargaron las apps reales de Windows y aún tenemos un id temporal/no encontrado, resolvemos por alias o elegimos la primera.
   useEffect(() => {
@@ -280,7 +323,24 @@ export function NuevoAtajo() {
     return filtradas;
   }, [catalogoApps, consultaApp, appId]);
 
+  const flujoElegido = flujosGuardados.find((f) => f.id === flujoElegidoId) ?? null;
+
   const resumen = useMemo(() => {
+    if (modoAccion === "flujo") {
+      if (!flujoElegido) {
+        return {
+          frase: `Elige un flujo guardado para «${gesto || "tu disparador"}».`,
+          pasos: ["Crea o selecciona un flujo guardado"],
+        };
+      }
+      const pasosNodos = flujoElegido.flujo.nodos
+        .filter((n) => n.plantilla !== "gesto")
+        .map((n) => `${n.tipo}: ${n.titulo}`);
+      return {
+        frase: `${esVozSeleccionada ? "Al decir" : "Al hacer"} «${gesto || "tu disparador"}», se ejecuta el flujo «${flujoElegido.nombre}».`,
+        pasos: pasosNodos.length > 0 ? pasosNodos : ["Flujo sin pasos"],
+      };
+    }
     if (tipo === "aplicacion") {
       return resumenAplicacion({ gesto: gesto || "tu gesto", aplicacion: app.nombreCompleto ?? app.nombre, argumentos, siAbierta });
     }
@@ -289,9 +349,10 @@ export function NuevoAtajo() {
     }
     const config = CONFIG_SIMPLE[tipo];
     return resumenSimple({ gesto: gesto || "tu gesto", accion: config.titulo, valor: valorSimple[tipo] ?? "" });
-  }, [tipo, gesto, app, argumentos, siAbierta, navegador, perfil, urls, valorSimple]);
+  }, [modoAccion, flujoElegido, esVozSeleccionada, tipo, gesto, app, argumentos, siAbierta, navegador, perfil, urls, valorSimple]);
 
   const cambiarTipo = (nuevo: TipoAccion) => {
+    setModoAccion("tarea");
     if (nuevo === tipo) return;
     navegar(`/atajos/nuevo/${nuevo}`, { replace: true, state: { gesto, gestoId } });
   };
@@ -301,9 +362,36 @@ export function NuevoAtajo() {
     [urls],
   );
 
+  const seguridadActual = useMemo<SeguridadAtajo>(
+    () => ({ confirmar: pedirConfirmacion, sostener, confianza }),
+    [pedirConfirmacion, sostener, confianza],
+  );
+
   const accionServidor = accionDeInterfaz(tipo, { texto: valorSimple.texto ?? "", urls: urlsNormalizadas });
 
   const accionEscritorio = useMemo<AccionEscritorio | null>(() => {
+    if (modoAccion === "flujo") {
+      if (!flujoElegido) return null;
+      const copiaFlujo = JSON.parse(JSON.stringify(flujoElegido.flujo)) as FlujoGuardado["flujo"];
+      const dispNombre = gesto || "Disparador";
+      copiaFlujo.nodos = copiaFlujo.nodos.map((n) =>
+        n.plantilla === "gesto"
+          ? {
+              ...n,
+              tipo: esVozSeleccionada ? "Disparador · voz" : "Disparador · gesto",
+              titulo: dispNombre,
+              config: { ...n.config, gestoId },
+            }
+          : n,
+      );
+      return {
+        tipo: "flujo",
+        nombre: flujoElegido.nombre,
+        flujoId: flujoElegido.id,
+        flujo: copiaFlujo,
+        seguridad: seguridadActual,
+      };
+    }
     if (tipo === "aplicacion") {
       return {
         tipo: "aplicacion",
@@ -311,33 +399,59 @@ export function NuevoAtajo() {
         nombreApp: app.nombreCompleto ?? app.nombre,
         argumentos: argumentos.trim(),
         icono: app.icono ?? null,
+        seguridad: seguridadActual,
       };
     }
     if (tipo === "navegador") {
       if (urlsNormalizadas.length === 0) return null;
-      return { tipo: "navegador", navegador: navegador.id, urls: urlsNormalizadas, ventanaNueva, incognito };
+      return {
+        tipo: "navegador",
+        navegador: navegador.id,
+        urls: urlsNormalizadas,
+        ventanaNueva,
+        incognito,
+        seguridad: seguridadActual,
+      };
     }
     if (tipo === "teclado") {
       const comb = (valorSimple.teclado ?? "").trim();
-      return comb ? { tipo: "teclado", combinacion: comb } : null;
+      return comb ? { tipo: "teclado", combinacion: comb, seguridad: seguridadActual } : null;
     }
     if (tipo === "texto") {
       const txt = (valorSimple.texto ?? "").trim();
-      return txt ? { tipo: "texto", texto: txt } : null;
+      return txt ? { tipo: "texto", texto: txt, seguridad: seguridadActual } : null;
     }
     if (tipo === "comando") {
       const cmd = (valorSimple.comando ?? "").trim();
-      return cmd ? { tipo: "comando", comando: cmd } : null;
+      return cmd ? { tipo: "comando", comando: cmd, seguridad: seguridadActual } : null;
     }
     return null;
-  }, [tipo, app, argumentos, navegador, urlsNormalizadas, ventanaNueva, incognito, valorSimple]);
+  }, [
+    modoAccion,
+    flujoElegido,
+    gesto,
+    esVozSeleccionada,
+    gestoId,
+    seguridadActual,
+    tipo,
+    app,
+    argumentos,
+    navegador,
+    urlsNormalizadas,
+    ventanaNueva,
+    incognito,
+    valorSimple,
+  ]);
 
-  const permitido = tipoPermitido(tipo, enEscritorio);
-  const accionValida = esVozSeleccionada
-    ? accionEscritorio !== null
-    : tipo === "texto" || tipo === "navegador"
-      ? accionServidor !== null
-      : enEscritorio && accionEscritorio !== null;
+  const permitido = modoAccion === "flujo" ? true : tipoPermitido(tipo, enEscritorio);
+  const accionValida =
+    modoAccion === "flujo"
+      ? flujoElegido !== null
+      : esVozSeleccionada
+        ? accionEscritorio !== null
+        : tipo === "texto" || tipo === "navegador"
+          ? accionServidor !== null
+          : enEscritorio && accionEscritorio !== null;
   const puedeGuardar = permitido && gestoId !== "" && accionValida && !guardando;
 
   const guardar = async () => {
@@ -345,17 +459,18 @@ export function NuevoAtajo() {
     setErrorGuardar("");
     setGuardando(true);
     try {
-      if (esVozSeleccionada) {
+      if (modoAccion === "flujo" && accionEscritorio) {
+        guardarAccionEscritorio(gestoId, accionEscritorio);
+      } else if (esVozSeleccionada) {
         if (accionEscritorio) {
           guardarAccionEscritorio(gestoId, accionEscritorio);
         }
       } else if (tipo === "texto" && accionServidor) {
         await asociarAccion(gestoId, accionServidor, usuarioActual());
-        borrarAccionEscritorio(gestoId);
+        if (accionEscritorio) guardarAccionEscritorio(gestoId, accionEscritorio);
       } else if (tipo === "navegador" && accionServidor) {
         await asociarAccion(gestoId, accionServidor, usuarioActual());
-        if (enEscritorio && accionEscritorio) guardarAccionEscritorio(gestoId, accionEscritorio);
-        else borrarAccionEscritorio(gestoId);
+        if (accionEscritorio) guardarAccionEscritorio(gestoId, accionEscritorio);
       } else if (enEscritorio && accionEscritorio) {
         guardarAccionEscritorio(gestoId, accionEscritorio);
       }
@@ -368,15 +483,32 @@ export function NuevoAtajo() {
     }
   };
 
+  const quitarAccionAsignada = () => {
+    if (!gestoId) return;
+    borrarAccionEscritorio(gestoId);
+    avisar(`Se quitó la tarea asignada a «${gesto}» (tu audio/gesto sigue guardado).`);
+    navegar("/atajos");
+  };
+
   const probarAhora = async () => {
     setProbando(true);
     try {
+      if (modoAccion === "flujo") {
+        if (!flujoElegido) {
+          avisar("Elige un flujo guardado para probar.");
+          return;
+        }
+        const res = await ejecutarFlujo(flujoElegido.flujo, crearAdaptadorReal(avisar));
+        avisar(`Flujo «${flujoElegido.nombre}» ejecutado (${res.pasosEjecutados} nodos).`);
+        return;
+      }
       if (tipo === "texto") {
         const texto = (valorSimple.texto ?? "").trim();
         if (!texto) {
           avisar("Escribe un texto para probar.");
           return;
         }
+        if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Texto", texto, 4500);
         avisar(`Texto: «${texto}»`);
         void hablar(texto);
         return;
@@ -522,27 +654,52 @@ export function NuevoAtajo() {
 
           <section className={estilos.paso}>
             <p className="rotulo">{esVozSeleccionada ? "2 · ¿Qué hace el comando de voz?" : "2 · ¿Qué hace el gesto?"}</p>
-            <div className={estilos.tipos} role="radiogroup" aria-label="Tipo de acción">
-              {TIPOS_ACCION.map((t) => {
-                const activo = t.id === tipo;
-                const habilitado = tipoPermitido(t.id, enEscritorio);
-                return (
-                  <button
-                    key={t.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={activo}
-                    disabled={!habilitado}
-                    title={habilitado ? undefined : NOTA_ESCRITORIO}
-                    className={[estilos.tipo, activo ? estilos.tipoActivo : "", !habilitado ? estilos.tipoDeshabilitado : ""].join(" ")}
-                    onClick={() => cambiarTipo(t.id)}
-                  >
-                    <span className={estilos.tipoTexto}>{t.nombre}</span>
-                    {habilitado ? null : <span className={estilos.tipoBadge}>{NOTA_ESCRITORIO}</span>}
-                  </button>
-                );
-              })}
+            <div className={estilos.modoSelector} role="tablist" aria-label="Elegir entre tarea específica o flujo guardado">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={modoAccion === "tarea"}
+                className={[estilos.modoBtn, modoAccion === "tarea" ? estilos.modoBtnActivo : ""].join(" ")}
+                onClick={() => setModoAccion("tarea")}
+              >
+                <Icon nombre="rayo" tamano={15} />
+                Tarea específica
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={modoAccion === "flujo"}
+                className={[estilos.modoBtn, modoAccion === "flujo" ? estilos.modoBtnActivo : ""].join(" ")}
+                onClick={() => setModoAccion("flujo")}
+              >
+                <Icon nombre="flujos" tamano={15} />
+                Flujo guardado ({flujosGuardados.length})
+              </button>
             </div>
+
+            {modoAccion === "tarea" ? (
+              <div className={estilos.tipos} role="radiogroup" aria-label="Tipo de acción">
+                {TIPOS_ACCION.map((t) => {
+                  const activo = t.id === tipo;
+                  const habilitado = tipoPermitido(t.id, enEscritorio);
+                  return (
+                    <button
+                      key={t.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={activo}
+                      disabled={!habilitado}
+                      title={habilitado ? undefined : NOTA_ESCRITORIO}
+                      className={[estilos.tipo, activo ? estilos.tipoActivo : "", !habilitado ? estilos.tipoDeshabilitado : ""].join(" ")}
+                      onClick={() => cambiarTipo(t.id)}
+                    >
+                      <span className={estilos.tipoTexto}>{t.nombre}</span>
+                      {habilitado ? null : <span className={estilos.tipoBadge}>{NOTA_ESCRITORIO}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
           </section>
 
           <section className={estilos.paso}>
@@ -553,7 +710,57 @@ export function NuevoAtajo() {
               </p>
             ) : null}
 
-            {tipo === "aplicacion" && permitido ? (
+            {modoAccion === "flujo" ? (
+              <div className={estilos.flujosSelector}>
+                <div className={estilos.detalleTitulo}>
+                  <p className="rotulo">3 · Elige un flujo (puedes asignarlo a varios atajos)</p>
+                  <button type="button" className={estilos.buscarApp} onClick={() => navegar("/flujos")}>
+                    <Icon nombre="flujos" tamano={14} />
+                    + Crear flujo
+                  </button>
+                </div>
+                {flujosGuardados.length === 0 ? (
+                  <p className={estilos.aviso}>
+                    Aún no tienes flujos guardados. Crea uno en la pestaña Flujos y aparecerá aquí para asignarlo a cualquier gesto o voz.
+                  </p>
+                ) : (
+                  <div className={estilos.listaFlujos}>
+                    {flujosGuardados.map((f) => {
+                      const pasos = f.flujo.nodos.filter((n) => n.plantilla !== "gesto").length;
+                      const activo = f.id === flujoElegidoId;
+                      return (
+                        <div key={f.id} className={[estilos.flujoOpcion, activo ? estilos.flujoOpcionActiva : ""].join(" ")}>
+                          <button
+                            type="button"
+                            className={estilos.flujoOpcionBtn}
+                            onClick={() => setFlujoElegidoId(f.id)}
+                          >
+                            <span className={estilos.flujoOpcionIcono}>
+                              <Icon nombre="flujos" tamano={16} />
+                            </span>
+                            <span className={estilos.flujoOpcionTextos}>
+                              <span className={estilos.flujoOpcionNombre}>{f.nombre}</span>
+                              <span className={estilos.flujoOpcionMeta}>
+                                {pasos} {pasos === 1 ? "paso" : "pasos"} · copia independiente
+                              </span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className={estilos.flujoEditarLink}
+                            onClick={() => navegar("/flujos", { state: { flujoId: f.id } })}
+                          >
+                            Editar nodos
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {modoAccion === "tarea" && tipo === "aplicacion" && permitido ? (
               <>
                 <div className={estilos.detalleTitulo}>
                   <p className="rotulo">
@@ -625,7 +832,7 @@ export function NuevoAtajo() {
               </>
             ) : null}
 
-            {tipo === "navegador" ? (
+            {modoAccion === "tarea" && tipo === "navegador" ? (
               <>
                 <p className="rotulo">3 · Navegador</p>
                 <div className={estilos.navegadores}>
@@ -688,7 +895,7 @@ export function NuevoAtajo() {
               </>
             ) : null}
 
-            {(tipo === "texto" || tipo === "teclado" || tipo === "comando") && permitido ? (
+            {modoAccion === "tarea" && (tipo === "texto" || tipo === "teclado" || tipo === "comando") && permitido ? (
               <>
                 <p className="rotulo">3 · {CONFIG_SIMPLE[tipo].titulo}</p>
                 <CampoLinea
@@ -734,14 +941,40 @@ export function NuevoAtajo() {
           <div className={estilos.divisor} />
 
           <div className={estilos.ajustes}>
+            <p className="rotulo">Seguridad de este atajo</p>
             <div className={estilos.ajuste}>
-              <span>Pedir confirmación</span>
-              <Interruptor activo={pedirConfirmacion} onChange={setPedirConfirmacion} etiqueta="Pedir confirmación" />
+              <span>Confirmar antes de ejecutar</span>
+              <Interruptor activo={pedirConfirmacion} onChange={setPedirConfirmacion} etiqueta="Confirmar antes de ejecutar" />
             </div>
-            <div className={estilos.ajuste}>
-              <span>Sostener el gesto 1 s</span>
-              <Interruptor activo={sostener} onChange={setSostener} etiqueta="Sostener el gesto 1 segundo" />
-            </div>
+            {!esVozSeleccionada ? (
+              <>
+                <div className={estilos.ajuste}>
+                  <span>Sostener el gesto 1 s</span>
+                  <Interruptor activo={sostener} onChange={setSostener} etiqueta="Sostener el gesto 1 segundo" />
+                </div>
+                <div className={estilos.confianzaBloque}>
+                  <div className={estilos.confianzaFila}>
+                    <label htmlFor="confianza-atajo">Confianza mínima</label>
+                    <span className={estilos.confianzaValor}>{formatearDecimal(confianza / 100)}</span>
+                  </div>
+                  <input
+                    id="confianza-atajo"
+                    className={estilos.rango}
+                    type="range"
+                    min={50}
+                    max={99}
+                    value={confianza}
+                    style={{ "--llenado": `${((confianza - 50) / 49) * 100}%` } as CSSProperties}
+                    onChange={(e) => setConfianza(Number(e.target.value))}
+                  />
+                </div>
+              </>
+            ) : null}
+            {accionActualGuardada ? (
+              <button type="button" className={estilos.quitarTareaBtn} onClick={quitarAccionAsignada}>
+                Quitar tarea asignada (mantener {esVozSeleccionada ? "voz" : "gesto"})
+              </button>
+            ) : null}
           </div>
         </aside>
       </div>

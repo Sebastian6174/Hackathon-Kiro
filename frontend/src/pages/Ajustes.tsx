@@ -1,18 +1,118 @@
-// Tarea 11 · spec frontend-app · pantalla de Ajustes (no está en Figma): reúne cámara, modo escucha y voz con el mismo estilo.
+// Tarea 11 · spec frontend-app · pantalla de Ajustes: auto-inicio Windows, grabador de hotkeys globales (Voz, Cámara, Ambos) y cámara.
+import { useEffect, useState } from "react";
 import { useCamara } from "../camera/CamaraContext";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Interruptor } from "../components/ui/Interruptor";
 import { Selector } from "../components/ui/Selector";
+import {
+  configurarAutoinicioWindows,
+  esAppEscritorio,
+  obtenerAutoinicioWindows,
+} from "../lib/escritorio";
+import { combinacionDesdeEvento, type HotkeysGlobales } from "../lib/hotkeys";
 import { useAppState } from "../state/AppState";
-import { useState } from "react";
 import estilos from "./Ajustes.module.css";
 
 const VOCES = ["Natural · es-CO", "Clara · es-MX", "Suave · es-ES"] as const;
 
+const FILAS_HOTKEY: { campo: keyof HotkeysGlobales; etiqueta: string; descripcion: string }[] = [
+  {
+    campo: "escucha",
+    etiqueta: "Modo escucha (Voz y Cámara)",
+    descripcion: "Activa o pausa ambos a la vez desde cualquier pantalla o app de Windows.",
+  },
+  {
+    campo: "voz",
+    etiqueta: "Micrófono (voz offline)",
+    descripcion: "Activa o pausa solo el reconocimiento de comandos de voz.",
+  },
+  {
+    campo: "camara",
+    etiqueta: "Cámara (gestos)",
+    descripcion: "Activa o pausa solo el modo escucha por cámara para gestos.",
+  },
+];
+
 export function Ajustes() {
   const { dispositivos, dispositivoId, elegir, estado } = useCamara();
-  const { modoEscucha, alternarModoEscucha } = useAppState();
+  const {
+    modoEscucha,
+    alternarModoEscucha,
+    escuchaVoz,
+    alternarEscuchaVoz,
+    hotkeys,
+    actualizarHotkey,
+    restablecerHotkeys,
+    avisar,
+  } = useAppState();
+  const enEscritorio = esAppEscritorio();
   const [voz, setVoz] = useState<string>(VOCES[0]);
+  const [autoinicio, setAutoinicio] = useState(false);
+  const [grabandoCampo, setGrabandoCampo] = useState<keyof HotkeysGlobales | null>(null);
+
+  useEffect(() => {
+    if (!enEscritorio) return;
+    let vigente = true;
+    obtenerAutoinicioWindows()
+      .then((activo) => {
+        if (vigente) setAutoinicio(activo);
+      })
+      .catch(() => undefined);
+    return () => {
+      vigente = false;
+    };
+  }, [enEscritorio]);
+
+  // Captura en vivo la nueva combinación de teclas cuando el usuario pulsa un botón de atajo.
+  useEffect(() => {
+    if (!grabandoCampo) {
+      delete document.body.dataset.grabandoHotkey;
+      return;
+    }
+    document.body.dataset.grabandoHotkey = "true";
+
+    const alTecla = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        setGrabandoCampo(null);
+        return;
+      }
+      const combo = combinacionDesdeEvento(e);
+      if (!combo) return;
+
+      const duplicado = (Object.entries(hotkeys) as [keyof HotkeysGlobales, string][]).find(
+        ([k, v]) => k !== grabandoCampo && v.toLowerCase() === combo.toLowerCase(),
+      );
+      if (duplicado) {
+        avisar(`«${combo}» ya está asignado a otro atajo. Elige una combinación diferente.`);
+        return;
+      }
+
+      actualizarHotkey(grabandoCampo, combo);
+      setGrabandoCampo(null);
+      avisar(`Atajo actualizado a «${combo}»`);
+    };
+
+    window.addEventListener("keydown", alTecla, true);
+    return () => {
+      window.removeEventListener("keydown", alTecla, true);
+      delete document.body.dataset.grabandoHotkey;
+    };
+  }, [grabandoCampo, hotkeys, actualizarHotkey, avisar]);
+
+  const cambiarAutoinicio = (habilitar: boolean) => {
+    setAutoinicio(habilitar);
+    configurarAutoinicioWindows(habilitar)
+      .then((ok) => {
+        setAutoinicio(ok);
+        avisar(ok ? "Señas Vivas se abrirá al encender tu PC." : "Inicio automático con Windows desactivado.");
+      })
+      .catch((e: unknown) => {
+        setAutoinicio(!habilitar);
+        avisar(e instanceof Error ? e.message : "No se pudo cambiar el inicio automático.");
+      });
+  };
 
   const etiquetas = dispositivos.map((d) => d.etiqueta);
   const actual = dispositivos.find((d) => d.id === dispositivoId)?.etiqueta ?? etiquetas[0] ?? "";
@@ -21,6 +121,84 @@ export function Ajustes() {
     <div className={estilos.pagina}>
       <PageHeader rotulo="Preferencias" titulo="Ajustes" />
       <div className={estilos.lista}>
+        {enEscritorio ? (
+          <section className={estilos.fila}>
+            <div className={estilos.textos}>
+              <h2 className={estilos.nombre}>Abrir al encender Windows</h2>
+              <p className={estilos.detalle}>
+                Inicia Señas Vivas automáticamente cuando prendes tu computador, lista para tus gestos y comandos de voz.
+              </p>
+            </div>
+            <Interruptor
+              activo={autoinicio}
+              onChange={cambiarAutoinicio}
+              etiqueta="Abrir Señas Vivas al encender Windows"
+            />
+          </section>
+        ) : null}
+
+        <section className={estilos.bloqueHotkeys}>
+          <div className={estilos.hotkeysCabecera}>
+            <div className={estilos.textos}>
+              <h2 className={estilos.nombre}>Atajos globales de teclado</h2>
+              <p className={estilos.detalle}>
+                Haz clic en cualquier combinación y pulsa tus teclas (ej. Ctrl + Shift + G). Funcionan desde cualquier pantalla o app de Windows.
+              </p>
+            </div>
+            <button
+              type="button"
+              className={estilos.restablecerBtn}
+              onClick={() => {
+                setGrabandoCampo(null);
+                restablecerHotkeys();
+                avisar("Combinaciones de teclas restablecidas.");
+              }}
+            >
+              Restablecer
+            </button>
+          </div>
+
+          <div className={estilos.hotkeysLista}>
+            {FILAS_HOTKEY.map((item) => {
+              const grabando = grabandoCampo === item.campo;
+              return (
+                <div key={item.campo} className={estilos.hotkeyFila}>
+                  <div className={estilos.hotkeyTextos}>
+                    <span className={estilos.hotkeyEtiqueta}>{item.etiqueta}</span>
+                    <span className={estilos.hotkeyDesc}>{item.descripcion}</span>
+                  </div>
+                  <button
+                    type="button"
+                    className={[estilos.hotkeyTecla, grabando ? estilos.hotkeyGrabando : ""].join(" ")}
+                    onClick={() => setGrabandoCampo(grabando ? null : item.campo)}
+                    title="Haz clic para cambiar esta combinación"
+                  >
+                    {grabando ? "Pulsa teclas… (Esc)" : hotkeys[item.campo]}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <section className={estilos.fila}>
+          <div className={estilos.textos}>
+            <h2 className={estilos.nombre}>Escucha por voz offline (Vosk)</h2>
+            <p className={estilos.detalle}>
+              Mantiene el micrófono escuchando tus comandos de voz en segundo plano mientras la app esté abierta.
+            </p>
+          </div>
+          <Interruptor activo={escuchaVoz} onChange={alternarEscuchaVoz} etiqueta="Escucha por voz offline" />
+        </section>
+
+        <section className={estilos.fila}>
+          <div className={estilos.textos}>
+            <h2 className={estilos.nombre}>Modo escucha por cámara</h2>
+            <p className={estilos.detalle}>Vigila la cámara para activar tus atajos con gestos.</p>
+          </div>
+          <Interruptor activo={modoEscucha} onChange={alternarModoEscucha} etiqueta="Modo escucha por cámara" />
+        </section>
+
         <section className={estilos.fila}>
           <div className={estilos.textos}>
             <h2 className={estilos.nombre}>Cámara</h2>
@@ -46,14 +224,6 @@ export function Ajustes() {
               />
             ) : null}
           </div>
-        </section>
-
-        <section className={estilos.fila}>
-          <div className={estilos.textos}>
-            <h2 className={estilos.nombre}>Modo escucha</h2>
-            <p className={estilos.detalle}>Vigila la cámara en segundo plano para activar tus atajos con gestos.</p>
-          </div>
-          <Interruptor activo={modoEscucha} onChange={alternarModoEscucha} etiqueta="Modo escucha" />
         </section>
 
         <section className={estilos.fila}>

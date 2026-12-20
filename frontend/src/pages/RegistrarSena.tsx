@@ -17,17 +17,10 @@ import { Selector } from "../components/ui/Selector";
 import { CATEGORIAS } from "../data/mock";
 import {
   blobADataUrl,
-  crearReconocimientoVoz,
   guardarComandoVoz,
   reproducirComandoVoz,
-  type ReconocimientoVozWeb,
 } from "../lib/comandosVoz";
-import {
-  detenerEscuchaVozWindows,
-  esAppEscritorio,
-  iniciarEscuchaVozWindows,
-  leerEventosVozWindows,
-} from "../lib/escritorio";
+import { iniciarEscuchaVosk, type SesionVosk } from "../lib/voskVoz";
 import { mensajePlayground } from "../lib/playground";
 import { dominioDeCategoria, esFalloDeConexion, glosaValida, mensajeDeError, normalizarGlosa } from "../lib/senas";
 import { useAppState } from "../state/AppState";
@@ -61,23 +54,13 @@ export function RegistrarSena() {
   const [errorVoz, setErrorVoz] = useState<string | null>(null);
   const grabadorRef = useRef<MediaRecorder | null>(null);
   const streamVozRef = useRef<MediaStream | null>(null);
-  const reconocimientoRef = useRef<ReconocimientoVozWeb | null>(null);
-  const pollVozRef = useRef<number | null>(null);
+  const sesionVoskRef = useRef<SesionVosk | null>(null);
   const fragmentosRef = useRef<Blob[]>([]);
   const detenerReproduccionRef = useRef<(() => void) | null>(null);
 
   const limpiarRecursosVoz = () => {
-    if (pollVozRef.current !== null) {
-      window.clearInterval(pollVozRef.current);
-      pollVozRef.current = null;
-    }
-    if (esAppEscritorio()) void detenerEscuchaVozWindows();
-    try {
-      reconocimientoRef.current?.stop();
-    } catch {
-      /* ignorar */
-    }
-    reconocimientoRef.current = null;
+    sesionVoskRef.current?.detener();
+    sesionVoskRef.current = null;
     if (grabadorRef.current && grabadorRef.current.state !== "inactive") {
       try {
         grabadorRef.current.stop();
@@ -169,51 +152,27 @@ export function RegistrarSena() {
       grabador.start();
       setGrabandoVoz(true);
 
-      // En escritorio Windows usamos el dictado nativo offline (System.Speech); en navegador, Web Speech API.
-      if (esAppEscritorio()) {
-        void iniciarEscuchaVozWindows([])
-          .then(() => {
-            pollVozRef.current = window.setInterval(() => {
-              void leerEventosVozWindows()
-                .then((res) => {
-                  const ultimo = res.eventos[res.eventos.length - 1];
-                  if (ultimo?.texto) {
-                    const limpio = ultimo.texto.trim();
-                    if (limpio) {
-                      setFraseVoz(limpio);
-                      setGlosa((prev) => (prev.trim() ? prev : limpio.slice(0, 40)));
-                    }
-                  }
-                })
-                .catch(() => undefined);
-            }, 250);
-          })
-          .catch(() => undefined);
-      } else {
-        const rec = crearReconocimientoVoz();
-        if (rec) {
-          rec.continuous = false;
-          rec.interimResults = true;
-          rec.onresult = (ev) => {
-            let texto = "";
-            for (let i = 0; i < ev.results.length; i += 1) {
-              texto += ev.results[i]?.[0]?.transcript ?? "";
-            }
-            const limpio = texto.trim();
-            if (limpio) {
-              setFraseVoz(limpio);
-              setGlosa((prev) => (prev.trim() ? prev : limpio.slice(0, 40)));
-            }
-          };
-          rec.onerror = () => undefined;
-          try {
-            rec.start();
-            reconocimientoRef.current = rec;
-          } catch {
-            /* si SpeechRecognition no arranca, igual queda el audio grabado */
+      // Transcripción automática 100 % offline con Vosk mientras grabas tu comando.
+      void iniciarEscuchaVosk({
+        onParcial: (texto) => {
+          const limpio = texto.trim();
+          if (limpio) {
+            setFraseVoz(limpio);
+            setGlosa((prev) => (prev.trim() ? prev : limpio.slice(0, 40)));
           }
-        }
-      }
+        },
+        onFinal: (texto) => {
+          const limpio = texto.trim();
+          if (limpio) {
+            setFraseVoz(limpio);
+            setGlosa((prev) => (prev.trim() ? prev : limpio.slice(0, 40)));
+          }
+        },
+      })
+        .then((sesion) => {
+          sesionVoskRef.current = sesion;
+        })
+        .catch(() => undefined);
     } catch {
       setErrorVoz("No tenemos permiso para usar el micrófono. Actívalo o escribe la frase manualmente.");
       setGrabandoVoz(false);
@@ -221,17 +180,8 @@ export function RegistrarSena() {
   };
 
   const detenerGrabacionVoz = () => {
-    if (pollVozRef.current !== null) {
-      window.clearInterval(pollVozRef.current);
-      pollVozRef.current = null;
-    }
-    if (esAppEscritorio()) void detenerEscuchaVozWindows();
-    try {
-      reconocimientoRef.current?.stop();
-    } catch {
-      /* ignorar */
-    }
-    reconocimientoRef.current = null;
+    sesionVoskRef.current?.detener();
+    sesionVoskRef.current = null;
     if (grabadorRef.current && grabadorRef.current.state !== "inactive") {
       grabadorRef.current.stop();
     }
