@@ -3,6 +3,7 @@
 # Se conservan siempre para recalcular vectores si cambia el codificador.
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 from backend.core.config import obtener_config
@@ -34,3 +35,10 @@ def guardar_crudo(sena_id: str, n: int, secuencia: Secuencia) -> str:
 
 def leer_crudo(relativa: str) -> Secuencia:
     return Secuencia.model_validate_json(_ruta_segura(relativa).read_text(encoding="utf-8"))
+
+
+def borrar_crudos(sena_id: str) -> None:
+    """Borra la carpeta de grabaciones crudas de una seña si existe."""
+    carpeta = _ruta_segura(f"{CARPETA}/{sena_id}")
+    if carpeta.is_dir():
+        shutil.rmtree(carpeta)

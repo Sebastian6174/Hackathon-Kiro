@@ -1,6 +1,522 @@
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::process::Command;
+use std::sync::{Mutex, OnceLock};
+
+#[cfg(target_os = "windows")]
+use std::os::windows::process::CommandExt;
+
+#[cfg(target_os = "windows")]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct AppInstalada {
+    id: String,
+    nombre: String,
+    ruta: String,
+    icono: Option<String>,
+}
+
+static CACHE_APPS: OnceLock<Mutex<Option<Vec<AppInstalada>>>> = OnceLock::new();
+
+fn cache_apps() -> &'static Mutex<Option<Vec<AppInstalada>>> {
+    CACHE_APPS.get_or_init(|| Mutex::new(None))
+}
+
+#[cfg(target_os = "windows")]
+const SCRIPT_ESCANEAR_APPS: &str = r#"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Drawing
+$shell = New-Object -ComObject WScript.Shell
+$roots = @(
+  "$env:APPDATA\Microsoft\Windows\Start Menu\Programs",
+  "$env:PROGRAMDATA\Microsoft\Windows\Start Menu\Programs"
+) | Where-Object { Test-Path $_ }
+
+$excluir = 'uninstall|desinstalar|readme|leeme|help|ayuda|manual|documentation|license|licencia|website|web site|changelog|release notes|updater|setup|installer|crash|report|debug|developer command|x64|x86|arm64|command prompt|powershell.*ise|python.*manuals|module docs|idle|administrative tools|herramientas administrativas|windows kits|accessibility|accesibilidad|maintenance|mantenimiento|odbc|registry|regedit|services|event viewer|task scheduler|performance monitor|resource monitor|disk cleanup|defragment|system information|system configuration|recovery'
+
+$vistos = @{}
+$apps = New-Object System.Collections.Generic.List[object]
+
+function Extraer-Icono([string]$rutaExe, [string]$iconLoc) {
+  try {
+    $fuente = $rutaExe
+    if ($iconLoc) {
+      $parte = ($iconLoc -split ',')[0].Trim().Trim('"')
+      if ($parte -and (Test-Path $parte)) { $fuente = $parte }
+    }
+    $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($fuente)
+    if ($null -eq $ico) { return $null }
+    $bmp = $ico.ToBitmap()
+    $ms = New-Object System.IO.MemoryStream
+    $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $b64 = [Convert]::ToBase64String($ms.ToArray())
+    $ms.Dispose(); $bmp.Dispose(); $ico.Dispose()
+    return "data:image/png;base64,$b64"
+  } catch { return $null }
+}
+
+function Agregar-App([string]$nombre, [string]$rutaExe, [string]$iconLoc) {
+  if (-not $nombre -or -not $rutaExe) { return }
+  if (-not (Test-Path $rutaExe)) { return }
+  $clave = $rutaExe.ToLowerInvariant()
+  if ($vistos.ContainsKey($clave)) { return }
+  $vistos[$clave] = $true
+  $apps.Add([PSCustomObject]@{
+    id = $rutaExe
+    nombre = $nombre
+    ruta = $rutaExe
+    icono = (Extraer-Icono $rutaExe $iconLoc)
+  })
+}
+
+foreach ($root in $roots) {
+  Get-ChildItem -Path $root -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+      $nombre = [System.IO.Path]::GetFileNameWithoutExtension($_.Name).Trim()
+      if (-not $nombre -or $nombre -match $excluir) { return }
+      $carpeta = $_.DirectoryName
+      if ($carpeta -match 'Administrative Tools|Windows Kits|Accessibility|System Tools|Maintenance|Windows PowerShell|Visual Studio.*Tools') { return }
+      $sc = $shell.CreateShortcut($_.FullName)
+      $target = $sc.TargetPath
+      if (-not $target -or -not $target.EndsWith('.exe', [StringComparison]::OrdinalIgnoreCase)) { return }
+      if ($target -match 'unins\d*\.exe$|uninstall|update\.exe$') { return }
+      Agregar-App $nombre $target $sc.IconLocation
+    } catch {}
+  }
+}
+
+# Utilidades comunes de Windows siempre disponibles.
+$sistema = @(
+  @('Explorador de archivos', "$env:WINDIR\explorer.exe"),
+  @('Bloc de notas', "$env:WINDIR\System32\notepad.exe"),
+  @('Calculadora', "$env:WINDIR\System32\calc.exe"),
+  @('Terminal', "$env:LOCALAPPDATA\Microsoft\WindowsApps\wt.exe")
+)
+foreach ($par in $sistema) {
+  Agregar-App $par[0] $par[1] $null
+}
+
+$ordenadas = $apps | Sort-Object -Property nombre
+if ($ordenadas.Count -eq 0) {
+  Write-Output '[]'
+} elseif ($ordenadas.Count -eq 1) {
+  Write-Output ('[' + ($ordenadas[0] | ConvertTo-Json -Compress) + ']')
+} else {
+  $ordenadas | ConvertTo-Json -Compress
+}
+"#;
+
+fn escanear_apps_sistema() -> Result<Vec<AppInstalada>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        let salida = Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                SCRIPT_ESCANEAR_APPS,
+            ])
+            .output()
+            .map_err(|e| format!("No se pudo escanear las aplicaciones de Windows: {e}"))?;
+
+        let crudo = String::from_utf8_lossy(&salida.stdout).trim().to_string();
+        if crudo.is_empty() {
+            return Ok(Vec::new());
+        }
+        serde_json::from_str::<Vec<AppInstalada>>(&crudo)
+            .map_err(|e| format!("No se pudo leer la lista de aplicaciones: {e}"))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(Vec::new())
+    }
+}
+
+fn obtener_o_escanear_apps(forzar: bool) -> Result<Vec<AppInstalada>, String> {
+    if !forzar {
+        if let Ok(guard) = cache_apps().lock() {
+            if let Some(lista) = guard.as_ref() {
+                return Ok(lista.clone());
+            }
+        }
+    }
+    let lista = escanear_apps_sistema()?;
+    if let Ok(mut guard) = cache_apps().lock() {
+        *guard = Some(lista.clone());
+    }
+    Ok(lista)
+}
+
+#[tauri::command]
+async fn listar_aplicaciones_windows(forzar: Option<bool>) -> Result<Vec<AppInstalada>, String> {
+    let recargar = forzar.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || obtener_o_escanear_apps(recargar))
+        .await
+        .map_err(|e| format!("Error al listar aplicaciones: {e}"))?
+}
+
+fn resolver_ejecutable_app(id: &str) -> &str {
+    match id.trim().to_lowercase().as_str() {
+        "vscode" | "vs code" | "visual studio code" => "code",
+        "chrome" | "google chrome" => "chrome",
+        "firefox" | "mozilla firefox" => "firefox",
+        "edge" | "microsoft edge" => "msedge",
+        "brave" => "brave",
+        "spotify" => "spotify",
+        "slack" => "slack",
+        "terminal" | "windows terminal" => "wt",
+        "obsidian" => "obsidian",
+        "figma" => "figma",
+        "notion" => "notion",
+        "discord" => "discord",
+        "word" => "winword",
+        "excel" => "excel",
+        "notepad" | "bloc de notas" => "notepad",
+        "calc" | "calculadora" => "calc",
+        "explorer" | "archivos" | "explorador" => "explorer",
+        otro if !otro.is_empty() => id.trim(),
+        _ => "",
+    }
+}
+
+fn resolver_navegador(id: &str) -> Option<&'static str> {
+    match id.trim().to_lowercase().as_str() {
+        "chrome" => Some("chrome"),
+        "firefox" => Some("firefox"),
+        "edge" => Some("msedge"),
+        "brave" => Some("brave"),
+        _ => None,
+    }
+}
+
+fn a_sendkeys(combinacion: &str) -> String {
+    let limpia = combinacion.trim();
+    match limpia {
+        "→" => return "{RIGHT}".to_string(),
+        "←" => return "{LEFT}".to_string(),
+        "↑" => return "{UP}".to_string(),
+        "↓" => return "{DOWN}".to_string(),
+        _ => {}
+    }
+
+    let mut prefijo = String::new();
+    let mut tecla = String::new();
+    for parte in limpia.split('+').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        match parte.to_lowercase().as_str() {
+            "ctrl" | "control" => prefijo.push('^'),
+            "alt" => prefijo.push('%'),
+            "shift" | "mayus" | "mayús" => prefijo.push('+'),
+            "enter" | "intro" => tecla = "{ENTER}".to_string(),
+            "tab" => tecla = "{TAB}".to_string(),
+            "esc" | "escape" => tecla = "{ESC}".to_string(),
+            "space" | "espacio" => tecla = " ".to_string(),
+            "backspace" | "borrar" => tecla = "{BACKSPACE}".to_string(),
+            "del" | "delete" | "supr" => tecla = "{DELETE}".to_string(),
+            "→" | "right" | "derecha" => tecla = "{RIGHT}".to_string(),
+            "←" | "left" | "izquierda" => tecla = "{LEFT}".to_string(),
+            "↑" | "up" | "arriba" => tecla = "{UP}".to_string(),
+            "↓" | "down" | "abajo" => tecla = "{DOWN}".to_string(),
+            f if f.starts_with('f') && f.len() <= 3 && f[1..].chars().all(|c| c.is_ascii_digit()) => {
+                tecla = format!("{{{}}}", f.to_uppercase());
+            }
+            otro => {
+                tecla = otro.to_lowercase();
+            }
+        }
+    }
+    format!("{prefijo}{tecla}")
+}
+
+#[tauri::command]
+fn ejecutar_aplicacion(aplicacion: String, argumentos: String) -> Result<String, String> {
+    let limpio = aplicacion.trim();
+    if limpio.is_empty() {
+        return Err("Debes indicar una aplicación válida".to_string());
+    }
+
+    // Si es una ruta directa a un ejecutable real (.exe), la lanzamos sin pasar por cmd para soportar espacios.
+    if Path::new(limpio).is_file() {
+        let mut cmd = Command::new(limpio);
+        if let Some(dir) = Path::new(limpio).parent() {
+            cmd.current_dir(dir);
+        }
+        for arg in argumentos.split_whitespace() {
+            cmd.arg(arg);
+        }
+        cmd.spawn()
+            .map_err(|e| format!("No se pudo abrir «{limpio}»: {e}"))?;
+        let nombre = Path::new(limpio)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or(limpio);
+        return Ok(format!("Aplicación «{nombre}» abierta"));
+    }
+
+    let exe = resolver_ejecutable_app(limpio);
+    if exe.is_empty() {
+        return Err("Debes indicar una aplicación válida".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let mut cmd = Command::new("cmd");
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd.arg("/C").arg("start").arg("").arg(exe);
+        for arg in argumentos.split_whitespace() {
+            cmd.arg(arg);
+        }
+        cmd.spawn()
+            .map_err(|e| format!("No se pudo abrir «{aplicacion}»: {e}"))?;
+        Ok(format!("Aplicación «{aplicacion}» abierta"))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let mut cmd = Command::new(exe);
+        for arg in argumentos.split_whitespace() {
+            cmd.arg(arg);
+        }
+        cmd.spawn()
+            .map_err(|e| format!("No se pudo abrir «{aplicacion}»: {e}"))?;
+        Ok(format!("Aplicación «{aplicacion}» abierta"))
+    }
+}
+
+fn nombre_proceso_exe(aplicacion: &str) -> String {
+    let limpio = aplicacion.trim();
+    if limpio.is_empty() {
+        return String::new();
+    }
+    let base = if Path::new(limpio).is_file() || limpio.contains('\\') || limpio.contains('/') {
+        Path::new(limpio)
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or(limpio)
+            .to_string()
+    } else {
+        resolver_ejecutable_app(limpio).to_string()
+    };
+    if base.to_lowercase().ends_with(".exe") {
+        base
+    } else {
+        format!("{base}.exe")
+    }
+}
+
+#[tauri::command]
+fn cerrar_aplicacion(aplicacion: String) -> Result<String, String> {
+    let imagen = nombre_proceso_exe(&aplicacion);
+    if imagen.is_empty() {
+        return Err("Indica la aplicación a cerrar".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let salida = Command::new("taskkill")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["/IM", &imagen, "/F"])
+            .output()
+            .map_err(|e| format!("No se pudo cerrar «{imagen}»: {e}"))?;
+        if !salida.status.success() {
+            return Ok(format!("«{imagen}» no estaba abierta"));
+        }
+        Ok(format!("Aplicación «{imagen}» cerrada"))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = imagen;
+        Err("Cerrar aplicaciones solo está implementado en Windows".to_string())
+    }
+}
+
+#[tauri::command]
+fn verificar_app_abierta(aplicacion: String) -> Result<bool, String> {
+    let imagen = nombre_proceso_exe(&aplicacion);
+    if imagen.is_empty() {
+        return Ok(false);
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let filtro = format!("IMAGENAME eq {imagen}");
+        let salida = Command::new("tasklist")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["/FI", &filtro, "/NH"])
+            .output()
+            .map_err(|e| format!("No se pudo verificar «{imagen}»: {e}"))?;
+        let texto = String::from_utf8_lossy(&salida.stdout).to_lowercase();
+        Ok(texto.contains(&imagen.to_lowercase()))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = imagen;
+        Ok(false)
+    }
+}
+
+#[tauri::command]
+fn abrir_en_navegador(
+    navegador: String,
+    urls: Vec<String>,
+    ventana_nueva: bool,
+    incognito: bool,
+) -> Result<String, String> {
+    let validas: Vec<String> = urls
+        .into_iter()
+        .map(|u| u.trim().to_string())
+        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .collect();
+    if validas.is_empty() {
+        return Err("Agrega al menos una URL válida (https://...)".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(exe) = resolver_navegador(&navegador) {
+            let mut cmd = Command::new("cmd");
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            cmd.arg("/C").arg("start").arg("").arg(exe);
+            if ventana_nueva {
+                cmd.arg(if exe == "firefox" { "-new-window" } else { "--new-window" });
+            }
+            if incognito {
+                cmd.arg(if exe == "firefox" { "-private-window" } else { "--incognito" });
+            }
+            for url in &validas {
+                cmd.arg(url);
+            }
+            cmd.spawn()
+                .map_err(|e| format!("No se pudo abrir {navegador}: {e}"))?;
+        } else {
+            for url in &validas {
+                let mut cmd = Command::new("cmd");
+                cmd.creation_flags(CREATE_NO_WINDOW);
+                cmd.arg("/C").arg("start").arg("").arg(url);
+                cmd.spawn()
+                    .map_err(|e| format!("No se pudo abrir la URL: {e}"))?;
+            }
+        }
+        Ok(format!("Abiertas {} página(s)", validas.len()))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (navegador, ventana_nueva, incognito);
+        for url in &validas {
+            Command::new("xdg-open")
+                .arg(url)
+                .spawn()
+                .map_err(|e| format!("No se pudo abrir la URL: {e}"))?;
+        }
+        Ok(format!("Abiertas {} página(s)", validas.len()))
+    }
+}
+
+#[tauri::command]
+fn enviar_atajo_teclado(combinacion: String) -> Result<String, String> {
+    let secuencia = a_sendkeys(&combinacion);
+    if secuencia.is_empty() {
+        return Err("Indica una combinación de teclas válida".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let escapada = secuencia.replace('\'', "''");
+        let script = format!(
+            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{escapada}')"
+        );
+        let salida = Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .output()
+            .map_err(|e| format!("No se pudo enviar el atajo: {e}"))?;
+        if !salida.status.success() {
+            return Err("No se pudo ejecutar la combinación de teclas".to_string());
+        }
+        Ok(format!("Atajo «{combinacion}» enviado"))
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        Err("Los atajos de teclado nativos solo están implementados en Windows".to_string())
+    }
+}
+
+#[tauri::command]
+fn ejecutar_comando_sistema(comando: String) -> Result<String, String> {
+    let limpio = comando.trim();
+    if limpio.is_empty() {
+        return Err("Escribe un comando para ejecutar".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let salida = Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", limpio])
+            .output()
+            .map_err(|e| format!("No se pudo ejecutar el comando: {e}"))?;
+        let texto = String::from_utf8_lossy(&salida.stdout).trim().to_string();
+        if !salida.status.success() {
+            let err = String::from_utf8_lossy(&salida.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                "El comando terminó con error".to_string()
+            } else {
+                err
+            });
+        }
+        Ok(if texto.is_empty() {
+            "Comando ejecutado correctamente".to_string()
+        } else {
+            texto
+        })
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        let salida = Command::new("sh")
+            .args(["-c", limpio])
+            .output()
+            .map_err(|e| format!("No se pudo ejecutar el comando: {e}"))?;
+        let texto = String::from_utf8_lossy(&salida.stdout).trim().to_string();
+        if !salida.status.success() {
+            return Err(String::from_utf8_lossy(&salida.stderr).trim().to_string());
+        }
+        Ok(if texto.is_empty() {
+            "Comando ejecutado correctamente".to_string()
+        } else {
+            texto
+        })
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .setup(|_| {
+            // Precarga la lista de aplicaciones e íconos de Windows en segundo plano al abrir la app.
+            std::thread::spawn(|| {
+                let _ = obtener_o_escanear_apps(false);
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            listar_aplicaciones_windows,
+            ejecutar_aplicacion,
+            cerrar_aplicacion,
+            verificar_app_abierta,
+            abrir_en_navegador,
+            enviar_atajo_teclado,
+            ejecutar_comando_sistema
+        ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la aplicación de escritorio");
 }

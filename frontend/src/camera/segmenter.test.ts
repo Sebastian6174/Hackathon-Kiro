@@ -129,4 +129,39 @@ describe("camera/segmenter", () => {
     s.terminar();
     expect(segmentos).toHaveLength(0);
   });
+
+  it("cierra por quietud de manos dentro del cuadro sin esperar al máximo de duración", () => {
+    const { s, segmentos } = montar({ modo: "pausa", pausaQuietudMs: 300, maxDuracionMs: 6000 });
+    let t = 0;
+    // Movimiento inicial durante 10 cuadros (~330 ms)
+    for (let i = 0; i < 10; i += 1) {
+      const manoMov: Punto[] = Array.from({ length: 21 }, () => ({ x: 0.3 + i * 0.03, y: 0.5, z: 0 }));
+      s.procesar({ t_ms: t, pose: null, mano_izquierda: manoMov, mano_derecha: null });
+      t += DT;
+    }
+    expect(segmentos).toHaveLength(0);
+    // Manos quietas en cámara durante >300 ms
+    const manoQuieta: Punto[] = Array.from({ length: 21 }, () => ({ x: 0.57, y: 0.5, z: 0 }));
+    for (let i = 0; i < 15; i += 1) {
+      s.procesar({ t_ms: t, pose: null, mano_izquierda: manoQuieta, mano_derecha: null });
+      t += DT;
+    }
+    expect(segmentos).toHaveLength(1);
+    expect(s.grabando).toBe(false);
+    // Seguir con las manos quietas no dispara un segundo segmento repetido.
+    for (let i = 0; i < 15; i += 1) {
+      s.procesar({ t_ms: t, pose: null, mano_izquierda: manoQuieta, mano_derecha: null });
+      t += DT;
+    }
+    expect(segmentos).toHaveLength(1);
+  });
+
+  it("compacta la salida al máximo de cuadros pedido para acelerar el envío al backend", () => {
+    const { s, segmentos } = montar({ modo: "boton", maxCuadrosSalida: 32 });
+    s.iniciar();
+    alimentar(s, 0, 120, true);
+    s.terminar();
+    expect(segmentos).toHaveLength(1);
+    expect(primero(segmentos).cuadros).toHaveLength(32);
+  });
 });

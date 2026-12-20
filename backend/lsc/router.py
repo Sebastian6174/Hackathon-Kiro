@@ -71,6 +71,12 @@ def get_senas(estado: EstadoSena | None = None, dominio: str | None = None) -> l
     return repositorio.listar_senas(estado, dominio)
 
 
+@router.delete("/senas/{id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_sena(id: UUID) -> Response:
+    repositorio.eliminar_sena(str(id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 # Trabajo futuro (validación comunitaria). Se conserva por el contrato; el frontend ya no lo usa.
 @router.post("/senas/{id}/validar", response_model=Sena)
 def post_validar(id: UUID, x_usuario_id: UsuarioId = None) -> Sena:

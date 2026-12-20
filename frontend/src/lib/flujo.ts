@@ -30,14 +30,20 @@ interface OpcionesAgregarNodo {
   posicion?: { x: number; y: number };
   /** Nodo desde el cual se conecta el nuevo. */
   desdeId?: string;
+  /** Etiqueta de rama si el nodo origen es una Condición ("Sí" o "No"). */
+  etiqueta?: "Sí" | "No";
 }
 
 export function agregarNodo(
   estado: EstadoFlujo,
   plantilla: PlantillaNodo,
   id: string,
-  { posicion, desdeId }: OpcionesAgregarNodo = {},
+  { posicion, desdeId, etiqueta }: OpcionesAgregarNodo = {},
 ): EstadoFlujo {
+  // Nunca permitir más de un nodo disparador de Gesto en el flujo.
+  if (plantilla.id === "gesto" && estado.nodos.some((n) => n.plantilla === "gesto")) {
+    return estado;
+  }
   const masBajo = estado.nodos.reduce((max, n) => Math.max(max, n.y), -SEPARACION_VERTICAL + 40);
   const nodo: NodoFlujo = {
     id,
@@ -48,9 +54,12 @@ export function agregarNodo(
     y: posicion ? Math.max(0, Math.round(posicion.y)) : masBajo + SEPARACION_VERTICAL,
   };
   const origenValido = desdeId !== undefined && estado.nodos.some((n) => n.id === desdeId);
-  const conexiones: ConexionFlujo[] = origenValido
-    ? [...estado.conexiones, { desde: desdeId, hacia: id }]
-    : estado.conexiones;
+  const nuevaConexion: ConexionFlujo | null = origenValido
+    ? etiqueta
+      ? { desde: desdeId, hacia: id, etiqueta }
+      : { desde: desdeId, hacia: id }
+    : null;
+  const conexiones: ConexionFlujo[] = nuevaConexion ? [...estado.conexiones, nuevaConexion] : estado.conexiones;
   return { nodos: [...estado.nodos, nodo], conexiones };
 }
 
@@ -65,11 +74,70 @@ export function renombrarNodo(estado: EstadoFlujo, id: string, titulo: string): 
   return { ...estado, nodos: estado.nodos.map((n) => (n.id === id ? { ...n, titulo } : n)) };
 }
 
+export function actualizarNodo(
+  estado: EstadoFlujo,
+  id: string,
+  cambios: Partial<Pick<NodoFlujo, "titulo" | "config">>,
+): EstadoFlujo {
+  return {
+    ...estado,
+    nodos: estado.nodos.map((n) =>
+      n.id === id
+        ? {
+            ...n,
+            ...(cambios.titulo !== undefined ? { titulo: cambios.titulo } : {}),
+            ...(cambios.config !== undefined ? { config: { ...n.config, ...cambios.config } } : {}),
+          }
+        : n,
+    ),
+  };
+}
+
 /** Quita el nodo y toda conexión que lo toque. */
 export function eliminarNodo(estado: EstadoFlujo, id: string): EstadoFlujo {
   return {
     nodos: estado.nodos.filter((n) => n.id !== id),
     conexiones: estado.conexiones.filter((c) => c.desde !== id && c.hacia !== id),
+  };
+}
+
+/** Une dos nodos existentes (evita auto-conexiones, duplicados y conectar hacia el disparador Gesto). */
+export function conectarNodos(
+  estado: EstadoFlujo,
+  desde: string,
+  hacia: string,
+  etiqueta?: "Sí" | "No",
+): EstadoFlujo {
+  if (desde === hacia) return estado;
+  const origen = estado.nodos.find((n) => n.id === desde);
+  const destino = estado.nodos.find((n) => n.id === hacia);
+  if (!origen || !destino || destino.plantilla === "gesto") return estado;
+
+  let etiquetaFinal = etiqueta;
+  if (origen.plantilla === "condicion" && !etiquetaFinal) {
+    const yaTieneSi = estado.conexiones.some((c) => c.desde === desde && c.etiqueta === "Sí");
+    etiquetaFinal = yaTieneSi ? "No" : "Sí";
+  }
+
+  const yaExiste = estado.conexiones.some(
+    (c) => c.desde === desde && c.hacia === hacia && c.etiqueta === etiquetaFinal,
+  );
+  if (yaExiste) return estado;
+
+  const filtradas =
+    origen.plantilla === "condicion" && etiquetaFinal
+      ? estado.conexiones.filter((c) => !(c.desde === desde && c.etiqueta === etiquetaFinal))
+      : estado.conexiones.filter((c) => !(c.desde === desde && c.hacia === hacia));
+
+  const nueva: ConexionFlujo = etiquetaFinal ? { desde, hacia, etiqueta: etiquetaFinal } : { desde, hacia };
+  return { ...estado, conexiones: [...filtradas, nueva] };
+}
+
+/** Quita una conexión específica entre dos nodos. */
+export function desconectarNodos(estado: EstadoFlujo, desde: string, hacia: string): EstadoFlujo {
+  return {
+    ...estado,
+    conexiones: estado.conexiones.filter((c) => !(c.desde === desde && c.hacia === hacia)),
   };
 }
 

@@ -1,10 +1,10 @@
 // Tarea 9 · spec frontend-app · pantallas "6a/6b · Nuevo atajo": configurar la acción de un gesto con vista previa.
-import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
-import { asociarAccion, listarGestos } from "../api/client";
-import type { Gesto } from "../api/types";
+import { asociarAccion, listarGestos, obtenerReferenciaGesto } from "../api/client";
+import type { Gesto, Secuencia } from "../api/types";
 import { usuarioActual } from "../api/usuario";
+import { ManiquiPose } from "../components/camara/ManiquiPose";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
@@ -18,8 +18,20 @@ import {
   TIPOS_ACCION,
 } from "../data/mock";
 import { resumenAplicacion, resumenNavegador, resumenSimple } from "../lib/atajo";
+import {
+  borrarAccionEscritorio,
+  ejecutarAccionEscritorio,
+  encontrarAppInstalada,
+  esAppEscritorio,
+  guardarAccionEscritorio,
+  listarAplicacionesWindows,
+  obtenerAccionEscritorio,
+  type AccionEscritorio,
+  type AppInstalada,
+} from "../lib/escritorio";
 import { accionDeInterfaz, mensajePlayground, NOTA_ESCRITORIO, tipoPermitido } from "../lib/playground";
 import { normalizar } from "../lib/texto";
+import { hablar } from "../speech/speak";
 import { useAppState } from "../state/AppState";
 import type { TipoAccion } from "../types";
 import estilos from "./NuevoAtajo.module.css";
@@ -47,32 +59,79 @@ export function NuevoAtajo() {
   const ubicacion = useLocation();
   const { tipo: tipoUrl } = useParams();
   const { avisar } = useAppState();
+  const enEscritorio = esAppEscritorio();
 
   const tipo: TipoAccion = esTipoAccion(tipoUrl) ? tipoUrl : "navegador";
   const estadoUbicacion = ubicacion.state as { gesto?: string; gestoId?: string } | null;
   const [gestoId, setGestoId] = useState(estadoUbicacion?.gestoId ?? "");
   const [gestos, setGestos] = useState<Gesto[]>([]);
+  const [cargandoGestos, setCargandoGestos] = useState(true);
   const [errorGestos, setErrorGestos] = useState("");
   const [guardando, setGuardando] = useState(false);
+  const [probando, setProbando] = useState(false);
   const [errorGuardar, setErrorGuardar] = useState("");
+  const [verManiqui, setVerManiqui] = useState(false);
+  const [referencia, setReferencia] = useState<Secuencia | null>(null);
+  const [cargandoRef, setCargandoRef] = useState(false);
+  const [errorRef, setErrorRef] = useState<string | null>(null);
+
   const gesto = gestos.find((g) => g.id === gestoId)?.nombre ?? estadoUbicacion?.gesto ?? "";
 
   useEffect(() => {
     let vigente = true;
+    setCargandoGestos(true);
     listarGestos(usuarioActual())
       .then((r) => {
-        if (vigente) setGestos(r);
+        if (!vigente) return;
+        setGestos(r);
+        setErrorGestos("");
+        // Si no llegó un gesto preseleccionado y hay gestos guardados, selecciona el primero automáticamente.
+        setGestoId((actual) => (actual || r.length === 0 ? actual : r[0]!.id));
       })
       .catch((e: unknown) => {
         if (vigente) setErrorGestos(mensajePlayground(e, "No pudimos cargar tus gestos."));
+      })
+      .finally(() => {
+        if (vigente) setCargandoGestos(false);
       });
     return () => {
       vigente = false;
     };
   }, []);
 
+  // Carga la secuencia de referencia para el maniquí cuando se muestra la vista de pose del gesto elegido.
+  useEffect(() => {
+    if (!verManiqui || !gestoId) {
+      setReferencia(null);
+      setErrorRef(null);
+      return;
+    }
+    let vigente = true;
+    setCargandoRef(true);
+    setErrorRef(null);
+    obtenerReferenciaGesto(gestoId, usuarioActual())
+      .then((sec) => {
+        if (vigente) setReferencia(sec);
+      })
+      .catch((e: unknown) => {
+        if (vigente) {
+          setReferencia(null);
+          setErrorRef(mensajePlayground(e, "Este gesto no tiene pose guardada todavía."));
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargandoRef(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [verManiqui, gestoId]);
+
+  const [appsWindows, setAppsWindows] = useState<AppInstalada[] | null>(null);
+  const [cargandoApps, setCargandoApps] = useState(false);
   const [appId, setAppId] = useState("vscode");
-  const [consultaApp, setConsultaApp] = useState<string | null>(null);
+  const [consultaApp, setConsultaApp] = useState<string>("");
+  const [mostrarBusquedaApp, setMostrarBusquedaApp] = useState(false);
   const [argumentos, setArgumentos] = useState("");
   const [siAbierta, setSiAbierta] = useState<string>(OPCIONES_SI_ABIERTA[0]);
   const [navegadorId, setNavegadorId] = useState("chrome");
@@ -88,14 +147,117 @@ export function NuevoAtajo() {
   const [pedirConfirmacion, setPedirConfirmacion] = useState(false);
   const [sostener, setSostener] = useState(true);
 
-  const app = APLICACIONES_DETECTADAS.find((a) => a.id === appId) ?? APLICACIONES_DETECTADAS[0]!;
+  const cargarAppsWindows = (forzar = false) => {
+    if (!enEscritorio) return;
+    setCargandoApps(true);
+    listarAplicacionesWindows(forzar)
+      .then((lista) => setAppsWindows(lista))
+      .catch(() => setAppsWindows([]))
+      .finally(() => setCargandoApps(false));
+  };
+
+  useEffect(() => {
+    if (!enEscritorio) return;
+    let vigente = true;
+    setCargandoApps(true);
+    listarAplicacionesWindows(false)
+      .then((lista) => {
+        if (vigente) setAppsWindows(lista);
+      })
+      .catch(() => {
+        if (vigente) setAppsWindows([]);
+      })
+      .finally(() => {
+        if (vigente) setCargandoApps(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [enEscritorio]);
+
+  // Precarga la acción guardada del gesto (escritorio o backend) y la empareja con la app real de Windows.
+  useEffect(() => {
+    if (!gestoId) return;
+    const previa = obtenerAccionEscritorio(gestoId);
+    if (previa) {
+      if (previa.tipo === "aplicacion") {
+        const emparejada = appsWindows ? encontrarAppInstalada(appsWindows, previa.aplicacion, previa.nombreApp) : null;
+        setAppId(emparejada ? emparejada.id : previa.aplicacion);
+        setArgumentos(previa.argumentos);
+      } else if (previa.tipo === "navegador") {
+        setNavegadorId(previa.navegador);
+        setUrls(previa.urls.length > 0 ? previa.urls : [""]);
+        setVentanaNueva(previa.ventanaNueva);
+        setIncognito(previa.incognito);
+      } else if (previa.tipo === "teclado") {
+        setValorSimple((p) => ({ ...p, teclado: previa.combinacion }));
+      } else if (previa.tipo === "comando") {
+        setValorSimple((p) => ({ ...p, comando: previa.comando }));
+      }
+      return;
+    }
+
+    const gestoActual = gestos.find((g) => g.id === gestoId);
+    const accionSrv = gestoActual?.accion?.accion;
+    if (accionSrv) {
+      if (accionSrv.tipo === "texto") {
+        setValorSimple((p) => ({ ...p, texto: accionSrv.texto }));
+      } else if (accionSrv.tipo === "url") {
+        setUrls([accionSrv.url]);
+      } else if (accionSrv.tipo === "pipeline") {
+        const urlsPipeline = accionSrv.pasos.filter((p) => p.tipo === "url").map((p) => p.url);
+        if (urlsPipeline.length > 0) setUrls(urlsPipeline);
+      }
+    }
+  }, [gestoId, gestos, appsWindows]);
+
+  // Si ya cargaron las apps reales de Windows y aún tenemos un id temporal/no encontrado, resolvemos por alias o elegimos la primera.
+  useEffect(() => {
+    if (!enEscritorio || !appsWindows || appsWindows.length === 0) return;
+    setAppId((actual) => {
+      const previa = gestoId ? obtenerAccionEscritorio(gestoId) : null;
+      const nombrePrevio = previa?.tipo === "aplicacion" ? previa.nombreApp : undefined;
+      const emparejada = encontrarAppInstalada(appsWindows, actual, nombrePrevio);
+      return emparejada ? emparejada.id : appsWindows[0]!.id;
+    });
+  }, [enEscritorio, appsWindows, gestoId]);
+
+  const catalogoApps = useMemo(() => {
+    if (enEscritorio && appsWindows && appsWindows.length > 0) {
+      return appsWindows.map((a) => ({
+        id: a.id,
+        nombre: a.nombre,
+        nombreCompleto: a.nombre,
+        inicial: (a.nombre.trim()[0] ?? "A").toUpperCase(),
+        icono: a.icono,
+      }));
+    }
+    return APLICACIONES_DETECTADAS.map((a) => ({
+      id: a.id,
+      nombre: a.nombre,
+      nombreCompleto: a.nombreCompleto ?? a.nombre,
+      inicial: a.inicial,
+      icono: null as string | null,
+    }));
+  }, [enEscritorio, appsWindows]);
+
+  const app = catalogoApps.find((a) => a.id === appId) ?? catalogoApps[0]!;
   const navegador = NAVEGADORES_DETECTADOS.find((n) => n.id === navegadorId) ?? NAVEGADORES_DETECTADOS[0]!;
 
   const appsVisibles = useMemo(() => {
-    if (!consultaApp) return APLICACIONES_DETECTADAS;
-    const buscado = normalizar(consultaApp);
-    return APLICACIONES_DETECTADAS.filter((a) => normalizar(a.nombre).includes(buscado));
-  }, [consultaApp]);
+    const q = consultaApp.trim();
+    const filtradas = q
+      ? catalogoApps.filter((a) => normalizar(a.nombre).includes(normalizar(q)))
+      : catalogoApps;
+    // Mantiene visible primero la aplicación seleccionada cuando no hay búsqueda activa.
+    if (!q) {
+      const idx = filtradas.findIndex((a) => a.id === appId);
+      if (idx > 0) {
+        return [filtradas[idx]!, ...filtradas.slice(0, idx), ...filtradas.slice(idx + 1)];
+      }
+    }
+    return filtradas;
+  }, [catalogoApps, consultaApp, appId]);
 
   const resumen = useMemo(() => {
     if (tipo === "aplicacion") {
@@ -109,19 +271,57 @@ export function NuevoAtajo() {
   }, [tipo, gesto, app, argumentos, siAbierta, navegador, perfil, urls, valorSimple]);
 
   const cambiarTipo = (nuevo: TipoAccion) => {
+    if (nuevo === tipo) return;
     navegar(`/atajos/nuevo/${nuevo}`, { replace: true, state: { gesto, gestoId } });
   };
 
-  const accion = accionDeInterfaz(tipo, { texto: valorSimple.texto ?? "", urls });
-  const permitido = tipoPermitido(tipo);
-  const puedeGuardar = permitido && gestoId !== "" && accion !== null && !guardando;
+  const accionServidor = accionDeInterfaz(tipo, { texto: valorSimple.texto ?? "", urls });
+
+  const accionEscritorio = useMemo<AccionEscritorio | null>(() => {
+    if (tipo === "aplicacion") {
+      return {
+        tipo: "aplicacion",
+        aplicacion: app.id,
+        nombreApp: app.nombreCompleto ?? app.nombre,
+        argumentos: argumentos.trim(),
+        icono: app.icono ?? null,
+      };
+    }
+    if (tipo === "navegador") {
+      const limpias = urls.map((u) => u.trim()).filter((u) => u.toLowerCase().startsWith("https://"));
+      if (limpias.length === 0) return null;
+      return { tipo: "navegador", navegador: navegador.id, urls: limpias, ventanaNueva, incognito };
+    }
+    if (tipo === "teclado") {
+      const comb = (valorSimple.teclado ?? "").trim();
+      return comb ? { tipo: "teclado", combinacion: comb } : null;
+    }
+    if (tipo === "comando") {
+      const cmd = (valorSimple.comando ?? "").trim();
+      return cmd ? { tipo: "comando", comando: cmd } : null;
+    }
+    return null;
+  }, [tipo, app, argumentos, navegador, urls, ventanaNueva, incognito, valorSimple]);
+
+  const permitido = tipoPermitido(tipo, enEscritorio);
+  const accionValida = tipo === "texto" || tipo === "navegador" ? accionServidor !== null : enEscritorio && accionEscritorio !== null;
+  const puedeGuardar = permitido && gestoId !== "" && accionValida && !guardando;
 
   const guardar = async () => {
-    if (!puedeGuardar || accion === null) return;
+    if (!puedeGuardar) return;
     setErrorGuardar("");
     setGuardando(true);
     try {
-      await asociarAccion(gestoId, accion, usuarioActual());
+      if (tipo === "texto" && accionServidor) {
+        await asociarAccion(gestoId, accionServidor, usuarioActual());
+        borrarAccionEscritorio(gestoId);
+      } else if (tipo === "navegador" && accionServidor) {
+        await asociarAccion(gestoId, accionServidor, usuarioActual());
+        if (enEscritorio && accionEscritorio) guardarAccionEscritorio(gestoId, accionEscritorio);
+        else borrarAccionEscritorio(gestoId);
+      } else if (enEscritorio && accionEscritorio) {
+        guardarAccionEscritorio(gestoId, accionEscritorio);
+      }
       avisar(`Atajo «${gesto}» guardado`);
       navegar("/atajos");
     } catch (e) {
@@ -130,12 +330,49 @@ export function NuevoAtajo() {
       setGuardando(false);
     }
   };
+
+  const probarAhora = async () => {
+    setProbando(true);
+    try {
+      if (tipo === "texto") {
+        const texto = (valorSimple.texto ?? "").trim();
+        if (!texto) {
+          avisar("Escribe un texto para probar.");
+          return;
+        }
+        avisar(`Texto: «${texto}»`);
+        void hablar(texto);
+        return;
+      }
+      if (enEscritorio && accionEscritorio) {
+        const respuesta = await ejecutarAccionEscritorio(accionEscritorio);
+        avisar(respuesta);
+        return;
+      }
+      if (tipo === "navegador") {
+        const limpias = urls.map((u) => u.trim()).filter((u) => u.toLowerCase().startsWith("https://"));
+        if (limpias.length === 0) {
+          avisar("Agrega al menos una URL que empiece por https://");
+          return;
+        }
+        for (const u of limpias) window.open(u, "_blank", "noopener,noreferrer");
+        avisar(`Abriendo ${limpias.length} página(s)…`);
+        return;
+      }
+      avisar(`Simulación: ${resumen.pasos[0] ?? "sin pasos"}`);
+    } catch (e) {
+      avisar(e instanceof Error ? e.message : "No se pudo ejecutar la acción.");
+    } finally {
+      setProbando(false);
+    }
+  };
+
   const cambiarUrl = (i: number, valor: string) => setUrls((previas) => previas.map((u, j) => (j === i ? valor : u)));
 
   return (
     <div className={estilos.pagina}>
       <PageHeader
-        rotulo="Nuevo atajo · acción simple"
+        rotulo={enEscritorio ? "Nuevo atajo · app de escritorio" : "Nuevo atajo · acción simple"}
         titulo="Configurar atajo"
         acciones={
           <>
@@ -158,21 +395,58 @@ export function NuevoAtajo() {
             <span className={estilos.gestoTextos}>
               <span className="rotulo">1 · Gesto</span>
               <span className={estilos.gestoNombre}>{gesto || "Sin gesto"}</span>
-              <span className={estilos.gestoDetalle}>{errorGestos || (gesto ? "Gesto seleccionado" : gestos.length === 0 ? "Aún no has grabado un gesto" : "Elige un gesto")}</span>
+              <span className={estilos.gestoDetalle}>
+                {errorGestos ||
+                  (cargandoGestos
+                    ? "Cargando tus gestos guardados…"
+                    : gestos.length === 0
+                      ? "Aún no has grabado un gesto"
+                      : `${gestos.length} ${gestos.length === 1 ? "gesto guardado" : "gestos guardados"} · elige uno abajo`)}
+              </span>
             </span>
-            <Boton variante="contorno" icono="regrabar" onClick={() => navegar("/registrar")}>
-              Regrabar
-            </Boton>
+            <div className={estilos.gestoAcciones}>
+              {gestoId ? (
+                <Boton variante="contorno" compacto onClick={() => setVerManiqui((v) => !v)}>
+                  {verManiqui ? "Ocultar pose" : "Ver pose"}
+                </Boton>
+              ) : null}
+              <Boton variante="contorno" compacto icono="regrabar" onClick={() => navegar("/registrar")}>
+                {gestos.length === 0 ? "Grabar gesto" : "Nuevo gesto"}
+              </Boton>
+            </div>
           </section>
 
-          {gestoId === "" && gestos.length > 0 ? (
-            <Selector
-              etiqueta="Gesto"
-              opciones={gestos.map((g) => g.nombre)}
-              valor=""
-              onChange={(nombre) => setGestoId(gestos.find((g) => g.nombre === nombre)?.id ?? "")}
+          {gestos.length > 0 ? (
+            <div className={estilos.listaGestos} role="radiogroup" aria-label="Tus gestos guardados">
+              {gestos.map((g) => {
+                const activo = g.id === gestoId;
+                return (
+                  <button
+                    key={g.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={activo}
+                    className={[estilos.gestoChip, activo ? estilos.gestoChipActivo : ""].join(" ")}
+                    onClick={() => setGestoId(g.id)}
+                  >
+                    <Icon nombre="mano" tamano={14} />
+                    <span>{g.nombre}</span>
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
+
+          {verManiqui && gestoId ? (
+            <ManiquiPose
+              compacto
+              titulo={`Pose guardada · ${gesto}`}
+              secuencia={referencia}
+              cargando={cargandoRef}
+              error={errorRef}
             />
           ) : null}
+
           <div className={estilos.divisor} />
 
           <section className={estilos.paso}>
@@ -180,215 +454,204 @@ export function NuevoAtajo() {
             <div className={estilos.tipos} role="radiogroup" aria-label="Tipo de acción">
               {TIPOS_ACCION.map((t) => {
                 const activo = t.id === tipo;
+                const habilitado = tipoPermitido(t.id, enEscritorio);
                 return (
-                  <motion.button
+                  <button
                     key={t.id}
                     type="button"
                     role="radio"
                     aria-checked={activo}
-                    disabled={!tipoPermitido(t.id)}
-                    title={tipoPermitido(t.id) ? undefined : NOTA_ESCRITORIO}
-                    className={[estilos.tipo, activo ? estilos.tipoActivo : ""].join(" ")}
+                    disabled={!habilitado}
+                    title={habilitado ? undefined : NOTA_ESCRITORIO}
+                    className={[estilos.tipo, activo ? estilos.tipoActivo : "", !habilitado ? estilos.tipoDeshabilitado : ""].join(" ")}
                     onClick={() => cambiarTipo(t.id)}
-                    whileTap={{ scale: 0.96 }}
                   >
-                    {activo ? (
-                      <motion.span layoutId="tipo-activo" className={estilos.tipoFondo} transition={{ type: "spring", stiffness: 500, damping: 36 }} />
-                    ) : null}
                     <span className={estilos.tipoTexto}>{t.nombre}</span>
-                    {tipoPermitido(t.id) ? null : <span className={estilos.aviso}>{NOTA_ESCRITORIO}</span>}
-                  </motion.button>
+                    {habilitado ? null : <span className={estilos.tipoBadge}>{NOTA_ESCRITORIO}</span>}
+                  </button>
                 );
               })}
             </div>
           </section>
 
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.section
-              key={tipo}
-              className={estilos.paso}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6 }}
-              transition={{ duration: 0.16 }}
-            >
-              {!permitido ? <p className={estilos.aviso}>{NOTA_ESCRITORIO}. En el servidor solo se permiten texto y páginas web.</p> : null}
-              {errorGuardar ? (
-                <p className={estilos.aviso} role="alert">
-                  {errorGuardar}
-                </p>
-              ) : null}
-              {tipo === "aplicacion" && permitido ? (
-                <>
-                  <div className={estilos.detalleTitulo}>
-                    <p className="rotulo">3 · Aplicación</p>
-                    <button type="button" className={estilos.buscarApp} onClick={() => setConsultaApp((c) => (c === null ? "" : null))}>
+          <section className={estilos.paso}>
+            {!permitido ? <p className={estilos.aviso}>{NOTA_ESCRITORIO}. En el navegador web solo se permiten texto y páginas web.</p> : null}
+            {errorGuardar ? (
+              <p className={estilos.aviso} role="alert">
+                {errorGuardar}
+              </p>
+            ) : null}
+
+            {tipo === "aplicacion" && permitido ? (
+              <>
+                <div className={estilos.detalleTitulo}>
+                  <p className="rotulo">
+                    3 · Aplicación
+                    {enEscritorio && appsWindows && appsWindows.length > 0 ? ` (${appsWindows.length} en Windows)` : ""}
+                  </p>
+                  <div className={estilos.detalleAcciones}>
+                    {enEscritorio ? (
+                      <button
+                        type="button"
+                        className={estilos.buscarApp}
+                        disabled={cargandoApps}
+                        onClick={() => cargarAppsWindows(true)}
+                      >
+                        <Icon nombre="regrabar" tamano={14} />
+                        {cargandoApps ? "Escaneando…" : "Recargar"}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={estilos.buscarApp}
+                      onClick={() => {
+                        setMostrarBusquedaApp((v) => !v);
+                        setConsultaApp("");
+                      }}
+                    >
                       <Icon nombre="buscar" tamano={16} />
                       Buscar
                     </button>
                   </div>
-                  {consultaApp !== null ? (
-                    <CampoLinea etiqueta="Buscar aplicación" etiquetaOculta caja valor={consultaApp} onChange={setConsultaApp} placeholder="Escribe el nombre de una aplicación" />
-                  ) : null}
+                </div>
+                {mostrarBusquedaApp || catalogoApps.length > 8 ? (
+                  <CampoLinea
+                    etiqueta="Buscar aplicación"
+                    etiquetaOculta
+                    caja
+                    valor={consultaApp}
+                    onChange={setConsultaApp}
+                    placeholder="Buscar entre tus aplicaciones instaladas (ej.: Kiro, Discord, Chrome…)"
+                  />
+                ) : null}
+                {cargandoApps && (!appsWindows || appsWindows.length === 0) ? (
+                  <p className={estilos.aviso}>Detectando tus aplicaciones instaladas en Windows y sus íconos…</p>
+                ) : (
                   <div className={estilos.apps}>
-                    {appsVisibles.map((a, i) => (
-                      <motion.button
+                    {appsVisibles.map((a) => (
+                      <button
                         key={a.id}
                         type="button"
+                        title={a.nombre}
                         className={[estilos.app, a.id === appId ? estilos.appActiva : ""].join(" ")}
                         aria-pressed={a.id === appId}
                         onClick={() => setAppId(a.id)}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.03 }}
-                        whileHover={{ y: -2 }}
-                        whileTap={{ scale: 0.97 }}
                       >
-                        <span className={estilos.monograma}>{a.inicial}</span>
-                        {a.nombre}
-                      </motion.button>
-                    ))}
-                  </div>
-                  <div className={estilos.opciones}>
-                    <CampoLinea etiqueta="Abrir con (opcional)" caja valor={argumentos} onChange={setArgumentos} placeholder="Carpeta o archivo, por ejemplo C:\proyectos" />
-                    <Selector etiqueta="Si ya está abierta" caja opciones={OPCIONES_SI_ABIERTA} valor={siAbierta} onChange={setSiAbierta} />
-                  </div>
-                </>
-              ) : null}
-
-              {tipo === "navegador" ? (
-                <>
-                  <p className="rotulo">3 · Navegador</p>
-                  <div className={estilos.navegadores}>
-                    {NAVEGADORES_DETECTADOS.map((n, i) => (
-                      <motion.button
-                        key={n.id}
-                        type="button"
-                        className={[estilos.navegador, n.id === navegadorId ? estilos.navegadorActivo : ""].join(" ")}
-                        aria-pressed={n.id === navegadorId}
-                        onClick={() => setNavegadorId(n.id)}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: i * 0.04 }}
-                        whileHover={{ y: -2 }}
-                        whileTap={{ scale: 0.96 }}
-                      >
-                        <Icon nombre="globo" tamano={24} />
-                        {n.nombre}
-                      </motion.button>
-                    ))}
-                  </div>
-
-                  <div className={estilos.paginas}>
-                    <div className={estilos.detalleTitulo}>
-                      <p className="rotulo">Páginas a abrir</p>
-                      <button type="button" className={estilos.perfil} onClick={() => setPerfil((p) => (p + 1) % PERFILES.length)} aria-label={`Perfil: ${PERFILES[perfil]}. Cambiar`}>
-                        Perfil: {PERFILES[perfil]}
+                        {a.icono ? (
+                          <img src={a.icono} alt="" className={estilos.iconoApp} loading="lazy" />
+                        ) : (
+                          <span className={estilos.monograma}>{a.inicial}</span>
+                        )}
+                        <span className={estilos.nombreApp}>{a.nombre}</span>
                       </button>
-                    </div>
-                    <AnimatePresence initial={false}>
-                      {urls.map((u, i) => (
-                        <motion.div
-                          key={i}
-                          layout
-                          className={estilos.url}
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: 44 }}
-                          exit={{ opacity: 0, height: 0 }}
-                        >
-                          <span className={estilos.urlNumero}>{i + 1}</span>
-                          <input
-                            className={estilos.urlEntrada}
-                            value={u}
-                            aria-label={`Dirección de la página ${i + 1}`}
-                            placeholder="https://"
-                            onChange={(e) => cambiarUrl(i, e.target.value)}
-                          />
-                          <button
-                            type="button"
-                            className={estilos.urlQuitar}
-                            aria-label={`Quitar la página ${i + 1}`}
-                            onClick={() => setUrls((previas) => previas.filter((_, j) => j !== i))}
-                          >
-                            <Icon nombre="cerrar" tamano={16} />
-                          </button>
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
-                    <button type="button" className={estilos.anadirUrl} onClick={() => setUrls((previas) => [...previas, ""])}>
-                      + Añadir otra URL
+                    ))}
+                  </div>
+                )}
+                <div className={estilos.opciones}>
+                  <CampoLinea etiqueta="Abrir con (opcional)" caja valor={argumentos} onChange={setArgumentos} placeholder="Carpeta o archivo, por ejemplo C:\proyectos" />
+                  <Selector etiqueta="Si ya está abierta" caja opciones={OPCIONES_SI_ABIERTA} valor={siAbierta} onChange={setSiAbierta} />
+                </div>
+              </>
+            ) : null}
+
+            {tipo === "navegador" ? (
+              <>
+                <p className="rotulo">3 · Navegador</p>
+                <div className={estilos.navegadores}>
+                  {NAVEGADORES_DETECTADOS.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={[estilos.navegador, n.id === navegadorId ? estilos.navegadorActivo : ""].join(" ")}
+                      aria-pressed={n.id === navegadorId}
+                      onClick={() => setNavegadorId(n.id)}
+                    >
+                      <Icon nombre="globo" tamano={24} />
+                      {n.nombre}
+                    </button>
+                  ))}
+                </div>
+
+                <div className={estilos.paginas}>
+                  <div className={estilos.detalleTitulo}>
+                    <p className="rotulo">Páginas a abrir</p>
+                    <button type="button" className={estilos.perfil} onClick={() => setPerfil((p) => (p + 1) % PERFILES.length)} aria-label={`Perfil: ${PERFILES[perfil]}. Cambiar`}>
+                      Perfil: {PERFILES[perfil]}
                     </button>
                   </div>
+                  {urls.map((u, i) => (
+                    <div key={i} className={estilos.url}>
+                      <span className={estilos.urlNumero}>{i + 1}</span>
+                      <input
+                        className={estilos.urlEntrada}
+                        value={u}
+                        aria-label={`Dirección de la página ${i + 1}`}
+                        placeholder="https://"
+                        onChange={(e) => cambiarUrl(i, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className={estilos.urlQuitar}
+                        aria-label={`Quitar la página ${i + 1}`}
+                        onClick={() => setUrls((previas) => previas.filter((_, j) => j !== i))}
+                      >
+                        <Icon nombre="cerrar" tamano={16} />
+                      </button>
+                    </div>
+                  ))}
+                  <button type="button" className={estilos.anadirUrl} onClick={() => setUrls((previas) => [...previas, ""])}>
+                    + Añadir otra URL
+                  </button>
+                </div>
 
-                  <div className={estilos.interruptores}>
-                    <label className={estilos.interruptorEtiqueta}>
-                      <Interruptor activo={ventanaNueva} onChange={setVentanaNueva} etiqueta="Ventana nueva" />
-                      Ventana nueva
-                    </label>
-                    <label className={estilos.interruptorEtiqueta}>
-                      <Interruptor activo={incognito} onChange={setIncognito} etiqueta="Modo incógnito" />
-                      Modo incógnito
-                    </label>
-                  </div>
-                </>
-              ) : null}
+                <div className={estilos.interruptores}>
+                  <label className={estilos.interruptorEtiqueta}>
+                    <Interruptor activo={ventanaNueva} onChange={setVentanaNueva} etiqueta="Ventana nueva" />
+                    Ventana nueva
+                  </label>
+                  <label className={estilos.interruptorEtiqueta}>
+                    <Interruptor activo={incognito} onChange={setIncognito} etiqueta="Modo incógnito" />
+                    Modo incógnito
+                  </label>
+                </div>
+              </>
+            ) : null}
 
-              {tipo === "texto" ? (
-                <>
-                  <p className="rotulo">3 · {CONFIG_SIMPLE[tipo].titulo}</p>
-                  <CampoLinea
-                    etiqueta={CONFIG_SIMPLE[tipo].etiqueta}
-                    caja
-                    valor={valorSimple[tipo] ?? ""}
-                    onChange={(v) => setValorSimple((previos) => ({ ...previos, [tipo]: v }))}
-                    placeholder={CONFIG_SIMPLE[tipo].placeholder}
-                  />
-                  {CONFIG_SIMPLE[tipo].aviso ? <p className={estilos.aviso}>{CONFIG_SIMPLE[tipo].aviso}</p> : null}
-                </>
-              ) : null}
-            </motion.section>
-          </AnimatePresence>
+            {(tipo === "texto" || tipo === "teclado" || tipo === "comando") && permitido ? (
+              <>
+                <p className="rotulo">3 · {CONFIG_SIMPLE[tipo].titulo}</p>
+                <CampoLinea
+                  etiqueta={CONFIG_SIMPLE[tipo].etiqueta}
+                  caja
+                  valor={valorSimple[tipo] ?? ""}
+                  onChange={(v) => setValorSimple((previos) => ({ ...previos, [tipo]: v }))}
+                  placeholder={CONFIG_SIMPLE[tipo].placeholder}
+                />
+                {CONFIG_SIMPLE[tipo].aviso ? <p className={estilos.aviso}>{CONFIG_SIMPLE[tipo].aviso}</p> : null}
+              </>
+            ) : null}
+          </section>
         </div>
 
         <aside className={estilos.vista} aria-label="Vista previa del atajo">
           <div className={estilos.resumen}>
             <p className="rotulo">Vista previa</p>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.p
-                key={resumen.frase}
-                className={estilos.resumenFrase}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.14 }}
-              >
-                {resumen.frase}
-              </motion.p>
-            </AnimatePresence>
+            <p className={estilos.resumenFrase}>{resumen.frase}</p>
             <ol className={estilos.resumenPasos}>
-              <AnimatePresence initial={false}>
-                {resumen.pasos.map((p, i) => (
-                  <motion.li
-                    key={`${i}-${p}`}
-                    layout
-                    className={estilos.resumenPaso}
-                    initial={{ opacity: 0, x: -8 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0 }}
-                  >
-                    <span className={estilos.resumenNumero}>{i + 1}</span>
-                    <span>{p}</span>
-                  </motion.li>
-                ))}
-              </AnimatePresence>
+              {resumen.pasos.map((p, i) => (
+                <li key={`${i}-${p}`} className={estilos.resumenPaso}>
+                  <span className={estilos.resumenNumero}>{i + 1}</span>
+                  <span>{p}</span>
+                </li>
+              ))}
             </ol>
           </div>
 
           <div className={estilos.divisor} />
 
           <div className={estilos.probar}>
-            <Boton variante="contorno" icono="reproducir" onClick={() => avisar(`Simulación: ${resumen.pasos[0] ?? "sin pasos"}`)}>
-              Probar ahora
+            <Boton variante="contorno" icono="reproducir" disabled={probando} onClick={() => void probarAhora()}>
+              {probando ? "Probando…" : "Probar ahora"}
             </Boton>
             <p className={estilos.probarNota}>O haz el gesto frente a la cámara</p>
           </div>
@@ -410,5 +673,3 @@ export function NuevoAtajo() {
     </div>
   );
 }
-
-

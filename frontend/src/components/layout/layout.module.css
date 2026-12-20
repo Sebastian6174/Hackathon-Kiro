@@ -12,6 +12,20 @@
   overflow-y: auto;
   overflow-x: hidden;
 }
+.vistaRuta {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  animation: aparecerRuta 85ms ease-out;
+}
+@keyframes aparecerRuta {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 .pagina {
   min-height: 100%;
   padding: var(--content-pad-y) var(--content-pad-x);
@@ -72,17 +86,18 @@
   font-weight: 600;
   color: var(--color-text-nav);
   text-decoration: none;
-  transition: color 0.2s, background-color 0.2s;
+  transition: color 60ms ease, background-color 60ms ease;
 }
 .item:hover {
   background: rgba(255, 255, 255, 0.05);
   color: #fff;
 }
 .itemActivo {
+  background: var(--color-surface-2);
   color: var(--color-accent);
 }
 .itemActivo:hover {
-  background: transparent;
+  background: var(--color-surface-2);
   color: var(--color-accent);
 }
 .itemFondo {

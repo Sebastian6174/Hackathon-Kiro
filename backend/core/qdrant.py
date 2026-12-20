@@ -202,3 +202,16 @@ def actualizar_payload(coleccion: str, ids: list[str], payload: dict[str, Any]) 
         obtener_cliente().set_payload(coleccion, payload=payload, points=list(ids), wait=True)
     except Exception as exc:
         raise _no_disponible(exc) from exc
+
+
+def borrar(coleccion: str, ids: list[str]) -> None:
+    """Elimina de Qdrant los puntos cuyos IDs se indican."""
+    _validar_coleccion(coleccion)
+    if not ids:
+        return
+    try:
+        obtener_cliente().delete(
+            coleccion, points_selector=models.PointIdsList(points=list(ids)), wait=True
+        )
+    except Exception as exc:
+        raise _no_disponible(exc) from exc

@@ -25,6 +25,8 @@ export const URL_API_POR_DEFECTO = "http://localhost:8000";
 export const TIEMPO_MAXIMO_MS = 10000;
 /** Llamadas que mueven más datos o esperan al LLM y a Polly: enviar 5 grabaciones, formar la frase y sintetizar voz. */
 export const TIEMPO_LARGO_MS = 25000;
+/** Tiempo acotado para /voz: si Polly tarda demasiado, se usa la voz instantánea del navegador. */
+export const TIEMPO_VOZ_MS = 2200;
 const ESPERA_REINTENTO_GET_MS = 350;
 
 const MENSAJE_RED = "No pudimos conectar con el servidor. Revisa que esté encendido e inténtalo de nuevo.";
@@ -61,7 +63,7 @@ export function armarUrl(ruta: string, consulta?: Record<string, string | undefi
 }
 
 interface Opciones {
-  metodo?: "GET" | "POST" | "PUT";
+  metodo?: "GET" | "POST" | "PUT" | "DELETE";
   cuerpo?: unknown;
   usuarioId?: string;
   consulta?: Record<string, string | undefined>;
@@ -157,6 +159,11 @@ export async function obtenerReferencia(id: string): Promise<Secuencia> {
   return pedirJson<Secuencia>(`/senas/${encodeURIComponent(id)}/referencia`);
 }
 
+export async function eliminarSena(id: string): Promise<void> {
+  if (MODO_DEMO) return;
+  await pedir(`/senas/${encodeURIComponent(id)}`, { metodo: "DELETE" });
+}
+
 export async function formarFrase(peticion: PeticionFrase): Promise<Frase> {
   if (MODO_DEMO) return mocks.frase;
   return pedirJson<Frase>("/frase", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
@@ -165,7 +172,7 @@ export async function formarFrase(peticion: PeticionFrase): Promise<Frase> {
 /** Devuelve el audio MP3. Si responde 503 (voz_no_disponible) la app usa speechSynthesis. */
 export async function sintetizarVoz(peticion: PeticionVoz): Promise<Blob> {
   if (MODO_DEMO) throw new ErrorApi("voz_no_disponible", "La voz del servidor no está disponible; usa la del navegador.", 503);
-  const respuesta = await pedir("/voz", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_LARGO_MS });
+  const respuesta = await pedir("/voz", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_VOZ_MS });
   return respuesta.blob();
 }
 
@@ -176,6 +183,14 @@ export async function listarGestos(usuarioId: string): Promise<Gesto[]> {
 
 export async function crearGesto(nuevo: GestoNuevo, usuarioId: string): Promise<Gesto> {
   return pedirJson<Gesto>("/gestos", { metodo: "POST", cuerpo: nuevo, usuarioId, tiempoMaximoMs: TIEMPO_LARGO_MS });
+}
+
+export async function eliminarGesto(gestoId: string, usuarioId: string): Promise<void> {
+  await pedir(`/gestos/${encodeURIComponent(gestoId)}`, { metodo: "DELETE", usuarioId });
+}
+
+export async function obtenerReferenciaGesto(gestoId: string, usuarioId: string): Promise<Secuencia> {
+  return pedirJson<Secuencia>(`/gestos/${encodeURIComponent(gestoId)}/referencia`, { usuarioId });
 }
 
 export async function reconocerGesto(secuencia: Secuencia, usuarioId: string): Promise<ResultadoGesto> {

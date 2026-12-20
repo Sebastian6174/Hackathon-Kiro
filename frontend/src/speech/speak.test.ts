@@ -1,6 +1,6 @@
 // Tarea 15 · spec frontend-app · /voz primero y speechSynthesis como respaldo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { hablar } from "./speak";
+import { hablar, reiniciarVozServidor } from "./speak";
 
 class Utterance {
   lang = "";
@@ -24,6 +24,7 @@ describe("hablar", () => {
   beforeEach(() => {
     dicho.length = 0;
     llamadas.length = 0;
+    reiniciarVozServidor();
     vi.stubGlobal("SpeechSynthesisUtterance", Utterance);
     vi.stubGlobal("window", {
       speechSynthesis: {

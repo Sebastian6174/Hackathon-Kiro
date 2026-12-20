@@ -1,5 +1,5 @@
-// Tarea 5 · spec frontend-app · menú lateral del diseño (variantes "Activo=traducir … flujo").
-import { motion } from "framer-motion";
+// Tarea 5 · spec frontend-app · menú lateral optimizado (sin layoutId ni re-renders innecesarios al cambiar cámara).
+import { memo } from "react";
 import { NavLink } from "react-router-dom";
 import { useCamara } from "../../camera/CamaraContext";
 import type { EstadoCamara } from "../../camera/useCamera";
@@ -47,7 +47,7 @@ function detalleCamara(estado: EstadoCamara, fps: number | null): string {
   }
 }
 
-function EnlaceMenu({ item, ajustes }: { item: ItemMenu; ajustes?: boolean }) {
+const EnlaceMenu = memo(function EnlaceMenu({ item, ajustes }: { item: ItemMenu; ajustes?: boolean }) {
   return (
     <NavLink
       to={item.ruta}
@@ -55,35 +55,34 @@ function EnlaceMenu({ item, ajustes }: { item: ItemMenu; ajustes?: boolean }) {
         [estilos.item, isActive ? estilos.itemActivo : "", ajustes ? estilos.itemAjustes : ""].join(" ")
       }
     >
-      {({ isActive }) => (
-        <>
-          {isActive ? (
-            <motion.span
-              layoutId="menu-fondo-activo"
-              className={estilos.itemFondo}
-              transition={{ type: "spring", stiffness: 520, damping: 40 }}
-            />
-          ) : null}
-          <span className={estilos.itemContenido}>
-            <Icon nombre={item.icono} className={estilos.itemIcono} />
-            {item.nombre}
-          </span>
-        </>
-      )}
+      <span className={estilos.itemContenido}>
+        <Icon nombre={item.icono} className={estilos.itemIcono} />
+        {item.nombre}
+      </span>
     </NavLink>
+  );
+});
+
+function EstadoCamaraMenu() {
+  const { estado, info } = useCamara();
+  const nombre = estado === "activa" && info ? info.etiqueta : "Cámara";
+  return (
+    <div className={estilos.camaraEstado} role="status" aria-live="polite">
+      <p className={estilos.camaraNombre} title={nombre}>
+        {nombre}
+      </p>
+      <p className={estilos.camaraDetalle}>{detalleCamara(estado, info?.fps ?? null)}</p>
+    </div>
   );
 }
 
-export function MenuLateral() {
-  const { estado, info } = useCamara();
-  const nombre = estado === "activa" && info ? info.etiqueta : "Cámara";
-
+export const MenuLateral = memo(function MenuLateral() {
   return (
     <nav className={estilos.menu} aria-label="Menú principal">
       <div className={estilos.marca}>
-        <motion.span whileHover={{ rotate: [0, -12, 10, -6, 0] }} transition={{ duration: 0.6 }} style={{ display: "flex" }}>
+        <span style={{ display: "flex" }}>
           <Icon nombre="marca" tamano={28} />
-        </motion.span>
+        </span>
         <span className={estilos.marcaTexto}>Señas Vivas</span>
       </div>
 
@@ -98,14 +97,9 @@ export function MenuLateral() {
 
       <div className={estilos.espacio} />
 
-      <div className={estilos.camaraEstado} role="status" aria-live="polite">
-        <p className={estilos.camaraNombre} title={nombre}>
-          {nombre}
-        </p>
-        <p className={estilos.camaraDetalle}>{detalleCamara(estado, info?.fps ?? null)}</p>
-      </div>
+      <EstadoCamaraMenu />
 
       <EnlaceMenu item={{ ruta: "/ajustes", nombre: "Ajustes", icono: "ajustes" }} ajustes />
     </nav>
   );
-}
+});

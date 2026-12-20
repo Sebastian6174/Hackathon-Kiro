@@ -10,7 +10,7 @@ from typing import Annotated, Any
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query, Response
 from fastapi.responses import JSONResponse
 
 from backend.core.schemas import Secuencia
@@ -67,6 +67,26 @@ def registrar_gesto(
 @router.get("/gestos", response_model=list[Gesto], operation_id="listarGestos")
 def listar_gestos(usuario_id: UsuarioId, almacen: AlmacenDep) -> list[Gesto]:
     return gestos.listar(almacen, usuario_id)
+
+
+@router.delete("/gestos/{id}", status_code=204, operation_id="eliminarGesto")
+def eliminar_gesto(
+    id: UUID,
+    usuario_id: UsuarioId,
+    almacen: AlmacenDep,
+    vectores: VectoresDep,
+) -> Response:
+    gestos.eliminar(almacen, vectores, usuario_id, str(id))
+    return Response(status_code=204)
+
+
+@router.get("/gestos/{id}/referencia", response_model=Secuencia, operation_id="obtenerReferenciaGesto")
+def obtener_referencia_gesto(
+    id: UUID,
+    usuario_id: UsuarioId,
+    almacen: AlmacenDep,
+) -> Secuencia:
+    return gestos.obtener_referencia(almacen, usuario_id, str(id))
 
 
 @router.post(

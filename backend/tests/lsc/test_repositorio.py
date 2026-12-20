@@ -65,3 +65,15 @@ def test_validar_errores(colecciones) -> None:
     with pytest.raises(ErrorApi) as e:
         repositorio.validar("00000000-0000-0000-0000-000000000000", "v1")
     assert e.value.estado_http == 404
+
+
+def test_eliminar_sena_borra_prototipo_grabaciones_y_crudos(colecciones) -> None:
+    sena = _crear("HOLA", estado="validada")
+    assert len(repositorio.listar_senas()) == 1
+    repositorio.eliminar_sena(str(sena.id))
+    assert repositorio.listar_senas() == []
+    assert qdrant.listar(qdrant.COLECCION_SENAS, {"sena_id": str(sena.id)}) == []
+    assert repositorio.grabaciones_crudas(str(sena.id)) == []
+    with pytest.raises(ErrorApi) as e:
+        repositorio.eliminar_sena(str(sena.id))
+    assert e.value.estado_http == 404

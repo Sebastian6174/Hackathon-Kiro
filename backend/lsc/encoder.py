@@ -54,6 +54,8 @@ def _cargar_gru(ruta: Path) -> tuple[Callable[[np.ndarray], np.ndarray], str]:
 
     from ml.modelo import CodificadorGRU
 
+    # Para inferencia de una sola secuencia (1, 32, 164), 1 hilo evita sobrecarga de sincronización OpenMP en Windows.
+    torch.set_num_threads(1)
     red = CodificadorGRU()
     red.load_state_dict(torch.load(ruta, map_location="cpu", weights_only=True))
     red.eval()

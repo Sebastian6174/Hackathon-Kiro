@@ -75,6 +75,27 @@ export interface PlantillaNodo {
   icono: import("./components/icons/Icon").NombreIcono;
 }
 
+export interface ConfigNodoFlujo {
+  gestoId?: string;
+  aplicacion?: string;
+  nombreApp?: string;
+  argumentos?: string;
+  iconoApp?: string | null;
+  url?: string;
+  navegador?: string;
+  ventanaNueva?: boolean;
+  incognito?: boolean;
+  consulta?: string;
+  combinacion?: string;
+  texto?: string;
+  segundos?: number;
+  tipoCondicion?: "hora_antes" | "hora_despues" | "app_abierta";
+  hora?: number;
+  veces?: number;
+  pausaEntreMs?: number;
+  comando?: string;
+}
+
 export interface NodoFlujo {
   id: string;
   plantilla: string;
@@ -82,6 +103,7 @@ export interface NodoFlujo {
   titulo: string;
   x: number;
   y: number;
+  config?: ConfigNodoFlujo;
 }
 
 export interface ConexionFlujo {

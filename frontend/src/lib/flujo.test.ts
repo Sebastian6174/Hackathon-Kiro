@@ -1,7 +1,21 @@
 // Tarea 8 · spec frontend-app · pruebas de la lógica de los editores de flujo.
 import { describe, expect, it } from "vitest";
 import { FLUJO_INICIAL, PASOS_INICIALES, PLANTILLAS_NODO, PLANTILLAS_PASO } from "../data/mock";
-import { agregarNodo, agregarPaso, ALTO_NODO, ANCHO_NODO, dimensionesLienzo, eliminarNodo, moverNodo, posicionEnLienzo, quitarPaso, rutaConexion, superaUmbralArrastre } from "./flujo";
+import {
+  agregarNodo,
+  agregarPaso,
+  ALTO_NODO,
+  ANCHO_NODO,
+  conectarNodos,
+  desconectarNodos,
+  dimensionesLienzo,
+  eliminarNodo,
+  moverNodo,
+  posicionEnLienzo,
+  quitarPaso,
+  rutaConexion,
+  superaUmbralArrastre,
+} from "./flujo";
 
 const plantillaEsperar = PLANTILLAS_NODO.find((p) => p.id === "esperar")!;
 
@@ -53,6 +67,24 @@ describe("nodos", () => {
     const ruta = rutaConexion(a!, b!);
     expect(ruta.d.startsWith("M 274 96")).toBe(true);
     expect(ruta.medio).toEqual({ x: 274, y: 116 });
+  });
+
+  it("conecta y desconecta nodos desacoplados respetando reglas de disparador y ramas", () => {
+    const suelto = agregarNodo(FLUJO_INICIAL, plantillaEsperar, "n7", { posicion: { x: 400, y: 300 } });
+    // No permite conectar hacia el disparador Gesto (n1) ni consigo mismo.
+    expect(conectarNodos(suelto, "n7", "n1").conexiones).toHaveLength(FLUJO_INICIAL.conexiones.length);
+    expect(conectarNodos(suelto, "n7", "n7").conexiones).toHaveLength(FLUJO_INICIAL.conexiones.length);
+
+    // Conectar n6 -> n7 agrega la conexión; desconectar la elimina.
+    const unido = conectarNodos(suelto, "n6", "n7");
+    expect(unido.conexiones).toContainEqual({ desde: "n6", hacia: "n7" });
+    const separado = desconectarNodos(unido, "n6", "n7");
+    expect(separado.conexiones).not.toContainEqual({ desde: "n6", hacia: "n7" });
+
+    // Reemplazar la rama No de la condición n4 mantiene una sola rama No.
+    const reCableado = conectarNodos(suelto, "n4", "n7", "No");
+    const ramasNo = reCableado.conexiones.filter((c) => c.desde === "n4" && c.etiqueta === "No");
+    expect(ramasNo).toEqual([{ desde: "n4", hacia: "n7", etiqueta: "No" }]);
   });
 });
 

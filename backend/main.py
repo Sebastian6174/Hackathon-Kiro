@@ -13,7 +13,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend.core import qdrant
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi, registrar_manejadores
-from backend.lsc import encoder
+from backend.lsc import encoder, recalcular
 from backend.lsc.router import router as router_lsc
 
 log = logging.getLogger(__name__)
@@ -32,11 +32,21 @@ def _router_playground() -> APIRouter | None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    qdrant_ok = False
     try:
         qdrant.crear_colecciones()
+        qdrant_ok = True
     except ErrorApi:
         log.error("Qdrant no responde al arrancar; los endpoints que lo usan responderán 503")
-    log.info("Codificador: %s", encoder.cargar_codificador())
+    version = encoder.cargar_codificador()
+    log.info("Codificador: %s", version)
+    if qdrant_ok:
+        try:
+            actualizadas = recalcular.recalcular()
+            if actualizadas:
+                log.info("Señas reindexadas a %s: %d", version, actualizadas)
+        except Exception as exc:  # noqa: BLE001 - no bloquea el arranque si faltan crudos
+            log.warning("No se pudieron reindexar señas antiguas: %s", type(exc).__name__)
     yield
 
 
@@ -46,7 +56,7 @@ def crear_app() -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(config.cors_origenes),
-        allow_methods=["GET", "POST", "PUT"],
+        allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Content-Type", "X-Usuario-Id"],
     )
     registrar_manejadores(app)

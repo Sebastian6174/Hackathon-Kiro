@@ -26,7 +26,13 @@ const MENSAJE_CORTA = "La seña fue muy corta, repítela.";
 
 export function Traducir() {
   const { historial, agregarHistorial, avisar } = useAppState();
-  const captura = useSignCapture({ modo: "pausa" });
+  const captura = useSignCapture({
+    modo: "pausa",
+    pausaMs: 350,
+    pausaQuietudMs: 420,
+    maxDuracionMs: 3200,
+    maxCuadrosSalida: 48,
+  });
   const { onSegmento, onDescarte } = captura;
 
   const [capturando, setCapturando] = useState(false);
@@ -58,7 +64,7 @@ export function Traducir() {
   };
 
   // ---------------------------------------------------------------- frase
-  const formar = async (): Promise<void> => {
+  const formar = async (guardarEnHistorial = true): Promise<void> => {
     const lista = glosasRef.current;
     if (lista.length === 0) return;
     setFormando(true);
@@ -67,14 +73,14 @@ export function Traducir() {
       const r = await formarFrase({ glosas: lista });
       if (!montado.current) return;
       setFrase(r.frase);
-      agregarHistorial(r.frase);
+      if (guardarEnHistorial) agregarHistorial(r.frase);
     } catch (e) {
       if (!montado.current) return;
       setFallo({
         mensaje: esFalloDeConexion(e)
           ? "No pudimos conectar con el servidor para formar la frase."
           : mensajeDeError(e, "No se pudo formar la frase."),
-        reintentar: () => void accionesRef.current.formar(),
+        reintentar: () => void accionesRef.current.formar(guardarEnHistorial),
       });
     } finally {
       if (montado.current) setFormando(false);
@@ -91,7 +97,12 @@ export function Traducir() {
       setUltimo(r);
       setFallo(null);
       const mejor = mejorCandidato(r.estado, r.candidatos);
-      if (mejor) fijarGlosas(agregarGlosa(glosasRef.current, mejor.glosa));
+      if (mejor) {
+        const siguientes = agregarGlosa(glosasRef.current, mejor.glosa);
+        fijarGlosas(siguientes);
+        // Actualiza la traducción en vivo de inmediato sin esperar a detener la captura.
+        void accionesRef.current.formar(false);
+      }
     } catch (e) {
       if (!montado.current) return;
       if (e instanceof ErrorApi && e.codigo === "secuencia_corta") {
@@ -180,9 +191,10 @@ export function Traducir() {
     if (captura.error) return captura.error;
     if (captura.cargando) return "Cargando el modelo de manos…";
     if (!captura.listo) return "Esperando la cámara…";
-    if (reconociendo) return "Reconociendo la seña…";
+    if (reconociendo) return "Interpretando la seña…";
     if (captura.manosDetectadas === 0) return "No veo tus manos. Ponlas frente a la cámara.";
-    return "Haz una seña y baja las manos para terminarla.";
+    if (captura.grabando) return "Capturando seña… haz una breve pausa o baja las manos para interpretarla.";
+    return "Haz una seña frente a la cámara.";
   })();
   const hayProblemaCaptura = capturando && captura.error !== null;
   const mejor = ultimo ? mejorCandidato(ultimo.estado, ultimo.candidatos) : null;
@@ -197,7 +209,7 @@ export function Traducir() {
           <div className={estilos.ajustesRapidos}>
             <span className={estilos.ajusteFijo}>
               <span className={estilos.ajusteNombre}>Fin de seña:</span>
-              <span className={estilos.ajusteValor}>pausa de 0,6 s</span>
+              <span className={estilos.ajusteValor}>pausa de 0,4 s o manos quietas</span>
             </span>
           </div>
         }
@@ -267,6 +279,11 @@ export function Traducir() {
                 {estadoCaptura}
               </p>
             </div>
+            {capturando && captura.grabando ? (
+              <Boton variante="contorno" compacto onClick={captura.reconocerAhora}>
+                Reconocer ya
+              </Boton>
+            ) : null}
           </div>
 
           {fallo ? (

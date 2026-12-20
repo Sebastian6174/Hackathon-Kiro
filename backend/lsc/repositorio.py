@@ -101,6 +101,18 @@ def grabaciones_crudas(sena_id: str) -> list[Secuencia]:
     return [crudos.leer_crudo(r) for r in rutas]
 
 
+def eliminar_sena(sena_id: str) -> None:
+    """Elimina una seña (prototipo, todas sus grabaciones en Qdrant y sus crudos en disco)."""
+    if obtener_prototipo(sena_id) is None:
+        raise ErrorApi("sena_no_encontrada", "No encontramos esa seña", 404)
+    ids = list(dict.fromkeys([*ids_de_sena(sena_id), sena_id]))
+    qdrant.borrar(C, ids)
+    try:
+        crudos.borrar_crudos(sena_id)
+    except OSError:
+        pass
+
+
 def validar(sena_id: str, validador_id: str) -> Sena:
     with _candado:
         punto = obtener_prototipo(sena_id)

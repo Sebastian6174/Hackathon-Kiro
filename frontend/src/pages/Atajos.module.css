@@ -59,6 +59,12 @@
   color: var(--color-on-accent);
   transform: rotate(-6deg) scale(1.05);
 }
+.iconoApp {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+}
 .textos {
   display: flex;
   flex-direction: column;
@@ -255,10 +261,10 @@
   padding: 0 12px;
   border-radius: 10px;
   text-align: left;
-  transition: background-color 0.15s;
+  transition: background-color 45ms ease;
 }
 .menuOpcion:hover {
-  background: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.08);
 }
 .menuIcono {
   width: 36px;
@@ -270,7 +276,7 @@
   justify-content: center;
   background: var(--color-line);
   color: var(--color-accent);
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 45ms ease, color 45ms ease;
 }
 .menuOpcion:hover .menuIcono {
   background: var(--color-accent);
@@ -299,6 +305,80 @@
   min-width: 0;
   height: 100%;
   text-align: left;
+}
+.filaAcciones {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.borrarBoton {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-3);
+  border: 1px solid var(--color-line);
+  background: transparent;
+  transition: background-color 50ms ease, border-color 50ms ease, color 50ms ease;
+}
+.borrarBoton:hover {
+  border-color: var(--color-danger);
+  background: rgba(239, 68, 68, 0.12);
+  color: var(--color-danger);
+}
+.confirmarBorrado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.borrarConfirmar {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--color-danger);
+  color: #fff;
+}
+.borrarCancelar {
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+  border: 1px solid var(--color-line);
+}
+.posePanel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+}
+.poseCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.poseCerrar {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-3);
+  transition: color 50ms ease;
+}
+.poseCerrar:hover {
+  color: var(--color-text);
+}
+.puntoEstadoActivo {
+  box-shadow: 0 0 10px var(--color-accent);
 }
 
 .vacio {

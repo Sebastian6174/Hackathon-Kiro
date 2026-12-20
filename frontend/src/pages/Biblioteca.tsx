@@ -1,10 +1,10 @@
-﻿// Tareas 8 y 15 · spec frontend-app · pantalla "3 · Biblioteca": señas reales del backend y gestos de atajo locales,
+// Tareas 8 y 15 · spec frontend-app · pantalla "3 · Biblioteca": señas reales del backend y gestos de atajo locales,
 // con pestañas y búsqueda. Sin datos de ejemplo: si el backend no responde se muestra el error con «Reintentar».
-import { AnimatePresence, motion } from "framer-motion";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { listarSenas } from "../api/client";
-import type { Sena } from "../api/types";
+import { eliminarSena, listarSenas, obtenerReferencia } from "../api/client";
+import type { Secuencia, Sena } from "../api/types";
+import { ManiquiPose } from "../components/camara/ManiquiPose";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
@@ -21,11 +21,33 @@ type Carga = { estado: "cargando" } | { estado: "listo"; senas: Sena[] } | { est
 
 export function Biblioteca() {
   const navegar = useNavigate();
-  const { mosaicos: locales } = useAppState();
+  const { mosaicos: locales, avisar } = useAppState();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
   const [pestana, setPestana] = useState<PestanaBiblioteca>("todas");
   const [consulta, setConsulta] = useState("");
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
+  const [confirmandoBorrado, setConfirmandoBorrado] = useState<string | null>(null);
+  const [borrandoId, setBorrandoId] = useState<string | null>(null);
+  const [referenciaSena, setReferenciaSena] = useState<Secuencia | null>(null);
+  const [cargandoRef, setCargandoRef] = useState(false);
+  const [errorRef, setErrorRef] = useState<string | null>(null);
+
+  const borrarSena = async (id: string, glosa: string) => {
+    setBorrandoId(id);
+    try {
+      await eliminarSena(id);
+      setCarga((actual) =>
+        actual.estado === "listo" ? { estado: "listo", senas: actual.senas.filter((s) => s.id !== id) } : actual,
+      );
+      if (seleccionado === id) setSeleccionado(null);
+      setConfirmandoBorrado(null);
+      avisar(`Seña «${glosa}» eliminada.`);
+    } catch (e) {
+      avisar(mensajeDeError(e, "No se pudo eliminar la seña."));
+    } finally {
+      setBorrandoId(null);
+    }
+  };
 
   const cargar = useCallback(async (): Promise<void> => {
     setCarga({ estado: "cargando" });
@@ -56,6 +78,34 @@ export function Biblioteca() {
   const mosaicos = useMemo(() => combinarMosaicos(senas ?? [], locales, CATEGORIAS), [senas, locales]);
   const visibles = useMemo(() => filtrarMosaicos(mosaicos, pestana, consulta), [mosaicos, pestana, consulta]);
   const resumen = useMemo(() => resumenBiblioteca(mosaicos), [mosaicos]);
+  const mosaicoActivo = useMemo(() => mosaicos.find((m) => m.id === seleccionado) ?? null, [mosaicos, seleccionado]);
+
+  useEffect(() => {
+    if (!mosaicoActivo || mosaicoActivo.tipo === "atajo") {
+      setReferenciaSena(null);
+      setErrorRef(null);
+      return;
+    }
+    let vigente = true;
+    setCargandoRef(true);
+    setErrorRef(null);
+    obtenerReferencia(mosaicoActivo.id)
+      .then((sec) => {
+        if (vigente) setReferenciaSena(sec);
+      })
+      .catch((e: unknown) => {
+        if (vigente) {
+          setReferenciaSena(null);
+          setErrorRef(mensajeDeError(e, "Esta seña no tiene vista previa disponible."));
+        }
+      })
+      .finally(() => {
+        if (vigente) setCargandoRef(false);
+      });
+    return () => {
+      vigente = false;
+    };
+  }, [mosaicoActivo]);
 
   const botonNueva = (
     <Boton variante="acento" onClick={() => navegar("/registrar")}>
@@ -104,6 +154,43 @@ export function Biblioteca() {
             </label>
           </div>
 
+          {mosaicoActivo && mosaicoActivo.tipo !== "atajo" ? (
+            <div className={estilos.poseCaja}>
+              <div className={estilos.poseCabecera}>
+                <p className="rotulo">Pose en maniquí · {mosaicoActivo.glosa}</p>
+                <div className={estilos.poseAcciones}>
+                  {confirmandoBorrado === mosaicoActivo.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className={estilos.borrarConfirmar}
+                        disabled={borrandoId === mosaicoActivo.id}
+                        onClick={() => void borrarSena(mosaicoActivo.id, mosaicoActivo.glosa)}
+                      >
+                        {borrandoId === mosaicoActivo.id ? "Borrando…" : "Sí, eliminar"}
+                      </button>
+                      <button type="button" className={estilos.borrarCancelar} onClick={() => setConfirmandoBorrado(null)}>
+                        No
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className={estilos.poseEliminar}
+                      onClick={() => setConfirmandoBorrado(mosaicoActivo.id)}
+                    >
+                      Eliminar seña
+                    </button>
+                  )}
+                  <button type="button" className={estilos.poseCerrar} onClick={() => setSeleccionado(null)}>
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+              <ManiquiPose secuencia={referenciaSena} cargando={cargandoRef} error={errorRef} />
+            </div>
+          ) : null}
+
           {visibles.length === 0 ? (
             <EstadoVacio
               icono="buscar"
@@ -111,41 +198,61 @@ export function Biblioteca() {
               texto={consulta ? "Ninguna seña coincide con tu búsqueda en este filtro." : "No hay nada en este filtro todavía."}
             />
           ) : (
-            <motion.div className={estilos.cuadricula} layout>
-              <AnimatePresence mode="popLayout" initial>
-                {visibles.map((m, i) => {
-                  const activo = m.id === seleccionado;
-                  const clases = [estilos.mosaico, activo ? estilos.mosaicoActivo : ""].join(" ");
-                  return (
-                    <motion.div
-                      key={m.id}
-                      layout
-                      initial={{ opacity: 0, y: 18, scale: 0.96 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, scale: 0.94 }}
-                      transition={{ type: "spring", stiffness: 420, damping: 34, delay: Math.min(i, 8) * 0.03 }}
-                      style={{ position: "relative" }}
+            <div className={estilos.cuadricula}>
+              {visibles.map((m) => {
+                const activo = m.id === seleccionado;
+                const clases = [estilos.mosaico, activo ? estilos.mosaicoActivo : ""].join(" ");
+                const esSena = m.tipo !== "atajo";
+                const pidiendoBorrado = confirmandoBorrado === m.id;
+                return (
+                  <div key={m.id} className={estilos.tarjeta}>
+                    <button
+                      type="button"
+                      className={clases}
+                      aria-pressed={activo}
+                      onClick={() => setSeleccionado((prev) => (prev === m.id ? null : m.id))}
                     >
-                      <motion.button
-                        type="button"
-                        className={clases}
-                        style={{ width: "100%" }}
-                        aria-pressed={activo}
-                        onClick={() => setSeleccionado(m.id)}
-                        whileHover={{ y: -4 }}
-                        whileTap={{ scale: 0.98 }}
-                      >
-                        <Icon nombre={m.tipo === "atajo" ? "rayo" : "mano"} tamano={40} />
-                        <span className={estilos.mosaicoTexto}>
-                          <span className={estilos.glosa}>{m.glosa}</span>
-                          <span className={estilos.subtitulo}>{m.subtitulo}</span>
-                        </span>
-                      </motion.button>
-                    </motion.div>
-                  );
-                })}
-              </AnimatePresence>
-            </motion.div>
+                      <Icon nombre={m.tipo === "atajo" ? "rayo" : "mano"} tamano={40} />
+                      <span className={estilos.mosaicoTexto}>
+                        <span className={estilos.glosa}>{m.glosa}</span>
+                        <span className={estilos.subtitulo}>{m.subtitulo}</span>
+                      </span>
+                    </button>
+                    {esSena ? (
+                      pidiendoBorrado ? (
+                        <div className={estilos.confirmarTarjeta}>
+                          <button
+                            type="button"
+                            className={estilos.borrarConfirmar}
+                            disabled={borrandoId === m.id}
+                            onClick={() => void borrarSena(m.id, m.glosa)}
+                          >
+                            {borrandoId === m.id ? "…" : "Sí, eliminar"}
+                          </button>
+                          <button
+                            type="button"
+                            className={estilos.borrarCancelar}
+                            onClick={() => setConfirmandoBorrado(null)}
+                          >
+                            No
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className={[estilos.borrarTarjeta, activo ? estilos.borrarTarjetaActivo : ""].join(" ")}
+                          aria-label={`Eliminar seña ${m.glosa}`}
+                          title="Eliminar seña"
+                          onClick={() => setConfirmandoBorrado(m.id)}
+                        >
+                          <Icon nombre="cerrar" tamano={14} />
+                        </button>
+                      )
+                    ) : null}
+                  </div>
+                );
+              })}
+            </div>
           )}
         </>
       )}

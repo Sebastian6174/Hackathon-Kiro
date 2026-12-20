@@ -13,6 +13,7 @@ from datetime import UTC
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi
 from backend.core.schemas import Secuencia
+from backend.playground import crudos
 from backend.playground.almacen import Almacen, NombreDuplicado
 from backend.playground.dependencias import FuncionEmbed, Reloj, SecuenciaInvalida
 from backend.playground.modelos import (
@@ -79,7 +80,38 @@ def registrar(
         raise
 
     almacen.commit()
+    try:
+        crudos.guardar_referencia(gesto_id, nuevo.grabaciones[0])
+    except Exception:  # noqa: BLE001 - la referencia visual no debe bloquear el registro
+        log.warning("No se pudo guardar la referencia visual del gesto %s", gesto_id)
     return Gesto.model_validate(fila)
+
+
+def eliminar(
+    almacen: Almacen,
+    vectores: RepositorioVectores,
+    usuario_id: str,
+    gesto_id: str,
+) -> None:
+    """Elimina un gesto del usuario junto con su acción, sus vectores y su referencia visual."""
+    if almacen.obtener_gesto(usuario_id, gesto_id) is None:
+        raise ErrorApi("gesto_no_encontrado", "No encontramos ese gesto", 404)
+    vectores.borrar_gesto(gesto_id)
+    almacen.borrar_gesto(usuario_id, gesto_id)
+    try:
+        crudos.borrar_referencia(gesto_id)
+    except Exception:  # noqa: BLE001
+        log.warning("No se pudo borrar la referencia visual del gesto %s", gesto_id)
+
+
+def obtener_referencia(almacen: Almacen, usuario_id: str, gesto_id: str) -> Secuencia:
+    """Devuelve la secuencia de puntos clave de referencia de un gesto del usuario."""
+    if almacen.obtener_gesto(usuario_id, gesto_id) is None:
+        raise ErrorApi("gesto_no_encontrado", "No encontramos ese gesto", 404)
+    secuencia = crudos.leer_referencia(gesto_id)
+    if secuencia is None:
+        raise ErrorApi("referencia_no_disponible", "Este gesto no tiene vista previa guardada todavía", 404)
+    return secuencia
 
 
 def listar(almacen: Almacen, usuario_id: str) -> list[Gesto]:

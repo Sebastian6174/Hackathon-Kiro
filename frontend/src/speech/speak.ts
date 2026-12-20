@@ -1,16 +1,22 @@
 // Persona 1 · Frontend · spec frontend-app
 // Tareas 6 y 15. Lectura en voz alta: primero el audio de POST /voz (Polly) y, si el backend responde 503,
 // no responde o el navegador no deja reproducirlo, la voz del navegador (es-CO) con speechSynthesis.
-import { sintetizarVoz } from "../api/client";
+import { ErrorApi, sintetizarVoz } from "../api/client";
 
 /** Máximo de caracteres que acepta POST /voz según el contrato. */
 export const MAX_TEXTO_VOZ = 300;
+const PAUSA_SERVIDOR_MS = 60_000;
 
 export type OrigenVoz = "servidor" | "navegador" | "ninguna";
 
 let ticket = 0;
 let audioActual: HTMLAudioElement | null = null;
 let urlActual: string | null = null;
+let servidorNoDisponibleHasta = 0;
+
+export function reiniciarVozServidor(): void {
+  servidorNoDisponibleHasta = 0;
+}
 
 export function vozDisponible(): boolean {
   return typeof window !== "undefined" && "speechSynthesis" in window;
@@ -70,14 +76,18 @@ export async function hablar(texto: string, alTerminar?: () => void): Promise<Or
     return "ninguna";
   }
   const mio = ++ticket;
-  if (limpio.length <= MAX_TEXTO_VOZ) {
+  const intentarServidor = limpio.length <= MAX_TEXTO_VOZ && Date.now() >= servidorNoDisponibleHasta;
+  if (intentarServidor) {
     try {
       const audio = await sintetizarVoz({ texto: limpio });
       if (mio !== ticket) return "ninguna"; // alguien detuvo o pidió otra lectura mientras llegaba el audio
       await reproducir(audio, alTerminar);
       return "servidor";
-    } catch {
+    } catch (e) {
       if (mio !== ticket) return "ninguna";
+      if (e instanceof ErrorApi && e.codigo === "voz_no_disponible") {
+        servidorNoDisponibleHasta = Date.now() + PAUSA_SERVIDOR_MS;
+      }
       liberarAudio();
       // 503 (voz_no_disponible), sin conexión o autoplay bloqueado: se usa la voz del navegador.
     }

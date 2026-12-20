@@ -235,3 +235,23 @@ def test_reconocer_secuencia_invalida_responde_secuencia_corta(
         gestos.reconocer(almacen, repositorio, embed_sin_pose, VERSION_PRUEBA, USUARIO, _secuencia(0))
 
     assert (error.value.codigo, error.value.estado_http) == ("secuencia_corta", 422)
+
+
+def test_obtener_referencia_y_eliminar_gesto(
+    almacen: Almacen, repositorio: RepositorioEnMemoria, embed_falso: FuncionEmbed, reloj: Reloj
+) -> None:
+    creado = _registrar(almacen, repositorio, embed_falso, reloj, _nuevo("Saludo"))
+    ref = gestos.obtener_referencia(almacen, USUARIO, str(creado.id))
+    assert len(ref.cuadros) >= 1
+
+    with pytest.raises(ErrorApi) as ajeno:
+        gestos.obtener_referencia(almacen, "beto", str(creado.id))
+    assert ajeno.value.estado_http == 404
+
+    gestos.eliminar(almacen, repositorio, USUARIO, str(creado.id))
+    assert almacen.listar_gestos(USUARIO) == []
+    assert repositorio._puntos == {}
+
+    with pytest.raises(ErrorApi) as ya_borrado:
+        gestos.eliminar(almacen, repositorio, USUARIO, str(creado.id))
+    assert ya_borrado.value.estado_http == 404

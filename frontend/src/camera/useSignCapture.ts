@@ -9,6 +9,10 @@ import { crearSegmentador, tieneManos, type ModoSegmentacion, type MotivoDescart
 
 export interface OpcionesCaptura {
   modo?: ModoSegmentacion;
+  pausaMs?: number;
+  pausaQuietudMs?: number;
+  maxDuracionMs?: number;
+  maxCuadrosSalida?: number;
 }
 
 export interface CapturaSenas {
@@ -31,6 +35,8 @@ export interface CapturaSenas {
   iniciar: () => void;
   /** Modo botón: termina la seña y la entrega. */
   terminar: () => void;
+  /** Cierra de inmediato el segmento en curso para reconocer sin esperar pausa. */
+  reconocerAhora: () => void;
   /** Registra un receptor de segmentos válidos. Devuelve la función para quitarlo. */
   onSegmento: (cb: (secuencia: Secuencia) => void) => () => void;
   /** Registra un receptor de segmentos descartados por cortos. Devuelve la función para quitarlo. */
@@ -55,13 +61,25 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
   const receptores = useRef(new Set<(s: Secuencia) => void>());
   const descartes = useRef(new Set<(m: MotivoDescarte) => void>());
   const modoInicial = useRef(modo);
+  const opcionesSeg = useRef({
+    pausaMs: opciones.pausaMs,
+    pausaQuietudMs: opciones.pausaQuietudMs,
+    maxDuracionMs: opciones.maxDuracionMs,
+    maxCuadrosSalida: opciones.maxCuadrosSalida,
+  });
 
   const activa = estado === "activa" && stream !== null;
 
   // Segmentador: uno por montaje.
   useEffect(() => {
     const seg = crearSegmentador(
-      { modo: modoInicial.current },
+      {
+        modo: modoInicial.current,
+        pausaMs: opcionesSeg.current.pausaMs,
+        pausaQuietudMs: opcionesSeg.current.pausaQuietudMs,
+        maxDuracionMs: opcionesSeg.current.maxDuracionMs,
+        maxCuadrosSalida: opcionesSeg.current.maxCuadrosSalida,
+      },
       (secuencia) => {
         receptores.current.forEach((cb) => cb(secuencia));
         setGrabando(false);
@@ -159,6 +177,11 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     setGrabando(segmentador.current?.grabando ?? false);
   }, []);
 
+  const reconocerAhora = useCallback(() => {
+    segmentador.current?.forzarCierre();
+    setGrabando(segmentador.current?.grabando ?? false);
+  }, []);
+
   const onSegmento = useCallback((cb: (secuencia: Secuencia) => void) => {
     receptores.current.add(cb);
     return () => {
@@ -187,6 +210,7 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     grabando: activa && grabando,
     iniciar,
     terminar,
+    reconocerAhora,
     onSegmento,
     onDescarte,
   };

@@ -1,7 +1,8 @@
-﻿// Tarea 15 · spec frontend-app · conexión del playground: mensaje cuando el servidor aún no tiene el endpoint
+// Tarea 15 · spec frontend-app · conexión del playground: mensaje cuando el servidor aún no tiene el endpoint
 // y mapeo de los tipos de la interfaz a la lista blanca del contrato.
 import { ErrorApi } from "../api/client";
 import type { Accion, AccionPipeline } from "../api/types";
+import { esAppEscritorio } from "./escritorio";
 import { mensajeDeError } from "./senas";
 
 export const MENSAJE_NO_DISPONIBLE = "Esta función aún no está disponible en el servidor";
@@ -16,8 +17,10 @@ export function mensajePlayground(error: unknown, porDefecto: string): string {
   return esNoDisponible(error) ? MENSAJE_NO_DISPONIBLE : mensajeDeError(error, porDefecto);
 }
 
-/** Tipos de la interfaz que el contrato permite; el resto solo existe en la app de escritorio. */
-export function tipoPermitido(tipo: string): boolean {
+/** En web solo se permiten navegador y texto; en la app de escritorio Tauri se habilitan todos los tipos. */
+export function tipoPermitido(tipo: string, enEscritorio?: boolean): boolean {
+  const escritorio = typeof enEscritorio === "boolean" ? enEscritorio : esAppEscritorio();
+  if (escritorio) return tipo === "aplicacion" || tipo === "navegador" || tipo === "teclado" || tipo === "texto" || tipo === "comando";
   return tipo === "navegador" || tipo === "texto";
 }
 
