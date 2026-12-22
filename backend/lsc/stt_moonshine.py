@@ -14,6 +14,7 @@ from typing import Any
 
 import numpy as np
 
+from backend.core import memoria
 from backend.lsc.stt_vosk import (
     construir_terminos_clave_bilingues,
     normalizar_terminos_ingles,
@@ -22,9 +23,64 @@ from backend.lsc.stt_vosk import (
 log = logging.getLogger(__name__)
 
 _MODELO_LOCAL_DIR = Path("ml/modelos/moonshine-small-streaming-es")
+TIEMPO_INACTIVIDAD_DESCARGA_S = 180.0
 _transcriptor: Any | None = None
 _nombre_motor: str = "moonshine-small-es"
 _candado_carga = threading.Lock()
+_sesiones_activas: int = 0
+_temporizador_descarga: threading.Timer | None = None
+
+
+def _cancelar_temporizador_descarga() -> None:
+    global _temporizador_descarga
+    if _temporizador_descarga is not None:
+        _temporizador_descarga.cancel()
+        _temporizador_descarga = None
+
+
+def descargar_modelo() -> bool:
+    """Libera de RAM el transcriptor ONNX de Moonshine si no hay sesiones activas (~175 MB)."""
+    global _transcriptor
+    with _candado_carga:
+        _cancelar_temporizador_descarga()
+        if _sesiones_activas > 0 or _transcriptor is None:
+            return False
+        viejo = _transcriptor
+        _transcriptor = None
+    try:
+        cerrar = getattr(viejo, "close", None)
+        if callable(cerrar):
+            cerrar()
+    except Exception:  # noqa: BLE001
+        pass
+    del viejo
+    memoria.recortar_memoria_proceso()
+    log.info("Modelo Moonshine descargado por inactividad para liberar RAM")
+    return True
+
+
+def _programar_descarga_si_inactivo() -> None:
+    global _temporizador_descarga
+    _cancelar_temporizador_descarga()
+    if _sesiones_activas == 0 and _transcriptor is not None and TIEMPO_INACTIVIDAD_DESCARGA_S > 0:
+        timer = threading.Timer(TIEMPO_INACTIVIDAD_DESCARGA_S, descargar_modelo)
+        timer.daemon = True
+        timer.start()
+        _temporizador_descarga = timer
+
+
+def _registrar_sesion_activa() -> None:
+    global _sesiones_activas
+    with _candado_carga:
+        _sesiones_activas += 1
+        _cancelar_temporizador_descarga()
+
+
+def _liberar_sesion_activa() -> None:
+    global _sesiones_activas
+    with _candado_carga:
+        _sesiones_activas = max(0, _sesiones_activas - 1)
+        _programar_descarga_si_inactivo()
 
 
 def _resolver_modelo_es() -> tuple[str, Any, str]:
@@ -90,7 +146,13 @@ class SesionMoonshine:
         self._silenciar_eventos = False
         self._cerrada = False
         self._stream: Any | None = None
-        self._crear_y_arrancar_stream()
+        _registrar_sesion_activa()
+        try:
+            self._crear_y_arrancar_stream()
+        except Exception:
+            self._cerrada = True
+            _liberar_sesion_activa()
+            raise
 
     def _crear_listener(self) -> Any:
         import moonshine_voice as mv  # type: ignore[import-untyped]
@@ -163,7 +225,7 @@ class SesionMoonshine:
             self._silenciar_eventos = False
 
     def cerrar(self) -> None:
-        """Libera el stream nativo ONNX de esta sesión."""
+        """Libera el stream nativo ONNX de esta sesión y programa descarga automática si no quedan sesiones."""
         with self._lock:
             if self._cerrada:
                 return
@@ -177,6 +239,7 @@ class SesionMoonshine:
                     viejo.close()
                 except Exception:  # noqa: BLE001
                     pass
+        _liberar_sesion_activa()
 
 
 def crear_sesion(frecuencia: int = 16000) -> SesionMoonshine:

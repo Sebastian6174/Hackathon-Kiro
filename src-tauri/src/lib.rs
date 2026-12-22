@@ -1175,9 +1175,46 @@ fn detener_backend_embebido() {
     }
 }
 
+#[cfg(target_os = "windows")]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetCurrentProcess() -> *mut std::ffi::c_void;
+    fn SetProcessWorkingSetSize(
+        h_process: *mut std::ffi::c_void,
+        dw_minimum_working_set_size: usize,
+        dw_maximum_working_set_size: usize,
+    ) -> i32;
+}
+
+#[cfg(target_os = "windows")]
+fn recortar_memoria_proceso_windows() {
+    unsafe {
+        let _ = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX);
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn recortar_memoria_proceso_windows() {}
+
+#[cfg(target_os = "windows")]
+fn configurar_webview2_ligero() {
+    // Reduce la huella de memoria de WebView2 desactivando servicios innecesarios de Edge sin afectar WebGL, cámara ni audio.
+    if std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_none() {
+        std::env::set_var(
+            "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,Translate,OptimizationHints,MediaRouter --disable-background-networking --disable-component-update --disable-sync --js-flags=--max-old-space-size=256",
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn configurar_webview2_ligero() {}
+
 #[tauri::command]
 fn ventana_minimizar(window: tauri::Window) -> Result<(), String> {
-    window.minimize().map_err(|e| e.to_string())
+    let res = window.minimize().map_err(|e| e.to_string());
+    recortar_memoria_proceso_windows();
+    res
 }
 
 #[tauri::command]
@@ -1900,16 +1937,35 @@ using System.Windows.Forms;
 public class LotoPillForm : Form {
     [DllImport("user32.dll")]
     public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+    [DllImport("kernel32.dll")]
+    public static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")]
+    public static extern bool SetProcessWorkingSetSize(IntPtr proc, IntPtr min, IntPtr max);
 
     public string Estado = "escuchando";
     public string Detalle = "Escuchando voz...";
     public string TextoUsuario = "";
     public bool Minimizada = false;
     private double fase = 0.0;
+    private int contadorTrim = 0;
     private readonly float escala;
     private readonly System.Windows.Forms.Timer anim;
+    private readonly Font fTit;
+    private readonly Font fDet;
+    private readonly Font fUsr;
+    private readonly SolidBrush bBlanco;
+    private readonly SolidBrush bSuave;
+    private readonly SolidBrush bSub;
+    private readonly StringFormat sfTexto;
     private bool mouseEncima = false;
     private int hoverBtn = 0; // 0: ninguno, 1: minimizar, 2: ocultar, 3: expandir
+
+    private static void RecortarMemoria() {
+        try {
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Optimized, false);
+            SetProcessWorkingSetSize(GetCurrentProcess(), (IntPtr)(-1), (IntPtr)(-1));
+        } catch {}
+    }
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -1934,16 +1990,32 @@ public class LotoPillForm : Form {
         this.StartPosition = FormStartPosition.Manual;
         this.BackColor = Color.FromArgb(14, 16, 18);
 
+        this.fTit = new Font("Segoe UI", 9.6f, FontStyle.Bold);
+        this.fDet = new Font("Segoe UI", 9.3f, FontStyle.Regular);
+        this.fUsr = new Font("Segoe UI", 8.8f, FontStyle.Regular);
+        this.bBlanco = new SolidBrush(Color.White);
+        this.bSuave = new SolidBrush(Color.FromArgb(218, 226, 234));
+        this.bSub = new SolidBrush(Color.FromArgb(198, 210, 224));
+        this.sfTexto = new StringFormat();
+        this.sfTexto.Trimming = StringTrimming.EllipsisCharacter;
+        this.sfTexto.FormatFlags = StringFormatFlags.NoWrap;
+
         using (Graphics g = this.CreateGraphics()) {
             this.escala = Math.Max(1.0f, g.DpiX / 96.0f);
         }
         this.AplicarGeometria();
+        this.Shown += (s, e) => RecortarMemoria();
 
         this.anim = new System.Windows.Forms.Timer();
-        this.anim.Interval = 42;
+        this.anim.Interval = 65;
         this.anim.Tick += (s, e) => {
-            this.fase += (this.Estado == "procesando") ? 0.48 : 0.22;
+            this.fase += (this.Estado == "procesando") ? 0.68 : 0.32;
             this.Invalidate();
+            this.contadorTrim++;
+            if (this.contadorTrim >= 460) {
+                this.contadorTrim = 0;
+                RecortarMemoria();
+            }
         };
         this.anim.Start();
 
@@ -1986,7 +2058,9 @@ public class LotoPillForm : Form {
         int margenTop = this.Minimizada ? (int)Math.Round(5 * this.escala) : (int)Math.Round(12 * this.escala);
         if (this.ClientSize.Width != w || this.ClientSize.Height != h) {
             this.ClientSize = new Size(w, h);
+            Region anterior = this.Region;
             this.Region = CrearRegionPildora(w, h);
+            if (anterior != null) anterior.Dispose();
         }
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         this.Location = new Point(area.Left + (area.Width - w) / 2, area.Top + margenTop);
@@ -2082,12 +2156,27 @@ public class LotoPillForm : Form {
     }
 
     private static Region CrearRegionPildora(int w, int h) {
-        GraphicsPath p = new GraphicsPath();
-        int d = h;
-        p.AddArc(0, 0, d, d, 90, 180);
-        p.AddArc(w - d, 0, d, d, 270, 180);
-        p.CloseFigure();
-        return new Region(p);
+        using (GraphicsPath p = new GraphicsPath()) {
+            int d = h;
+            p.AddArc(0, 0, d, d, 90, 180);
+            p.AddArc(w - d, 0, d, d, 270, 180);
+            p.CloseFigure();
+            return new Region(p);
+        }
+    }
+
+    protected override void Dispose(bool disposing) {
+        if (disposing) {
+            if (this.anim != null) { this.anim.Stop(); this.anim.Dispose(); }
+            if (this.fTit != null) this.fTit.Dispose();
+            if (this.fDet != null) this.fDet.Dispose();
+            if (this.fUsr != null) this.fUsr.Dispose();
+            if (this.bBlanco != null) this.bBlanco.Dispose();
+            if (this.bSuave != null) this.bSuave.Dispose();
+            if (this.bSub != null) this.bSub.Dispose();
+            if (this.sfTexto != null) this.sfTexto.Dispose();
+        }
+        base.Dispose(disposing);
     }
 
     public void ActualizarEstado(string nuevoEstado, string nuevoDetalle, string nuevoUsuario, string minStr) {
@@ -2202,32 +2291,22 @@ public class LotoPillForm : Form {
         float maxW = Math.Max(40, w - tx - margenDer);
         bool tieneUsuario = !string.IsNullOrWhiteSpace(this.TextoUsuario);
 
-        StringFormat sf = new StringFormat();
-        sf.Trimming = StringTrimming.EllipsisCharacter;
-        sf.FormatFlags = StringFormatFlags.NoWrap;
-
-        using (Font fTit = new Font("Segoe UI", 9.6f, FontStyle.Bold))
-        using (Font fDet = new Font("Segoe UI", 9.3f, FontStyle.Regular))
-        using (Font fUsr = new Font("Segoe UI", 8.8f, FontStyle.Regular))
-        using (SolidBrush bBlanco = new SolidBrush(Color.White))
-        using (SolidBrush bAcento = new SolidBrush(acento))
-        using (SolidBrush bSuave = new SolidBrush(Color.FromArgb(218, 226, 234)))
-        using (SolidBrush bSub = new SolidBrush(Color.FromArgb(198, 210, 224))) {
+        using (SolidBrush bAcento = new SolidBrush(acento)) {
             string prefijo = "Loto · ";
-            SizeF sz = g.MeasureString(prefijo, fTit);
+            SizeF sz = g.MeasureString(prefijo, this.fTit);
             float ty1 = tieneUsuario ? (8.5f * this.escala) : ((h - sz.Height) / 2.0f);
-            g.DrawString(prefijo, fTit, bBlanco, tx, ty1);
+            g.DrawString(prefijo, this.fTit, this.bBlanco, tx, ty1);
 
             float dx = tx + sz.Width - 3 * this.escala;
             RectangleF rectDet = new RectangleF(dx, ty1, Math.Max(20, w - dx - margenDer), sz.Height + 2);
-            Brush brushDet = (this.Estado == "procesando") ? bAcento : bSuave;
-            g.DrawString(this.Detalle, fDet, brushDet, rectDet, sf);
+            Brush brushDet = (this.Estado == "procesando") ? bAcento : this.bSuave;
+            g.DrawString(this.Detalle, this.fDet, brushDet, rectDet, this.sfTexto);
 
             if (tieneUsuario) {
                 float ty2 = ty1 + sz.Height + 1.5f * this.escala;
-                string textoScroll = RecortarInicioConPuntos(g, fUsr, this.TextoUsuario, maxW);
+                string textoScroll = RecortarInicioConPuntos(g, this.fUsr, this.TextoUsuario, maxW);
                 RectangleF rectUsr = new RectangleF(tx, ty2, maxW, 20 * this.escala);
-                g.DrawString(textoScroll, fUsr, bSub, rectUsr, sf);
+                g.DrawString(textoScroll, this.fUsr, this.bSub, rectUsr, this.sfTexto);
             }
         }
 
@@ -2479,6 +2558,7 @@ fn configurar_autoinicio_windows(habilitar: bool) -> Result<bool, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    configurar_webview2_ligero();
     tauri::Builder::default()
         .setup(|_| {
             // En la versión empaquetada (.exe), levanta el backend local embebido sin requerir Docker ni Python.
@@ -2486,17 +2566,20 @@ pub fn run() {
             // Registra los atajos globales de Windows (Ctrl+Alt+E y Ctrl+Alt+V) para activar/pausar escucha desde cualquier app.
             #[cfg(target_os = "windows")]
             hotkeys_windows::iniciar_hilo_hotkeys();
-            // Precarga la lista de aplicaciones e íconos de Windows en segundo plano al abrir la app.
-            std::thread::spawn(|| {
-                let _ = obtener_o_escanear_apps(false);
-            });
+            // Las aplicaciones e íconos de Windows se escanean bajo demanda (al abrir Atajos) para no gastar ~100 MB RAM al iniciar.
             Ok(())
         })
         .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                detener_pildora_loto();
-                detener_escucha_interna();
-                detener_backend_embebido();
+            if window.label() == "main" {
+                if matches!(event, tauri::WindowEvent::Destroyed) {
+                    detener_pildora_loto();
+                    detener_escucha_interna();
+                    detener_backend_embebido();
+                } else if matches!(event, tauri::WindowEvent::Focused(false)) {
+                    if window.is_minimized().unwrap_or(false) {
+                        recortar_memoria_proceso_windows();
+                    }
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![

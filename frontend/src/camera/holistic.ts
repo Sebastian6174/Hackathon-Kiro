@@ -144,9 +144,37 @@ async function cargarManoYPose(wasm: Awaited<ReturnType<typeof FilesetResolver.f
 }
 
 let promesa: Promise<Detector> | null = null;
+let consumidoresActivos = 0;
+let temporizadorDescarga: number | null = null;
+const TIEMPO_DESCARGA_IDLE_MS = 45_000;
+
+function cancelarDescargaPendiente(): void {
+  if (temporizadorDescarga !== null) {
+    window.clearTimeout(temporizadorDescarga);
+    temporizadorDescarga = null;
+  }
+}
+
+/** Cierra explícitamente el detector MediaPipe (libera ~300-450 MB de WASM/WebGL cuando no hay cámara activa). */
+export function liberarDetectorSiInactivo(): void {
+  cancelarDescargaPendiente();
+  if (consumidoresActivos > 0 || !promesa) return;
+  const actual = promesa;
+  promesa = null;
+  void actual
+    .then((d) => {
+      try {
+        d.cerrar();
+      } catch {
+        /* ignorar */
+      }
+    })
+    .catch(() => undefined);
+}
 
 /** Carga el detector una sola vez; las llamadas siguientes reciben la misma promesa. Si falla, se puede reintentar. */
 export function cargarDetector(): Promise<Detector> {
+  cancelarDescargaPendiente();
   if (!promesa) {
     promesa = (async () => {
       const wasm = await FilesetResolver.forVisionTasks(`${base()}/wasm`);
@@ -162,6 +190,25 @@ export function cargarDetector(): Promise<Detector> {
     });
   }
   return promesa;
+}
+
+/** Registra un consumidor activo del detector y devuelve su función de liberación con descarga diferida por inactividad. */
+export function registrarUsoDetector(): () => void {
+  consumidoresActivos += 1;
+  cancelarDescargaPendiente();
+  let liberado = false;
+  return () => {
+    if (liberado) return;
+    liberado = true;
+    consumidoresActivos = Math.max(0, consumidoresActivos - 1);
+    if (consumidoresActivos === 0 && typeof window !== "undefined") {
+      cancelarDescargaPendiente();
+      temporizadorDescarga = window.setTimeout(() => {
+        temporizadorDescarga = null;
+        liberarDetectorSiInactivo();
+      }, TIEMPO_DESCARGA_IDLE_MS);
+    }
+  };
 }
 
 /** Detecta pose y manos del fotograma actual del video o canvas filtrado. */

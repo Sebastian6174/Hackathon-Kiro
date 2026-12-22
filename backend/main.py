@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.agente.router import router as router_agente
-from backend.core import qdrant, seguridad
+from backend.core import memoria, qdrant, seguridad
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi, registrar_manejadores
 from backend.lsc import encoder, recalcular
@@ -48,6 +48,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
                 log.info("Señas reindexadas a %s: %d", version, actualizadas)
         except Exception as exc:  # noqa: BLE001 - no bloquea el arranque si faltan crudos
             log.warning("No se pudieron reindexar señas antiguas: %s", type(exc).__name__)
+    memoria.recortar_memoria_proceso()
     yield
 
 

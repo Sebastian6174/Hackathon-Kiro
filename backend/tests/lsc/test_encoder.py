@@ -45,3 +45,17 @@ def test_modelo_ilegible_vuelve_al_plan_b(tmp_path) -> None:
 def test_rechaza_matriz_con_forma_incorrecta() -> None:
     with pytest.raises(ValueError):
         encoder.embed_normalizado(np.zeros((10, 164), dtype=np.float32))
+
+
+def test_codificador_numpy_npz_sin_pytorch() -> None:
+    from pathlib import Path
+
+    ruta_npz = Path("ml/modelos/encoder.npz")
+    if not ruta_npz.is_file():
+        pytest.skip("encoder.npz no disponible")
+    version = encoder.cargar_codificador(ruta_npz)
+    assert version.startswith("gru-")
+    vec = encoder.embed_normalizado(np.ones((32, 164), dtype=np.float32) * 0.1)
+    assert vec.shape == (128,)
+    assert np.linalg.norm(vec) == pytest.approx(1.0, abs=1e-5)
+

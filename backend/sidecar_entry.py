@@ -34,8 +34,8 @@ def _configurar_entorno() -> int:
     os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
     os.environ.setdefault("DATA_DIR", str(carpeta_datos))
     os.environ.setdefault("QDRANT_URL", f"local:{carpeta_qdrant}")
-    os.environ.setdefault("ENCODER_PATH", str(recursos / "ml" / "modelos" / "encoder.pt"))
-    os.environ.setdefault("LETRAS_PATH", str(recursos / "ml" / "modelos" / "letras.joblib"))
+    os.environ.setdefault("ENCODER_PATH", str(recursos / "ml" / "modelos" / "encoder.npz"))
+    os.environ.setdefault("LETRAS_PATH", str(recursos / "ml" / "modelos" / "letras.npz"))
     os.environ.setdefault("VOSK_MODEL_PATH", str(recursos / "ml" / "modelos" / "vosk-model-small-es-0.42"))
     os.environ.setdefault("MOONSHINE_MODEL_PATH", str(recursos / "ml" / "modelos" / "moonshine-small-streaming-es"))
     os.environ.setdefault(

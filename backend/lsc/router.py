@@ -359,5 +359,9 @@ async def ws_escuchar_voz(websocket: WebSocket, proveedor: str = "local") -> Non
     except Exception:  # noqa: BLE001
         pass
     finally:
+        buffer_pcm.clear()
         if sesion_moonshine is not None:
             await asyncio.to_thread(sesion_moonshine.cerrar)
+        if reconocedor_vosk is not None:
+            reconocedor_vosk = None
+            stt_vosk.liberar_sesion()

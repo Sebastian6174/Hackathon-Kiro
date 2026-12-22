@@ -88,3 +88,17 @@ def test_sin_modelo_es_503(cliente: TestClient, monkeypatch: pytest.MonkeyPatch,
     obtener_config.cache_clear()
     r = cliente.post("/deletrear", json=generar_secuencia(cuadros=10).model_dump())
     assert r.status_code == 503 and r.json()["codigo"] == "letras_no_disponibles"
+
+
+def test_clasificador_numpy_npz_produce_probabilidades_validas() -> None:
+    from pathlib import Path
+
+    ruta_npz = Path("ml/modelos/letras.npz")
+    if not ruta_npz.is_file():
+        pytest.skip("letras.npz no disponible")
+    clf = deletrear._ClasificadorMLPNumpy(ruta_npz)
+    probs = clf.predict_proba(np.zeros((3, 63), dtype=np.float32))
+    assert probs.shape == (3, len(clf.classes_))
+    assert np.allclose(probs.sum(axis=1), 1.0, atol=1e-5)
+    assert np.all(probs >= 0.0)
+

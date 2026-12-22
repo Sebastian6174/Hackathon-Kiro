@@ -10,16 +10,12 @@ from collections import OrderedDict
 from functools import lru_cache
 from typing import Any
 
-import boto3
-from botocore.config import Config
-from botocore.exceptions import NoCredentialsError
-
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi
 
 log = logging.getLogger(__name__)
 
-TAMANO_CACHE = 128
+TAMANO_CACHE = 32
 # Polly no tiene voz es-CO; Mia (es-MX, neural) es la variante latinoamericana más cercana.
 IDIOMA = "es-MX"
 # Si no hay credenciales AWS en este entorno, evitamos reintentar IMDS durante 60 s.
@@ -32,7 +28,10 @@ _sin_credenciales_hasta: float = 0.0
 
 @lru_cache(maxsize=1)
 def obtener_cliente() -> Any:
-    # Evita el bloqueo de ~2,8 s esperando el servicio IMDS de EC2 cuando se corre en local sin credenciales.
+    # Carga diferida de boto3/botocore: ahorra ~14 MB RAM al arrancar en escritorio cuando no se usa Polly.
+    import boto3
+    from botocore.config import Config
+
     os.environ.setdefault("AWS_EC2_METADATA_DISABLED", "true")
     return boto3.client(
         "polly",
@@ -65,13 +64,13 @@ def sintetizar(texto: str) -> bytes:
             LanguageCode=IDIOMA,
         )
         audio: bytes = respuesta["AudioStream"].read()
-    except NoCredentialsError as exc:
-        with _candado:
-            _sin_credenciales_hasta = time.monotonic() + PAUSA_SIN_CREDENCIALES_S
-        log.warning("Polly sin credenciales AWS; se usa la voz del navegador")
-        raise ErrorApi("voz_no_disponible", "La voz no está disponible; usa la del navegador", 503) from exc
     except Exception as exc:
-        log.warning("Polly no respondió (%s)", type(exc).__name__)
+        if type(exc).__name__ == "NoCredentialsError":
+            with _candado:
+                _sin_credenciales_hasta = time.monotonic() + PAUSA_SIN_CREDENCIALES_S
+            log.warning("Polly sin credenciales AWS; se usa la voz del navegador")
+        else:
+            log.warning("Polly no respondió (%s)", type(exc).__name__)
         raise ErrorApi("voz_no_disponible", "La voz no está disponible; usa la del navegador", 503) from exc
     with _candado:
         _cache[texto] = audio

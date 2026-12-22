@@ -282,16 +282,19 @@ export function FlorIris3D({ punteroRef, sonidoActivo = true, alFlorecer }: Flor
 
     let anchoCss = canvas.clientWidth || 460;
     let altoCss = canvas.clientHeight || 460;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
-    let lienzoAcuarela = crearLienzoAcuarela(anchoCss * dpr, altoCss * dpr);
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    // La capa de acuarela son degradados suaves: a 0.45× ahorra ~90 % de VRAM/RAM con el mismo aspecto visual.
+    let lienzoAcuarela = crearLienzoAcuarela(anchoCss * 0.45, altoCss * 0.45);
 
     const ajustarTamano = () => {
       anchoCss = Math.max(240, canvas.clientWidth || 460);
       altoCss = Math.max(240, canvas.clientHeight || 460);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(anchoCss * dpr);
       canvas.height = Math.round(altoCss * dpr);
-      lienzoAcuarela = crearLienzoAcuarela(canvas.width, canvas.height);
+      lienzoAcuarela.width = 0;
+      lienzoAcuarela.height = 0;
+      lienzoAcuarela = crearLienzoAcuarela(anchoCss * 0.45, altoCss * 0.45);
     };
     ajustarTamano();
 
@@ -419,6 +422,18 @@ export function FlorIris3D({ punteroRef, sonidoActivo = true, alFlorecer }: Flor
         return;
       }
 
+      // 60 fps durante interacción/floración; ~30 fps en reposo para reducir presión de GC y RAM en WebView2.
+      const enMovimientoActivo =
+        arrastrando ||
+        ondaAnillo > 0 ||
+        Math.abs(velApertura) > 0.01 ||
+        Math.abs(velYaw) > 0.002 ||
+        Math.abs(velPitch) > 0.002 ||
+        ahoraMs - inicioMs < 2200;
+      if (!enMovimientoActivo && ahoraMs - tiempoPrev < 31) {
+        return;
+      }
+
       const dt = Math.min(0.05, (ahoraMs - tiempoPrev) / 1000);
       tiempoPrev = ahoraMs;
       const t = (ahoraMs - inicioMs) / 1000;
@@ -486,7 +501,7 @@ export function FlorIris3D({ punteroRef, sonidoActivo = true, alFlorecer }: Flor
       ctx.translate(W * 0.5 + parX, H * 0.5 + parY);
       ctx.scale(escalaAura, escalaAura);
       ctx.globalAlpha = clamp(0.76 + floracion * 0.18 + ab * 0.12, 0, 1);
-      ctx.drawImage(lienzoAcuarela, -W * 0.5, -H * 0.5);
+      ctx.drawImage(lienzoAcuarela, -W * 0.5, -H * 0.5, W, H);
       ctx.restore();
 
       // Onda expansiva sutil de acuarela al hacer clic
@@ -892,6 +907,10 @@ export function FlorIris3D({ punteroRef, sonidoActivo = true, alFlorecer }: Flor
       canvas.removeEventListener("pointerup", alPointerUp);
       canvas.removeEventListener("pointercancel", alPointerUp);
       canvas.removeEventListener("keydown", alTecla);
+      canvas.width = 0;
+      canvas.height = 0;
+      lienzoAcuarela.width = 0;
+      lienzoAcuarela.height = 0;
     };
   }, [punteroRef]);
 

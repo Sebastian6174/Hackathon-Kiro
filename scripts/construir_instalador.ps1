@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
@@ -27,8 +27,8 @@ python -m PyInstaller `
     --workpath (Join-Path $raiz "build\pyinstaller") `
     --specpath (Join-Path $raiz "build\pyinstaller") `
     --paths $raiz `
-    --add-data "$(Join-Path $raiz 'ml\modelos\encoder.pt');ml\modelos" `
-    --add-data "$(Join-Path $raiz 'ml\modelos\letras.joblib');ml\modelos" `
+    --add-data "$(Join-Path $raiz 'ml\modelos\encoder.npz');ml\modelos" `
+    --add-data "$(Join-Path $raiz 'ml\modelos\letras.npz');ml\modelos" `
     --add-data "$(Join-Path $raiz 'ml\modelos\vosk-model-small-es-0.42');ml\modelos\vosk-model-small-es-0.42" `
     --add-data "$(Join-Path $raiz 'ml\modelos\moonshine-small-streaming-es');ml\modelos\moonshine-small-streaming-es" `
     --add-data "$(Join-Path $raiz 'backend\lsc\prompts\glosas_a_frase.md');backend\lsc\prompts" `
@@ -55,20 +55,24 @@ python -m PyInstaller `
     --hidden-import "backend.main" `
     --hidden-import "backend.core.auditoria" `
     --hidden-import "backend.core.boveda" `
+    --hidden-import "backend.core.memoria" `
     --hidden-import "backend.core.seguridad" `
     --hidden-import "backend.agente.router" `
     --hidden-import "backend.agente.herramientas_pro" `
     --hidden-import "backend.agente.seguridad_agente" `
     --hidden-import "backend.playground.router" `
-    --hidden-import "ml.modelo" `
     --hidden-import "uvicorn.logging" `
     --hidden-import "uvicorn.loops.auto" `
     --hidden-import "uvicorn.protocols.http.auto" `
     --hidden-import "uvicorn.protocols.websockets.auto" `
     --hidden-import "uvicorn.lifespan.on" `
-    --hidden-import "sklearn.utils._typedefs" `
-    --hidden-import "sklearn.neighbors._partition_nodes" `
-    --hidden-import "scipy._lib.messagestream" `
+    --exclude-module "torch" `
+    --exclude-module "sklearn" `
+    --exclude-module "scipy" `
+    --exclude-module "joblib" `
+    --exclude-module "boto3" `
+    --exclude-module "botocore" `
+    --exclude-module "s3transfer" `
     --exclude-module "matplotlib" `
     --exclude-module "tkinter" `
     --exclude-module "gradio" `

@@ -14,6 +14,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
+from backend.core import memoria
 from backend.core.config import obtener_config
 
 log = logging.getLogger(__name__)
@@ -341,14 +342,53 @@ def normalizar_terminos_ingles(texto: str) -> str:
     return salida
 
 
+TIEMPO_INACTIVIDAD_DESCARGA_S = 180.0
 _modelo: Any | None = None
 _candado = threading.Lock()
+_sesiones_activas: int = 0
+_temporizador_descarga: threading.Timer | None = None
+
+
+def _cancelar_temporizador_descarga() -> None:
+    global _temporizador_descarga
+    if _temporizador_descarga is not None:
+        _temporizador_descarga.cancel()
+        _temporizador_descarga = None
+
+
+def descargar_modelo() -> bool:
+    """Libera de RAM el modelo Vosk cuando no quedan sesiones activas."""
+    global _modelo
+    with _candado:
+        _cancelar_temporizador_descarga()
+        if _sesiones_activas > 0 or _modelo is None:
+            return False
+        viejo = _modelo
+        _modelo = None
+    del viejo
+    memoria.recortar_memoria_proceso()
+    log.info("Modelo Vosk descargado por inactividad para liberar RAM")
+    return True
+
+
+def liberar_sesion() -> None:
+    """Decrementa sesiones activas de Vosk y programa descarga diferida si queda en reposo."""
+    global _sesiones_activas, _temporizador_descarga
+    with _candado:
+        _sesiones_activas = max(0, _sesiones_activas - 1)
+        _cancelar_temporizador_descarga()
+        if _sesiones_activas == 0 and _modelo is not None and TIEMPO_INACTIVIDAD_DESCARGA_S > 0:
+            timer = threading.Timer(TIEMPO_INACTIVIDAD_DESCARGA_S, descargar_modelo)
+            timer.daemon = True
+            timer.start()
+            _temporizador_descarga = timer
 
 
 def obtener_modelo() -> Any:
     """Carga el modelo Vosk una sola vez en memoria. Lanza RuntimeError si falta vosk o el modelo."""
     global _modelo
     with _candado:
+        _cancelar_temporizador_descarga()
         if _modelo is not None:
             return _modelo
         ruta = obtener_config().vosk_model_path
@@ -369,11 +409,15 @@ def obtener_modelo() -> Any:
 
 def crear_reconocedor(frecuencia: int = 16000) -> Any:
     """Crea un KaldiRecognizer listo para recibir PCM Int16 mono a `frecuencia` Hz."""
+    global _sesiones_activas
     import vosk  # type: ignore[import-untyped]
 
     modelo = obtener_modelo()
     rec = vosk.KaldiRecognizer(modelo, float(frecuencia))
     rec.SetWords(False)
+    with _candado:
+        _sesiones_activas += 1
+        _cancelar_temporizador_descarga()
     return rec
 
 

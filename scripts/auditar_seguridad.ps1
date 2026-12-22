@@ -1,4 +1,4 @@
-﻿# Script de verificación continua de seguridad de Iris (OWASP Top 10 + ISO 27001 + ISO 25010).
+# Script de verificación continua de seguridad de Iris (OWASP Top 10 + ISO 27001 + ISO 25010).
 # Ejecutar antes de compilar un nuevo instalador .exe.
 $ErrorActionPreference = "Stop"
 

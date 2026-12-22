@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type RefObject } from "react"
 import type { Cuadro, Secuencia } from "../api/types";
 import { useCamara } from "./CamaraContext";
 import { obtenerFuenteFiltrada, type FiltrosCamara } from "./filtrosCamara";
-import { cargarDetector, type Detector } from "./holistic";
+import { cargarDetector, registrarUsoDetector, type Detector } from "./holistic";
 import { crearSegmentador, tieneManos, type ModoSegmentacion, type MotivoDescarte, type Segmentador } from "./segmenter";
 
 export interface OpcionesCaptura {
@@ -115,10 +115,19 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     };
   }, []);
 
-  // Carga perezosa del modelo, solo cuando hay cámara.
+  // Carga perezosa del modelo con conteo de uso: se libera automáticamente de RAM al dejar de usar la cámara.
   useEffect(() => {
-    if (!activa || detector) return;
+    if (!activa) {
+      setDetector(null);
+      if (canvasFiltroRef.current) {
+        canvasFiltroRef.current.width = 0;
+        canvasFiltroRef.current.height = 0;
+        canvasFiltroRef.current = null;
+      }
+      return;
+    }
     let vigente = true;
+    const liberarUso = registrarUsoDetector();
     cargarDetector()
       .then((d) => {
         if (!vigente) return;
@@ -130,8 +139,15 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
       });
     return () => {
       vigente = false;
+      setDetector(null);
+      if (canvasFiltroRef.current) {
+        canvasFiltroRef.current.width = 0;
+        canvasFiltroRef.current.height = 0;
+        canvasFiltroRef.current = null;
+      }
+      liberarUso();
     };
-  }, [activa, detector]);
+  }, [activa]);
 
   // Bucle de detección: se detiene al desmontar, al apagarse la cámara o al fallar.
   useEffect(() => {

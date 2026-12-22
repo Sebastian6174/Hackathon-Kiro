@@ -16,7 +16,7 @@ from backend.core.errors import ErrorApi
 
 log = logging.getLogger(__name__)
 
-TAMANO_CACHE = 128
+TAMANO_CACHE = 32
 _cache_local: OrderedDict[str, bytes] = OrderedDict()
 _cache_natural: OrderedDict[tuple[str, str, str], tuple[bytes, str]] = OrderedDict()
 _candado_cache = threading.Lock()

@@ -22,6 +22,9 @@ backend/data/crudos/
 backend/data/demo/
 # Base SQLite del playground (spec playground-acciones)
 backend/data/playground.db
+# Bóveda cifrada DPAPI y registro de auditoría local por equipo
+backend/data/boveda_secretos.json
+backend/data/auditoria_seguridad.jsonl*
 
 # Editor y sistema
 .vscode/*

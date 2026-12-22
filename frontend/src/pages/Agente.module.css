@@ -1,65 +1,265 @@
-/* Pantalla Loto: asistente por voz y pantalla, modelos vigentes y flujos guardados. */
+/* Pantalla Loto: diseño abierto sobre el fondo, eje óptico compensado por sidebar/cabecera, SelectIris y sin cards. */
 .pagina {
+  --desplazamiento-optico: 0px;
   min-height: 100%;
   padding: var(--content-pad-y) var(--content-pad-x) 48px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
+  background:
+    radial-gradient(ellipse 56% 36% at calc(50% - var(--desplazamiento-optico)) 18%, rgba(139, 124, 232, 0.1), transparent 72%),
+    radial-gradient(ellipse 38% 26% at calc(50% - var(--desplazamiento-optico)) 16%, rgba(215, 255, 63, 0.055), transparent 68%),
+    var(--color-bg);
+  transition: background 280ms ease;
+}
+.paginaActiva {
+  background:
+    radial-gradient(ellipse 58% 38% at calc(50% - var(--desplazamiento-optico)) 18%, rgba(106, 194, 184, 0.11), transparent 72%),
+    radial-gradient(ellipse 40% 28% at calc(50% - var(--desplazamiento-optico)) 16%, rgba(215, 255, 63, 0.1), transparent 68%),
+    var(--color-bg);
+}
+
+/* Compensa ópticamente el peso de la barra lateral izquierda y del botón «Claves API» a la derecha sin romper popovers. */
+.zonaCentrada {
+  width: 100%;
+  padding-right: calc(var(--desplazamiento-optico) * 2);
+}
+@media (min-width: 960px) {
+  .pagina {
+    --desplazamiento-optico: 20px;
+  }
+}
+@media (min-width: 1180px) {
+  .pagina {
+    --desplazamiento-optico: 36px;
+  }
 }
 
 .contenedorSimple {
   width: 100%;
-  max-width: 1180px;
+  max-width: 980px;
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
+}
+/* Garantiza espacio real de scroll en la parte inferior incluso con .vistaRuta { height: 100% } */
+.contenedorSimple::after {
+  content: "";
+  display: block;
+  height: 52px;
+  flex-shrink: 0;
 }
 
-.tarjetaPulso {
-  padding: 22px 24px;
-  border-radius: 18px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+/* ---------- Escenario protagonista directamente sobre el background (sin card) ---------- */
+.escenarioHero {
+  padding: 10px 0 14px;
+  background: transparent;
+  border: 0;
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
-.tarjetaPulsoActiva {
-  border-color: rgba(215, 255, 63, 0.55);
-  box-shadow: 0 0 0 1px rgba(215, 255, 63, 0.12);
-}
-
-.pulsoCabecera {
-  display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 14px;
+  text-align: center;
+  gap: 20px;
 }
-.pulsoEstadoInfo {
+.escenarioHeroActivo {
+  background: transparent;
+}
+
+/* Flor de Loto animada */
+.botonFlor {
+  width: 152px;
+  height: 132px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 200ms ease;
+}
+.botonFlor:hover {
+  transform: scale(1.03);
+}
+.botonFlor:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+}
+
+@keyframes lotoRespirar {
+  0%, 100% { transform: scale(1) translateY(0px); }
+  50% { transform: scale(1.032) translateY(-3px); }
+}
+@keyframes lotoAuraPulso {
+  0%, 100% { opacity: 0.48; transform: scale(0.96); }
+  50% { opacity: 0.88; transform: scale(1.07); }
+}
+@keyframes lotoOnda {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+
+.svgLoto {
+  width: 152px;
+  height: 132px;
+  overflow: visible;
+  animation: lotoRespirar 4.8s ease-in-out infinite;
+  transform-origin: center;
+}
+.auraPulso {
+  animation: lotoAuraPulso 3.2s ease-in-out infinite;
+  transform-origin: center;
+}
+.petalo {
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+  transform-origin: 100px 128px;
+}
+.corazonLoto {
+  opacity: 0.32;
+  transform: scale(0.74);
+  transform-origin: 100px 102px;
+  transition: opacity 480ms ease, transform 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.florAbierta .petaloIzqExt { transform: rotate(-34deg) translate(-4px, 4px); }
+.florAbierta .petaloDerExt { transform: rotate(34deg) translate(4px, 4px); }
+.florAbierta .petaloIzqMed { transform: rotate(-18deg) translate(-2px, 1px); }
+.florAbierta .petaloDerMed { transform: rotate(18deg) translate(2px, 1px); }
+.florAbierta .petaloCentro { transform: scaleY(1.06) translateY(-3px); }
+.florAbierta .corazonLoto { opacity: 1; transform: scale(1); }
+
+@media (prefers-reduced-motion: reduce) {
+  .svgLoto,
+  .auraPulso,
+  .barraOnda {
+    animation: none;
+  }
+}
+
+.estadoBloque {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  align-items: center;
+  gap: 6px;
+  max-width: 660px;
 }
+.estadoTituloFila {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.ondasActivas {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 16px;
+}
+.barraOnda {
+  width: 3px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  animation: lotoOnda 1.05s ease-in-out infinite;
+  transform-origin: center;
+}
+
 .pulsoTitulo {
   margin: 0;
-  font-size: 20px;
+  font-size: 21px;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--color-text);
 }
 .pulsoSub {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--color-text-2);
+}
+
+/* Acciones principales con eje óptico centrado */
+.pulsoAccionesBloque {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
 }
 .pulsoAcciones {
   display: flex;
   align-items: center;
+  justify-content: center;
   flex-wrap: wrap;
   gap: 10px;
 }
+.botonPulso {
+  height: 46px;
+  padding: 0 28px 0 24px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 14px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 90ms ease, transform 90ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+.botonPulso:hover {
+  opacity: 0.92;
+}
+.botonPulsoActivo {
+  padding: 0 26px;
+  background: #132033;
+  color: var(--color-text);
+  border-color: rgba(215, 255, 63, 0.45);
+}
+.iconoPlayPausa {
+  display: inline-flex;
+  align-items: center;
+}
+.filaAtajoYBarra {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.pistaAtajo {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--color-text-3);
+}
+.kbdAtajo {
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid var(--color-line);
+  color: var(--color-text-2);
+}
+
+.botonParar {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.botonParar:hover {
+  background: #b91c1c;
+}
+
 .controlesBarra {
   display: inline-flex;
   align-items: center;
@@ -83,115 +283,160 @@
   color: var(--color-text);
 }
 
-.botonPulso {
-  height: 42px;
-  padding: 0 22px;
-  border-radius: 999px;
-  background: var(--color-accent);
-  color: var(--color-on-accent);
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: opacity 80ms ease, transform 80ms ease;
-}
-.botonPulso:hover {
-  opacity: 0.92;
-}
-.botonPulsoActivo {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--color-text);
-  border: 1px solid var(--color-line-strong);
-}
-
-.botonParar {
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 999px;
-  background: #dc2626;
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.botonParar:hover {
-  background: #b91c1c;
-}
-
-.controlesClaros {
+/* Selector de Proveedor y Modelo: columnas 1fr / 1fr para que la división central alinee exactamente con la flor */
+.gridModeloHero {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+  text-align: left;
+  padding-top: 8px;
 }
-@media (max-width: 860px) {
-  .controlesClaros {
+@media (max-width: 680px) {
+  .gridModeloHero {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-.controlCard {
-  padding: 14px 16px;
-  border-radius: 13px;
-  background: var(--color-bg);
-  border: 1px solid var(--color-line);
+.campo {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  cursor: pointer;
-}
-.controlNombre {
-  display: block;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--color-text);
-}
-.controlDesc {
-  display: block;
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--color-text-2);
-  line-height: 1.35;
-}
-.controlCardColumna {
   flex-direction: column;
-  align-items: stretch;
-  justify-content: center;
-  gap: 10px;
-  cursor: default;
+  gap: 6px;
+  min-width: 0;
 }
 
+.entradaCustom {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--color-accent);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.entradaCustom:focus {
+  outline: none;
+  border-style: solid;
+}
+
+.notaModelo {
+  font-size: 11.5px;
+  color: var(--color-text-2);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.avisoSinClave {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #dfb264;
+}
+.enlaceSinClave {
+  color: #f3d28f;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.enlaceSinClave:hover {
+  color: #fde8b8;
+}
+
+/* Orden escrita integrada en una sola píldora simétrica + 3 chips en rejilla equilibrada */
+.bloqueOrden {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 2px;
+}
 .barraOrdenRapida {
   display: flex;
-  gap: 10px;
   align-items: center;
+  gap: 8px;
+  padding: 4px 5px 4px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  background: rgba(255, 255, 255, 0.02);
+  transition: border-color 110ms ease, background-color 110ms ease;
+}
+.barraOrdenRapida:focus-within {
+  border-color: var(--color-accent);
+  background: rgba(255, 255, 255, 0.03);
 }
 .entradaOrden {
   flex: 1;
-  height: 40px;
-  padding: 0 16px;
-  border-radius: 999px;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-bg);
+  min-width: 0;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--color-text);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 .entradaOrden:focus {
   outline: none;
-  border-color: var(--color-accent);
+}
+.botonEnviarOrden {
+  height: 36px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: #132033;
+  border: 1px solid rgba(132, 174, 232, 0.32);
+  color: #e6f0ff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 100ms ease, border-color 100ms ease, opacity 100ms ease;
+}
+.botonEnviarOrden:hover:not(:disabled) {
+  background: #1a2d47;
+  border-color: rgba(164, 198, 245, 0.55);
+}
+.botonEnviarOrden:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
-.notaContexto {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
+.chipsEjemplos {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (max-width: 720px) {
+  .chipsEjemplos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.chipEjemplo {
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--color-line);
   color: var(--color-text-2);
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background-color 90ms ease, border-color 90ms ease, color 90ms ease;
 }
-.notaContexto strong {
-  color: var(--color-text-soft);
-  font-weight: 600;
+.chipEjemplo:hover {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--color-line-strong);
+  color: var(--color-text);
 }
 
+/* ---------- Error visible para el usuario ---------- */
 .tarjetaError {
+  width: 100%;
   padding: 14px 18px;
   border-radius: 14px;
   background: rgba(248, 113, 113, 0.1);
@@ -254,7 +499,9 @@
   color: #ffffff;
 }
 
+/* ---------- Confirmación antes de actuar ---------- */
 .tarjetaConfirmacion {
+  width: 100%;
   padding: 16px 18px;
   border-radius: 14px;
   background: rgba(215, 255, 63, 0.08);
@@ -280,122 +527,116 @@
   gap: 10px;
 }
 
-.tarjetaConfig {
-  padding: 20px 22px;
-  border-radius: 16px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+/* ---------- Preferencias unificadas sobre el background (sin card) ---------- */
+.tarjetaPreferencias {
+  width: 100%;
+  margin-top: 4px;
+  background: transparent;
+  border-top: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--color-line);
+  overflow: visible;
+}
+.cabeceraPreferencias {
+  width: 100%;
+  padding: 16px 4px;
   display: flex;
-  flex-direction: column;
-  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: left;
+  cursor: pointer;
+  background: transparent;
+  border: 0;
+  transition: opacity 120ms ease;
+}
+.cabeceraPreferencias:hover {
+  opacity: 0.88;
+}
+.prefResumen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.prefTitulo {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.prefSubtitulo {
+  font-size: 12px;
+  color: var(--color-text-2);
+}
+.flechaPref {
+  color: var(--color-text-2);
+  flex-shrink: 0;
+  transition: transform 180ms ease;
+}
+.flechaPrefAbierta {
+  transform: rotate(180deg);
 }
 
-.gridModelo {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
-  align-items: start;
+.cuerpoPreferencias {
+  padding: 0 4px 18px;
+  border-top: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
 }
-@media (max-width: 780px) {
-  .gridModelo {
-    grid-template-columns: minmax(0, 1fr);
+.grupoPref {
+  padding: 16px 0;
+  border-bottom: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.grupoPref:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.filaPref {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  cursor: pointer;
+}
+.filaPrefTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.filaPrefTituloInfo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.filaPrefNombre {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.filaPrefDesc {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--color-text-2);
+}
+.prefSelectWrap {
+  width: 220px;
+  flex-shrink: 0;
+}
+@media (max-width: 600px) {
+  .filaPref {
+    flex-wrap: wrap;
+  }
+  .prefSelectWrap {
+    width: 100%;
   }
 }
 
-.campo {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-}
-
-.select {
-  width: 100%;
-  height: 38px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-size: 12.5px;
-}
-.select:focus {
-  outline: none;
-  border-color: var(--color-accent);
-}
-
-.entradaCustom {
-  width: 100%;
-  height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px dashed var(--color-accent);
-  background: var(--color-bg);
-  color: var(--color-text);
-  font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-}
-.entradaCustom:focus {
-  outline: none;
-  border-style: solid;
-}
-
-.notaModelo {
-  font-size: 11px;
-  color: var(--color-text-2);
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.avisoSinClave {
-  font-size: 11px;
-  line-height: 1.3;
-  color: #dfb264;
-}
-.enlaceSinClave {
-  color: #f3d28f;
-  font-size: 11px;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.enlaceSinClave:hover {
-  color: #fde8b8;
-}
-
-.togglesFila {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 12px 20px;
-  padding-top: 12px;
-  border-top: 1px solid var(--color-line);
-}
-.toggleItem {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: var(--color-text-soft);
-  cursor: pointer;
-}
-
-.pasosControl {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  font-size: 11.5px;
-  color: var(--color-text-3);
-}
-.pasosEtiqueta {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-}
+/* Tooltip de información */
 .tooltipWrap {
   position: relative;
   display: inline-flex;
@@ -421,8 +662,8 @@
 .tooltipCaja {
   position: absolute;
   bottom: calc(100% + 9px);
-  right: -14px;
-  width: 248px;
+  left: -12px;
+  width: 252px;
   padding: 10px 12px;
   border-radius: 10px;
   background: #12151b;
@@ -451,6 +692,15 @@
   opacity: 1;
   transform: translateY(0);
 }
-.selectPasosWrap {
-  width: 142px;
+
+.notaContexto {
+  margin: 4px 0 8px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-3);
+}
+.notaContexto strong {
+  color: var(--color-text-2);
+  font-weight: 600;
 }
