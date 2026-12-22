@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
@@ -53,8 +53,12 @@ python -m PyInstaller `
     --hidden-import "win32com.client" `
     --hidden-import "pythoncom" `
     --hidden-import "backend.main" `
+    --hidden-import "backend.core.auditoria" `
+    --hidden-import "backend.core.boveda" `
+    --hidden-import "backend.core.seguridad" `
     --hidden-import "backend.agente.router" `
     --hidden-import "backend.agente.herramientas_pro" `
+    --hidden-import "backend.agente.seguridad_agente" `
     --hidden-import "backend.playground.router" `
     --hidden-import "ml.modelo" `
     --hidden-import "uvicorn.logging" `

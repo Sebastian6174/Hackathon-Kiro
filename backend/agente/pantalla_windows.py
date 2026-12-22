@@ -183,9 +183,60 @@ class CapturaPantalla:
     ventanas_abiertas: list[str]
 
 
+# Ventanas sensibles cuya captura se enmascara automáticamente para proteger privacidad/PII (ISO 27001 A.5.34 / A.8.11).
+_VENTANAS_SENSIBLES: tuple[str, ...] = (
+    "bitwarden",
+    "1password",
+    "keepass",
+    "lastpass",
+    "dashlane",
+    "proton pass",
+    "inprivate",
+    "incógnito",
+    "incognito",
+    "navegación privada",
+    "private browsing",
+    "administrador de credenciales",
+    "credential manager",
+)
+
+
+def es_ventana_sensible(titulo: str) -> bool:
+    """Detecta gestores de contraseñas o ventanas privadas donde no debe capturarse la pantalla."""
+    bajo = (titulo or "").strip().lower()
+    if not bajo:
+        return False
+    return any(clave in bajo for clave in _VENTANAS_SENSIBLES)
+
+
 def capturar_pantalla_jpeg(max_ancho: int = 1280, calidad: int = 70) -> CapturaPantalla:
-    """Captura el monitor principal en ~20 ms con mss y devuelve JPEG base64 + contexto de ventanas."""
+    """Captura el monitor principal en ~20 ms con mss y devuelve JPEG base64 + contexto de ventanas.
+
+    Si la ventana activa es un gestor de contraseñas o ventana privada/incógnito, sustituye la imagen
+    por un lienzo neutro protegido para evitar filtrar credenciales a modelos externos.
+    """
     _asegurar_dpi_windows()
+    ventana_actual = ventana_activa_titulo()
+    ventanas = listar_ventanas_visibles(10)
+
+    if es_ventana_sensible(ventana_actual):
+        ancho_real, alto_real = resolucion_pantalla()
+        ancho_img = min(ancho_real, max_ancho)
+        alto_img = max(1, int(round(alto_real * (ancho_img / max(1, ancho_real)))))
+        img = Image.new("RGB", (ancho_img, alto_img), (16, 18, 24))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=calidad, optimize=True)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return CapturaPantalla(
+            jpeg_b64=b64,
+            ancho_real=ancho_real,
+            alto_real=alto_real,
+            ancho_imagen=ancho_img,
+            alto_imagen=alto_img,
+            ventana_activa=f"{ventana_actual} [protegida]",
+            ventanas_abiertas=[v for v in ventanas if not es_ventana_sensible(v)],
+        )
+
     import mss  # type: ignore[import-untyped]
 
     with mss.mss() as sct:
@@ -208,8 +259,8 @@ def capturar_pantalla_jpeg(max_ancho: int = 1280, calidad: int = 70) -> CapturaP
         alto_real=alto_real,
         ancho_imagen=img.size[0],
         alto_imagen=img.size[1],
-        ventana_activa=ventana_activa_titulo(),
-        ventanas_abiertas=listar_ventanas_visibles(10),
+        ventana_activa=ventana_actual,
+        ventanas_abiertas=ventanas,
     )
 
 
@@ -434,9 +485,12 @@ def abrir_aplicacion_sistema(nombre_o_ruta: str, argumentos: str = "") -> str:
 
 
 def ejecutar_comando_powershell(comando: str) -> str:
+    from backend.agente import seguridad_agente
+
     limpio = comando.strip()
     if not limpio:
         raise ValueError("El comando está vacío.")
+    seguridad_agente.exigir_comando_no_bloqueado(limpio)
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     proc = subprocess.Popen(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", limpio],

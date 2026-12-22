@@ -144,8 +144,30 @@ export function leerConfigAgente(): ConfigAgenteLocal {
 
 export function guardarConfigAgente(cfg: ConfigAgenteLocal): void {
   try {
-    window.localStorage.setItem(CLAVE_CONFIG, JSON.stringify(cfg));
+    // Seguridad (Fase 2 · OWASP A02): nunca persistir API keys en texto plano en localStorage;
+    // las claves viven cifradas en la bóveda DPAPI del backend (/seguridad/claves).
+    const sinClaves: ConfigAgenteLocal = { ...cfg, apiKeys: {} };
+    window.localStorage.setItem(CLAVE_CONFIG, JSON.stringify(sinClaves));
   } catch {
     /* ignorar */
+  }
+}
+
+/** Extrae posibles API keys legadas en texto plano de localStorage para migrarlas a DPAPI y limpiarlas. */
+export function extraerClavesHeredadasAgente(): Partial<Record<ProveedorAgenteId, string>> {
+  try {
+    const crudo = window.localStorage.getItem(CLAVE_CONFIG);
+    if (!crudo) return {};
+    const p = JSON.parse(crudo) as Partial<ConfigAgenteLocal>;
+    if (!p.apiKeys || typeof p.apiKeys !== "object") return {};
+    const encontradas: Partial<Record<ProveedorAgenteId, string>> = {};
+    for (const [k, v] of Object.entries(p.apiKeys)) {
+      if (typeof v === "string" && v.trim()) {
+        encontradas[k as ProveedorAgenteId] = v.trim();
+      }
+    }
+    return encontradas;
+  } catch {
+    return {};
   }
 }

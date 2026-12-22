@@ -4,10 +4,12 @@ from __future__ import annotations
 import json
 import re
 from typing import Any, Literal
+from urllib.parse import urljoin
 
 import httpx
 from pydantic import BaseModel, Field
 
+from backend.core import seguridad
 from backend.core.errors import ErrorApi
 
 MetodoHttp = Literal["GET", "POST", "PUT", "PATCH", "DELETE"]
@@ -23,6 +25,7 @@ class PeticionApi(BaseModel):
     cuerpo: str = ""
     extraer: str = ""
     timeout_s: float = Field(default=10.0, ge=1.0, le=25.0)
+    permitir_red_local: bool = False
 
 
 class RespuestaApi(BaseModel):
@@ -82,11 +85,12 @@ def extraer_ruta_json(datos: Any, ruta: str) -> str | None:
     return _formatear_valor(actual)
 
 
-def _validar_url(url: str) -> str:
-    limpia = url.strip()
-    if not (limpia.startswith("http://") or limpia.startswith("https://")):
-        raise ErrorApi("url_invalida", "La URL debe comenzar con http:// o https://", 400)
-    return limpia
+def _validar_url(url: str, *, permitir_privadas: bool = False, resolver_dns: bool = True) -> str:
+    return seguridad.validar_url_externa_segura(
+        url,
+        permitir_privadas=permitir_privadas,
+        resolver_dns=resolver_dns,
+    )
 
 
 def ejecutar_peticion_api(
@@ -94,7 +98,12 @@ def ejecutar_peticion_api(
     *,
     transport: httpx.BaseTransport | None = None,
 ) -> RespuestaApi:
-    url = _validar_url(peticion.url)
+    resolver_dns = transport is None
+    url = _validar_url(
+        peticion.url,
+        permitir_privadas=peticion.permitir_red_local,
+        resolver_dns=resolver_dns,
+    )
     cabeceras_dict = {
         str(k).strip(): str(v)
         for k, v in peticion.cabeceras.items()
@@ -127,10 +136,34 @@ def ejecutar_peticion_api(
     try:
         with httpx.Client(
             timeout=peticion.timeout_s,
-            follow_redirects=True,
+            follow_redirects=False,
             transport=transport,
         ) as cliente:
-            resp = cliente.request(peticion.metodo, url, **kwargs)
+            url_actual = url
+            metodo_actual: str = peticion.metodo
+            kwargs_actual = dict(kwargs)
+            resp: httpx.Response | None = None
+            for _ in range(4):
+                resp = cliente.request(metodo_actual, url_actual, **kwargs_actual)
+                if resp.status_code in (301, 302, 303, 307, 308):
+                    destino = resp.headers.get("location", "").strip()
+                    if not destino:
+                        break
+                    siguiente = urljoin(url_actual, destino)
+                    url_actual = _validar_url(
+                        siguiente,
+                        permitir_privadas=peticion.permitir_red_local,
+                        resolver_dns=resolver_dns,
+                    )
+                    if resp.status_code == 303:
+                        metodo_actual = "GET"
+                        kwargs_actual.pop("json", None)
+                        kwargs_actual.pop("content", None)
+                    continue
+                break
+            assert resp is not None
+    except ErrorApi:
+        raise
     except httpx.TimeoutException:
         return RespuestaApi(
             ok=False,

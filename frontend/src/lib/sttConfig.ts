@@ -89,14 +89,44 @@ export function leerConfigStt(): ConfigSttLocal {
 
 export function guardarConfigStt(cfg: ConfigSttLocal): void {
   try {
-    window.localStorage.setItem(CLAVE_STT_CONFIG, JSON.stringify(cfg));
+    // Seguridad (Fase 2 · OWASP A02): solo guarda el proveedor elegido en localStorage;
+    // las API keys viven cifradas en la bóveda DPAPI del backend (/seguridad/claves).
+    const sinClaves: ConfigSttLocal = { proveedor: cfg.proveedor, apiKeys: {} };
+    window.localStorage.setItem(CLAVE_STT_CONFIG, JSON.stringify(sinClaves));
     window.dispatchEvent(new Event(EVENTO_STT_CONFIG));
   } catch {
     /* ignorar */
   }
 }
 
-/** Devuelve el proveedor y clave listos para /voz/escuchar (si falta clave, cae limpiamente a local). */
+export function notificarCambioStt(): void {
+  try {
+    window.dispatchEvent(new Event(EVENTO_STT_CONFIG));
+  } catch {
+    /* ignorar */
+  }
+}
+
+/** Extrae posibles claves STT heredadas en localStorage para migrarlas a la bóveda DPAPI. */
+export function extraerClavesHeredadasStt(): Partial<Record<ProveedorSttConClave, string>> {
+  try {
+    const crudo = window.localStorage.getItem(CLAVE_STT_CONFIG);
+    if (!crudo) return {};
+    const p = JSON.parse(crudo) as Partial<ConfigSttLocal>;
+    if (!p.apiKeys || typeof p.apiKeys !== "object") return {};
+    const encontradas: Partial<Record<ProveedorSttConClave, string>> = {};
+    for (const [k, v] of Object.entries(p.apiKeys)) {
+      if (typeof v === "string" && v.trim()) {
+        encontradas[k as ProveedorSttConClave] = v.trim();
+      }
+    }
+    return encontradas;
+  } catch {
+    return {};
+  }
+}
+
+/** Devuelve el proveedor activo para /voz/escuchar (el backend resuelve la clave cifrada desde DPAPI). */
 export function obtenerCredencialSttActiva(): {
   proveedor: ProveedorSttId;
   apiKey: string;
@@ -105,9 +135,8 @@ export function obtenerCredencialSttActiva(): {
   if (cfg.proveedor === "local") {
     return { proveedor: "local", apiKey: "" };
   }
-  const clave = (cfg.apiKeys[cfg.proveedor] ?? "").trim();
-  if (!clave) {
-    return { proveedor: "local", apiKey: "" };
-  }
-  return { proveedor: cfg.proveedor, apiKey: clave };
+  return {
+    proveedor: cfg.proveedor,
+    apiKey: (cfg.apiKeys[cfg.proveedor] ?? "").trim(),
+  };
 }

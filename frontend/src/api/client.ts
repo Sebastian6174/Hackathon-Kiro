@@ -1,6 +1,7 @@
 // Persona 1 · Frontend · spec frontend-app
 // Tarea 14. Una función tipada por endpoint de lsc-core (contracts/openapi.yaml).
 // Tiempo máximo de 3 s con AbortController. Los errores {codigo, mensaje} se vuelven ErrorApi.
+import { obtenerTokenSesionEscritorio } from "../lib/escritorio";
 import { MODO_DEMO, mocks } from "./mocks";
 import type {
   Accion,
@@ -97,12 +98,21 @@ async function leerError(respuesta: Response): Promise<ErrorApi> {
   return new ErrorApi("error_http", MENSAJE_GENERICO, respuesta.status);
 }
 
+/** Devuelve los subprotocolos WebSocket con autenticación de sesión cuando existe token activo. */
+export function subprotocolosWebSocketSesion(token?: string): string[] | undefined {
+  const limpio = (token ?? "").trim();
+  if (!limpio) return undefined;
+  return ["iris-v1", `iris-auth.${limpio}`];
+}
+
 async function intentarPedir(ruta: string, opciones: Opciones): Promise<Response> {
   const control = new AbortController();
   const temporizador = setTimeout(() => control.abort(), opciones.tiempoMaximoMs ?? TIEMPO_MAXIMO_MS);
   const encabezados: Record<string, string> = {};
   if (opciones.cuerpo !== undefined) encabezados["Content-Type"] = "application/json";
   if (opciones.usuarioId !== undefined) encabezados["X-Usuario-Id"] = opciones.usuarioId;
+  const tokenSesion = await obtenerTokenSesionEscritorio();
+  if (tokenSesion) encabezados["X-Iris-Token"] = tokenSesion;
   try {
     const respuesta = await fetch(armarUrl(ruta, opciones.consulta), {
       method: opciones.metodo ?? "GET",
@@ -355,10 +365,23 @@ export interface ProveedorAgenteInfo {
   env_var: string;
   requiere_clave: boolean;
   tiene_clave_env: boolean;
+  tiene_clave_boveda?: boolean;
   modelos: string[];
   modelos_detalle?: ModeloAgenteOpcion[];
   defecto: string;
   soporta_vision: boolean;
+}
+
+export interface EstadoClaveBovedaApi {
+  configurada: boolean;
+  enmascarada: string;
+  cifrado?: string;
+}
+
+export interface EstadoBovedaClavesApi {
+  cifrado: string;
+  modelo: Record<string, EstadoClaveBovedaApi>;
+  stt: Record<string, EstadoClaveBovedaApi>;
 }
 
 export interface RespuestaModelosAgenteApi {
@@ -462,6 +485,31 @@ export async function ejecutarAgenteRest(peticion: PeticionAgenteApi): Promise<R
 
 export async function detenerAgente(): Promise<void> {
   await pedir("/agente/detener", { metodo: "POST" });
+}
+
+export async function listarClavesBoveda(): Promise<EstadoBovedaClavesApi> {
+  return pedirJson<EstadoBovedaClavesApi>("/seguridad/claves");
+}
+
+export async function guardarClaveBoveda(
+  categoria: "modelo" | "stt",
+  proveedor: string,
+  valor: string,
+): Promise<EstadoClaveBovedaApi> {
+  return pedirJson<EstadoClaveBovedaApi>(
+    `/seguridad/claves/${encodeURIComponent(categoria)}/${encodeURIComponent(proveedor)}`,
+    { metodo: "PUT", cuerpo: { valor } },
+  );
+}
+
+export async function eliminarClaveBoveda(
+  categoria: "modelo" | "stt",
+  proveedor: string,
+): Promise<void> {
+  await pedir(
+    `/seguridad/claves/${encodeURIComponent(categoria)}/${encodeURIComponent(proveedor)}`,
+    { metodo: "DELETE" },
+  );
 }
 
 export function urlWebSocketAgente(): string {

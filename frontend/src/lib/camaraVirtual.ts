@@ -1,7 +1,8 @@
 // Cliente de Cámara Virtual de baja latencia:
 // En Edge WebView2/Chrome usa MediaStreamTrackProcessor + Web Worker dedicado (0 % bloqueo con MediaPipe).
 // Si el navegador no soporta MediaStreamTrackProcessor, cae automáticamente al compositor en hilo principal.
-import { urlBase } from "../api/client";
+import { subprotocolosWebSocketSesion, urlBase } from "../api/client";
+import { obtenerTokenSesionSincrono } from "./escritorio";
 import type { Cuadro } from "../api/types";
 
 export type CalidadCamaraVirtual = "fluida" | "balanceada" | "hd";
@@ -187,6 +188,7 @@ function iniciarConWorker(
     {
       tipo: "iniciar",
       wsUrl,
+      tokenSesion: obtenerTokenSesionSincrono(),
       ancho,
       alto,
       fps,
@@ -213,7 +215,8 @@ function iniciarRespaldoCanvas(
   canvas.width = ancho;
   canvas.height = alto;
   const ctx = canvas.getContext("2d", { alpha: false, willReadFrequently: true });
-  const ws = new WebSocket(wsUrl);
+  const subprotocolos = subprotocolosWebSocketSesion(obtenerTokenSesionSincrono());
+  const ws = subprotocolos ? new WebSocket(wsUrl, subprotocolos) : new WebSocket(wsUrl);
   ws.binaryType = "arraybuffer";
 
   let detenido = false;

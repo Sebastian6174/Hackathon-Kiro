@@ -9,6 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, Response, WebSocket, WebSocketDisconnect, status
 
+from backend.core import boveda, seguridad
 from backend.core.errors import ErrorApi
 from backend.core.schemas import (
     EstadoSena,
@@ -146,7 +147,8 @@ async def ws_camara_virtual(
     fps: int = camara_virtual.FPS_DEFECTO,
 ) -> None:
     """Recibe cuadros JPEG compuestos (webcam + subtítulos en vivo) y los publica en la cámara virtual de Windows."""
-    await websocket.accept()
+    if not await seguridad.validar_y_aceptar_websocket(websocket):
+        return
     sesion = camara_virtual.SesionCamaraVirtual(ancho=ancho, alto=alto, fps=fps)
     try:
         dispositivo = await asyncio.to_thread(sesion.abrir)
@@ -184,7 +186,8 @@ async def ws_camara_virtual(
 @router.websocket("/voz/escuchar")
 async def ws_escuchar_voz(websocket: WebSocket, proveedor: str = "local") -> None:
     """Recibe audio PCM 16 kHz Int16 mono y devuelve transcripción en vivo (nativo local o proveedor API)."""
-    await websocket.accept()
+    if not await seguridad.validar_y_aceptar_websocket(websocket):
+        return
 
     proveedor_activo = (proveedor or "local").strip().lower()
     api_key_stt = ""
@@ -202,6 +205,8 @@ async def ws_escuchar_voz(websocket: WebSocket, proveedor: str = "local") -> Non
         except Exception:  # noqa: BLE001
             proveedor_activo = "local"
             api_key_stt = ""
+        if not api_key_stt:
+            api_key_stt = boveda.obtener_secreto("stt", proveedor_activo)
         if not api_key_stt:
             proveedor_activo = "local"
     else:

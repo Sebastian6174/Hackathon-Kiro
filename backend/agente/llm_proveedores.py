@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 import httpx
 
+from backend.core import boveda, seguridad
+
 ProveedorId = Literal["gemini", "claude", "openai", "openrouter", "ollama"]
 
 # Inyectable en pruebas con httpx.MockTransport
@@ -183,9 +185,11 @@ class MensajeAgente:
 def listar_proveedores_con_estado() -> list[dict[str, Any]]:
     salida: list[dict[str, Any]] = []
     for p in CATALOGO_PROVEEDORES:
+        pid = str(p.get("id") or "")
         env_var = str(p.get("env_var") or "")
         tiene_env = bool(env_var and os.environ.get(env_var, "").strip())
-        salida.append({**p, "tiene_clave_env": tiene_env})
+        tiene_boveda = bool(pid and pid != "ollama" and boveda.obtener_secreto("modelo", pid))
+        salida.append({**p, "tiene_clave_env": tiene_env, "tiene_clave_boveda": tiene_boveda})
     return salida
 
 
@@ -193,6 +197,10 @@ def resolver_clave(proveedor: ProveedorId, clave_usuario: str) -> str:
     limpia = clave_usuario.strip()
     if limpia:
         return limpia
+    if proveedor != "ollama":
+        desde_boveda = boveda.obtener_secreto("modelo", proveedor)
+        if desde_boveda:
+            return desde_boveda
     mapa = {
         "gemini": "GEMINI_API_KEY",
         "claude": "ANTHROPIC_API_KEY",
@@ -574,7 +582,7 @@ async def llamar_modelo(
             herramientas,
             cabeceras_extra={"HTTP-Referer": "https://iris.local", "X-Title": "Iris Loto"},
         )
-    base_ollama = (ollama_url or "http://127.0.0.1:11434").strip().rstrip("/")
+    base_ollama = seguridad.validar_url_ollama(ollama_url)
     return await _llamar_openai_compatible(
         f"{base_ollama}/v1/chat/completions",
         modelo,
@@ -724,7 +732,7 @@ async def descubrir_modelos_proveedor(
                         break
 
             elif proveedor == "ollama":
-                base = (ollama_url or "http://127.0.0.1:11434").strip().rstrip("/")
+                base = seguridad.validar_url_ollama(ollama_url)
                 resp = await http.get(f"{base}/api/tags")
                 resp.raise_for_status()
                 for m in resp.json().get("models") or []:

@@ -1,7 +1,8 @@
 // Cliente de escucha de voz para todo el sistema (/voz/escuchar): soporta motor nativo local (Moonshine/Vosk)
 // o proveedores con API key configurados en Ajustes (Groq Whisper, Deepgram Nova-3, OpenAI).
 // Incluye protección anti-eco y filtro de ruido externo (paso-banda 110–3800 Hz + puerta RMS).
-import { urlBase } from "../api/client";
+import { subprotocolosWebSocketSesion, urlBase } from "../api/client";
+import { obtenerTokenSesionEscritorio } from "./escritorio";
 import { obtenerCredencialSttActiva, type ProveedorSttId } from "./sttConfig";
 
 export type NivelFiltroRuido = "suave" | "medio" | "fuerte";
@@ -91,11 +92,15 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
   }
 
   const credencialStt = obtenerCredencialSttActiva();
-  const ws = new WebSocket(urlWebSocketVoz(credencialStt.proveedor));
+  const tokenSesion = await obtenerTokenSesionEscritorio();
+  const subprotocolos = subprotocolosWebSocketSesion(tokenSesion);
+  const ws = subprotocolos
+    ? new WebSocket(urlWebSocketVoz(credencialStt.proveedor), subprotocolos)
+    : new WebSocket(urlWebSocketVoz(credencialStt.proveedor));
   ws.binaryType = "arraybuffer";
 
   ws.onopen = () => {
-    if (credencialStt.proveedor !== "local" && credencialStt.apiKey) {
+    if (credencialStt.proveedor !== "local") {
       try {
         ws.send(
           JSON.stringify({

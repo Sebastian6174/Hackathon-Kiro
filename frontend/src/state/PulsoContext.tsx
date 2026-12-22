@@ -10,12 +10,19 @@ import {
 } from "react";
 import {
   detenerAgente,
+  guardarClaveBoveda,
   listarProveedoresAgente,
+  subprotocolosWebSocketSesion,
   urlWebSocketAgente,
   type ProveedorAgenteId,
   type ProveedorAgenteInfo,
 } from "../api/client";
-import { guardarConfigAgente, leerConfigAgente, type ConfigAgenteLocal } from "../lib/agenteConfig";
+import {
+  extraerClavesHeredadasAgente,
+  guardarConfigAgente,
+  leerConfigAgente,
+  type ConfigAgenteLocal,
+} from "../lib/agenteConfig";
 import { crearAdaptadorReal, ejecutarFlujo } from "../lib/ejecutorFlujo";
 import {
   actualizarPildoraPulsoWindows,
@@ -24,9 +31,15 @@ import {
   esAppEscritorio,
   leerEventosPulsoWindows,
   mostrarTextoFlotanteEscritorio,
+  obtenerTokenSesionSincrono,
 } from "../lib/escritorio";
 import { listarFlujosGuardados, obtenerFlujoGuardado } from "../lib/flujosGuardados";
-import { EVENTO_STT_CONFIG } from "../lib/sttConfig";
+import {
+  EVENTO_STT_CONFIG,
+  extraerClavesHeredadasStt,
+  guardarConfigStt,
+  leerConfigStt,
+} from "../lib/sttConfig";
 import { iniciarEscuchaVosk, type SesionVosk } from "../lib/voskVoz";
 import { configurarVozSalida, estaHablandoSistema, hablar } from "../speech/speak";
 import { useAppState } from "./AppState";
@@ -241,8 +254,51 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Migra silenciosamente posibles claves legadas en texto plano desde localStorage hacia la bóveda DPAPI.
   useEffect(() => {
-    void recargarProveedores();
+    let vigente = true;
+    const migrar = async () => {
+      const legadasModelo = extraerClavesHeredadasAgente();
+      const legadasStt = extraerClavesHeredadasStt();
+      const entradasModelo = Object.entries(legadasModelo);
+      const entradasStt = Object.entries(legadasStt);
+      if (entradasModelo.length > 0) {
+        let todasMigradas = true;
+        for (const [prov, val] of entradasModelo) {
+          if (!val) continue;
+          try {
+            await guardarClaveBoveda("modelo", prov, val);
+          } catch {
+            todasMigradas = false;
+          }
+        }
+        if (todasMigradas && vigente) {
+          guardarConfigAgente({ ...configRef.current, apiKeys: {} });
+          setConfig((prev) => ({ ...prev, apiKeys: {} }));
+        }
+      }
+      if (entradasStt.length > 0) {
+        let todasMigradas = true;
+        for (const [prov, val] of entradasStt) {
+          if (!val) continue;
+          try {
+            await guardarClaveBoveda("stt", prov, val);
+          } catch {
+            todasMigradas = false;
+          }
+        }
+        if (todasMigradas && vigente) {
+          guardarConfigStt({ proveedor: leerConfigStt().proveedor, apiKeys: {} });
+        }
+      }
+      if (vigente) {
+        await recargarProveedores();
+      }
+    };
+    void migrar();
+    return () => {
+      vigente = false;
+    };
   }, [recargarProveedores]);
 
   const tieneClaveConfigurada = useCallback((prov: ProveedorAgenteId): boolean => {
@@ -250,7 +306,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     const guardada = (configRef.current.apiKeys[prov] ?? "").trim();
     if (guardada.length > 0) return true;
     const info = proveedoresRef.current.find((p) => p.id === prov);
-    return Boolean(info?.tiene_clave_env);
+    return Boolean(info?.tiene_clave_boveda || info?.tiene_clave_env);
   }, []);
 
   // Sincroniza el atajo global de Windows con Tauri apenas abre la app y cada vez que cambia.
@@ -332,7 +388,10 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       setFase("procesando");
       setDetalleFase("Pensando…");
 
-      const ws = new WebSocket(urlWebSocketAgente());
+      const subprotocolos = subprotocolosWebSocketSesion(obtenerTokenSesionSincrono());
+      const ws = subprotocolos
+        ? new WebSocket(urlWebSocketAgente(), subprotocolos)
+        : new WebSocket(urlWebSocketAgente());
       wsRef.current = ws;
       let esperandoFinVoz = false;
 

@@ -15,7 +15,7 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
 
-from backend.agente import pantalla_windows
+from backend.agente import pantalla_windows, seguridad_agente
 
 _IGNORAR_CARPETAS = {
     ".git",
@@ -39,7 +39,9 @@ def _resolver_ruta(ruta: str) -> Path:
     p = Path(expandida)
     if not p.is_absolute():
         p = Path.cwd() / p
-    return p.resolve()
+    resuelta = p.resolve()
+    seguridad_agente.validar_ruta_segura(resuelta)
+    return resuelta
 
 
 # ───────────── Programación y Archivos ─────────────
@@ -180,6 +182,7 @@ def ejecutar_en_carpeta(comando: str, carpeta: str = ".") -> str:
     cmd = comando.strip()
     if not cmd:
         raise ValueError("Indica el comando a ejecutar.")
+    seguridad_agente.exigir_comando_no_bloqueado(cmd)
     cwd = _resolver_ruta(carpeta)
     if not cwd.is_dir():
         raise FileNotFoundError(f"La carpeta de trabajo no existe: {cwd}")
@@ -220,6 +223,7 @@ def abrir_terminal_con_comando(comando: str, carpeta: str = ".") -> str:
     cmd = comando.strip()
     if not cmd:
         raise ValueError("Indica el comando a ejecutar en la terminal.")
+    seguridad_agente.exigir_comando_no_bloqueado(cmd)
     cwd = _resolver_ruta(carpeta)
     if not cwd.is_dir():
         raise FileNotFoundError(f"La carpeta de trabajo no existe: {cwd}")

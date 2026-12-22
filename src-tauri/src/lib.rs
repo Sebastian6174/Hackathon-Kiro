@@ -235,6 +235,86 @@ fn a_sendkeys(combinacion: &str) -> String {
     format!("{prefijo}{tecla}")
 }
 
+#[cfg(target_os = "windows")]
+#[link(name = "shell32")]
+extern "system" {
+    fn ShellExecuteW(
+        hwnd: *mut std::ffi::c_void,
+        lp_operation: *const u16,
+        lp_file: *const u16,
+        lp_parameters: *const u16,
+        lp_directory: *const u16,
+        n_show_cmd: i32,
+    ) -> isize;
+}
+
+#[cfg(target_os = "windows")]
+fn a_utf16_nulo(texto: &str) -> Vec<u16> {
+    texto.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+#[cfg(target_os = "windows")]
+fn abrir_con_shell_execute(objetivo: &str, parametros: Option<&str>) -> Result<(), String> {
+    const SW_SHOWNORMAL: i32 = 1;
+    let op = a_utf16_nulo("open");
+    let file = a_utf16_nulo(objetivo);
+    let params_vec = parametros
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .map(a_utf16_nulo);
+    let params_ptr = params_vec.as_ref().map_or(std::ptr::null(), |v| v.as_ptr());
+    let res = unsafe {
+        ShellExecuteW(
+            std::ptr::null_mut(),
+            op.as_ptr(),
+            file.as_ptr(),
+            params_ptr,
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if res <= 32 {
+        return Err(format!("Windows no pudo abrir «{objetivo}» (código {res})"));
+    }
+    Ok(())
+}
+
+fn es_url_navegador_segura(url: &str) -> bool {
+    let limpia = url.trim();
+    if !(limpia.starts_with("https://") || limpia.starts_with("http://")) {
+        return false;
+    }
+    if limpia.len() > 2048 {
+        return false;
+    }
+    !limpia
+        .chars()
+        .any(|c| c.is_control() || c.is_whitespace() || c == '"' || c == '`')
+}
+
+fn es_comando_sistema_bloqueado(comando: &str) -> bool {
+    let bajo = comando.to_lowercase();
+    let prohibidos = [
+        "format-volume",
+        "clear-disk",
+        "initialize-disk",
+        "vssadmin delete shadows",
+        "bcdedit",
+        "set-mppreference",
+        "mimikatz",
+        "-encodedcommand",
+        " -enc ",
+        " -ec ",
+    ];
+    prohibidos.iter().any(|p| bajo.contains(p))
+}
+
+#[cfg(target_os = "windows")]
+const SCRIPT_CERRAR_APP_POR_NOMBRE: &str = "$q=$env:IRIS_APP_QUERY; if ([string]::IsNullOrWhiteSpace($q)) { Write-Output 0; exit 0 }; $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -notmatch 'senas|powershell|conhost' -and ($_.ProcessName -like \"*$q*\" -or $_.MainWindowTitle -like \"*$q*\" -or $_.Description -like \"*$q*\") }; $n = @($procs).Count; if ($n -gt 0) { $procs | Stop-Process -Force -ErrorAction SilentlyContinue }; Write-Output $n";
+
+#[cfg(target_os = "windows")]
+const SCRIPT_ENVIAR_SENDKEYS: &str = "Add-Type -AssemblyName System.Windows.Forms; if (-not [string]::IsNullOrEmpty($env:IRIS_SENDKEYS)) { [System.Windows.Forms.SendKeys]::SendWait($env:IRIS_SENDKEYS) }";
+
 #[tauri::command]
 fn ejecutar_aplicacion(aplicacion: String, argumentos: String) -> Result<String, String> {
     let limpio = aplicacion.trim();
@@ -267,13 +347,8 @@ fn ejecutar_aplicacion(aplicacion: String, argumentos: String) -> Result<String,
 
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("cmd");
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        cmd.arg("/C").arg("start").arg("").arg(exe);
-        for arg in argumentos.split_whitespace() {
-            cmd.arg(arg);
-        }
-        cmd.spawn()
+        // Usa ShellExecuteW nativo en vez de `cmd /C start` para eliminar inyección de metacaracteres de cmd.exe.
+        abrir_con_shell_execute(exe, Some(argumentos.trim()))
             .map_err(|e| format!("No se pudo abrir «{aplicacion}»: {e}"))?;
         Ok(format!("Aplicación «{aplicacion}» abierta"))
     }
@@ -460,13 +535,17 @@ fn cerrar_aplicacion(aplicacion: String, nombre_app: Option<String>) -> Result<S
             .filter(|s| s.len() >= 3)
             .unwrap_or("");
         if !filtro_nombre.is_empty() {
-            let escapado = filtro_nombre.replace('\'', "''");
-            let script = format!(
-                "$q='{escapado}'; $procs = Get-Process -ErrorAction SilentlyContinue | Where-Object {{ $_.ProcessName -notmatch 'senas|powershell|conhost' -and ($_.ProcessName -like \"*$q*\" -or $_.MainWindowTitle -like \"*$q*\" -or $_.Description -like \"*$q*\") }}; $n = @($procs).Count; if ($n -gt 0) {{ $procs | Stop-Process -Force -ErrorAction SilentlyContinue }}; Write-Output $n"
-            );
             if let Ok(salida) = Command::new("powershell")
                 .creation_flags(CREATE_NO_WINDOW)
-                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+                .env("IRIS_APP_QUERY", filtro_nombre)
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    SCRIPT_CERRAR_APP_POR_NOMBRE,
+                ])
                 .output()
             {
                 let count: usize = String::from_utf8_lossy(&salida.stdout)
@@ -530,7 +609,7 @@ fn abrir_en_navegador(
     let validas: Vec<String> = urls
         .into_iter()
         .map(|u| u.trim().to_string())
-        .filter(|u| u.starts_with("https://") || u.starts_with("http://"))
+        .filter(|u| es_url_navegador_segura(u))
         .collect();
     if validas.is_empty() {
         return Err("Agrega al menos una URL válida (https://...)".to_string());
@@ -539,26 +618,36 @@ fn abrir_en_navegador(
     #[cfg(target_os = "windows")]
     {
         if let Some(exe) = resolver_navegador(&navegador) {
-            let mut cmd = Command::new("cmd");
-            cmd.creation_flags(CREATE_NO_WINDOW);
-            cmd.arg("/C").arg("start").arg("").arg(exe);
+            let mut partes: Vec<String> = Vec::new();
             if ventana_nueva {
-                cmd.arg(if exe == "firefox" { "-new-window" } else { "--new-window" });
+                partes.push(
+                    if exe == "firefox" {
+                        "-new-window"
+                    } else {
+                        "--new-window"
+                    }
+                    .to_string(),
+                );
             }
             if incognito {
-                cmd.arg(if exe == "firefox" { "-private-window" } else { "--incognito" });
+                partes.push(
+                    if exe == "firefox" {
+                        "-private-window"
+                    } else {
+                        "--incognito"
+                    }
+                    .to_string(),
+                );
             }
             for url in &validas {
-                cmd.arg(url);
+                partes.push(format!("\"{url}\""));
             }
-            cmd.spawn()
+            let parametros = partes.join(" ");
+            abrir_con_shell_execute(exe, Some(&parametros))
                 .map_err(|e| format!("No se pudo abrir {navegador}: {e}"))?;
         } else {
             for url in &validas {
-                let mut cmd = Command::new("cmd");
-                cmd.creation_flags(CREATE_NO_WINDOW);
-                cmd.arg("/C").arg("start").arg("").arg(url);
-                cmd.spawn()
+                abrir_con_shell_execute(url, None)
                     .map_err(|e| format!("No se pudo abrir la URL: {e}"))?;
             }
         }
@@ -587,13 +676,17 @@ fn enviar_atajo_teclado(combinacion: String) -> Result<String, String> {
 
     #[cfg(target_os = "windows")]
     {
-        let escapada = secuencia.replace('\'', "''");
-        let script = format!(
-            "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('{escapada}')"
-        );
         let salida = Command::new("powershell")
             .creation_flags(CREATE_NO_WINDOW)
-            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .env("IRIS_SENDKEYS", &secuencia)
+            .args([
+                "-NoProfile",
+                "-NonInteractive",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                SCRIPT_ENVIAR_SENDKEYS,
+            ])
             .output()
             .map_err(|e| format!("No se pudo enviar el atajo: {e}"))?;
         if !salida.status.success() {
@@ -613,6 +706,9 @@ fn ejecutar_comando_sistema(comando: String) -> Result<String, String> {
     let limpio = comando.trim();
     if limpio.is_empty() {
         return Err("Escribe un comando para ejecutar".to_string());
+    }
+    if es_comando_sistema_bloqueado(limpio) {
+        return Err("Comando bloqueado por política de seguridad de Iris.".to_string());
     }
 
     #[cfg(target_os = "windows")]
@@ -945,6 +1041,80 @@ fn detener_escucha_voz_windows() -> Result<(), String> {
 }
 
 static PROCESO_BACKEND: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+static TOKEN_SESION: OnceLock<String> = OnceLock::new();
+
+#[cfg(target_os = "windows")]
+#[allow(dead_code)]
+#[link(name = "bcrypt")]
+extern "system" {
+    fn BCryptGenRandom(
+        h_algorithm: *mut std::ffi::c_void,
+        pb_buffer: *mut u8,
+        cb_buffer: u32,
+        dw_flags: u32,
+    ) -> i32;
+}
+
+#[allow(dead_code)]
+fn generar_token_criptografico() -> String {
+    let mut bytes = [0u8; 32];
+    #[cfg(target_os = "windows")]
+    {
+        const BCRYPT_USE_SYSTEM_PREFERRED_RNG: u32 = 0x0000_0002;
+        let status = unsafe {
+            BCryptGenRandom(
+                std::ptr::null_mut(),
+                bytes.as_mut_ptr(),
+                bytes.len() as u32,
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+            )
+        };
+        if status != 0 {
+            let ahora = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let pid = std::process::id() as u128;
+            let mut semilla = ahora ^ pid.wrapping_shl(64);
+            for b in &mut bytes {
+                semilla = semilla
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
+                *b = (semilla >> 56) as u8;
+            }
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        use std::io::Read;
+        if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+            let _ = f.read_exact(&mut bytes);
+        }
+    }
+    let mut hex = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        use std::fmt::Write;
+        let _ = write!(&mut hex, "{b:02x}");
+    }
+    hex
+}
+
+#[cfg(not(debug_assertions))]
+fn obtener_o_crear_token_sesion() -> &'static str {
+    TOKEN_SESION.get_or_init(generar_token_criptografico).as_str()
+}
+
+#[cfg(debug_assertions)]
+fn obtener_o_crear_token_sesion() -> &'static str {
+    TOKEN_SESION
+        .get_or_init(|| std::env::var("IRIS_SESSION_TOKEN").unwrap_or_default())
+        .as_str()
+}
+
+#[tauri::command]
+fn obtener_token_sesion() -> String {
+    obtener_o_crear_token_sesion().to_string()
+}
 
 fn proceso_backend() -> &'static Mutex<Option<Child>> {
     PROCESO_BACKEND.get_or_init(|| Mutex::new(None))
@@ -969,10 +1139,12 @@ fn iniciar_backend_embebido() {
         return;
     };
 
+    let token_sesion = obtener_o_crear_token_sesion();
     let mut cmd = Command::new(&ruta_sidecar);
     #[cfg(target_os = "windows")]
     cmd.creation_flags(CREATE_NO_WINDOW);
     cmd.env("SENAS_PORT", "18765")
+        .env("IRIS_SESSION_TOKEN", token_sesion)
         .stdout(Stdio::null())
         .stderr(Stdio::null());
 
@@ -2351,8 +2523,48 @@ pub fn run() {
             configurar_atajo_pulso_windows,
             actualizar_pildora_pulso_windows,
             obtener_autoinicio_windows,
-            configurar_autoinicio_windows
+            configurar_autoinicio_windows,
+            obtener_token_sesion
         ])
         .run(tauri::generate_context!())
         .expect("error al iniciar la aplicación de escritorio");
+}
+
+#[cfg(test)]
+mod pruebas_seguridad {
+    use super::{
+        es_comando_sistema_bloqueado, es_url_navegador_segura, generar_token_criptografico,
+    };
+
+    #[test]
+    fn token_sesion_es_hex_de_256_bits_y_unico() {
+        let t1 = generar_token_criptografico();
+        let t2 = generar_token_criptografico();
+        assert_eq!(t1.len(), 64);
+        assert_eq!(t2.len(), 64);
+        assert!(t1.chars().all(|c| c.is_ascii_hexdigit()));
+        assert!(t2.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(t1, t2);
+    }
+
+    #[test]
+    fn url_navegador_rechaza_esquemas_y_metacaracteres_peligrosos() {
+        assert!(es_url_navegador_segura("https://console.groq.com/keys"));
+        assert!(es_url_navegador_segura("http://localhost:5173/inicio"));
+        assert!(!es_url_navegador_segura("javascript:alert(1)"));
+        assert!(!es_url_navegador_segura("file:///C:/Windows/win.ini"));
+        assert!(!es_url_navegador_segura("https://ejemplo.com\" & calc"));
+        assert!(!es_url_navegador_segura("https://ejemplo.com\ncalc"));
+        assert!(!es_url_navegador_segura("https://ejemplo.com`whoami`"));
+    }
+
+    #[test]
+    fn comando_sistema_bloquea_operaciones_destructivas_u_ofuscadas() {
+        assert!(es_comando_sistema_bloqueado("Format-Volume -DriveLetter C"));
+        assert!(es_comando_sistema_bloqueado("vssadmin delete shadows /all"));
+        assert!(es_comando_sistema_bloqueado("powershell -EncodedCommand AAAA"));
+        assert!(es_comando_sistema_bloqueado("Set-MpPreference -DisableRealtimeMonitoring $true"));
+        assert!(!es_comando_sistema_bloqueado("Get-Date"));
+        assert!(!es_comando_sistema_bloqueado("python --version"));
+    }
 }

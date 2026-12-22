@@ -1,6 +1,7 @@
 // Pantalla splash de arranque minimalista de Iris: solo muestra el logo SVG animado y el nombre «Iris».
 import { useEffect, useState } from "react";
 import { urlBase } from "../../api/client";
+import { obtenerTokenSesionEscritorio } from "../../lib/escritorio";
 import { LogoIris } from "../icons/LogoIris";
 import { Boton } from "../ui/Boton";
 import estilos from "./layout.module.css";
@@ -28,7 +29,9 @@ export function PantallaCarga({ alListo }: Props) {
       const ctrl = new AbortController();
       const timeout = window.setTimeout(() => ctrl.abort(), 1800);
       try {
-        const resp = await fetch(`${urlBase()}/senas`, { signal: ctrl.signal });
+        const token = await obtenerTokenSesionEscritorio();
+        const headers: Record<string, string> = token ? { "X-Iris-Token": token } : {};
+        const resp = await fetch(`${urlBase()}/salud`, { signal: ctrl.signal, headers });
         window.clearTimeout(timeout);
         if (vigente && resp.ok) {
           alListo();

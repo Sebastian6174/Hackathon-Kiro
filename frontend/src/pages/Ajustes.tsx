@@ -4,10 +4,14 @@ import { useSearchParams } from "react-router-dom";
 import {
   descubrirHerramientasMcp,
   ejecutarHerramientaMcp,
+  eliminarClaveBoveda,
   eliminarServidorMcp,
+  guardarClaveBoveda,
   guardarServidorMcp,
+  listarClavesBoveda,
   listarServidoresMcp,
   obtenerEstadoCamaraVirtual,
+  type EstadoBovedaClavesApi,
   type EstadoCamaraVirtualApi,
   type ProveedorAgenteId,
   type ServidorMcpApi,
@@ -40,6 +44,7 @@ import { combinacionDesdeEvento, type HotkeysGlobales } from "../lib/hotkeys";
 import {
   guardarConfigStt,
   leerConfigStt,
+  notificarCambioStt,
   PROVEEDORES_STT,
   type ConfigSttLocal,
   type ProveedorSttConClave,
@@ -174,7 +179,7 @@ const PLANTILLAS_MCP: Array<{
     nombre: "Playwright",
     transporte: "stdio",
     comando: "npx",
-    argumentos: "-y @playwright/mcp@latest",
+    argumentos: "@playwright/mcp@0.0.28",
     url: "",
   },
   {
@@ -266,6 +271,7 @@ export function Ajustes() {
     config: configLoto,
     actualizarConfig: actualizarLoto,
     proveedores,
+    recargarProveedores,
   } = usePulso();
 
   const tabInicial =
@@ -281,9 +287,32 @@ export function Ajustes() {
       : configLoto.proveedor,
   );
   const [mostrarClaveModelo, setMostrarClaveModelo] = useState(false);
+  const [borradorClaveModelo, setBorradorClaveModelo] = useState("");
+  const [guardandoClaveModelo, setGuardandoClaveModelo] = useState(false);
 
   const [configStt, setConfigStt] = useState<ConfigSttLocal>(leerConfigStt);
   const [mostrarClaveStt, setMostrarClaveStt] = useState(false);
+  const [borradorClaveStt, setBorradorClaveStt] = useState("");
+  const [guardandoClaveStt, setGuardandoClaveStt] = useState(false);
+
+  const [bovedaClaves, setBovedaClaves] = useState<EstadoBovedaClavesApi>({
+    cifrado: "dpapi",
+    modelo: {},
+    stt: {},
+  });
+
+  const recargarBoveda = useCallback(async () => {
+    try {
+      const estado = await listarClavesBoveda();
+      setBovedaClaves(estado);
+    } catch {
+      /* backend iniciando */
+    }
+  }, []);
+
+  useEffect(() => {
+    void recargarBoveda();
+  }, [recargarBoveda]);
 
   const actualizarStt = useCallback((parcial: Partial<ConfigSttLocal>) => {
     setConfigStt((prev) => {
@@ -831,15 +860,31 @@ export function Ajustes() {
       tab: "claves",
       tabNombre: "Claves API",
       palabras:
-        "api key claves token gemini claude openai openrouter ollama modelo loto cache",
+        "api key claves token gemini claude openai openrouter ollama modelo loto cache boveda dpapi cifrado",
       contenido: (() => {
         const prov =
           PROVEEDORES_CLAVE.find((p) => p.id === proveedorClaveSel) ??
           PROVEEDORES_CLAVE[0]!;
         const infoBackend = proveedores.find((p) => p.id === prov.id);
-        const valorActual = prov.esLocal
-          ? configLoto.ollamaUrl
-          : (configLoto.apiKeys[prov.id] ?? "");
+        const infoBoveda = bovedaClaves.modelo[prov.id];
+        const tieneBoveda = Boolean(infoBoveda?.configurada || infoBackend?.tiene_clave_boveda);
+
+        const guardarClaveModeloActual = async () => {
+          const limpia = borradorClaveModelo.trim();
+          if (!limpia || prov.esLocal) return;
+          setGuardandoClaveModelo(true);
+          try {
+            await guardarClaveBoveda("modelo", prov.id, limpia);
+            setBorradorClaveModelo("");
+            setMostrarClaveModelo(false);
+            await Promise.all([recargarBoveda(), recargarProveedores()]);
+            avisar(`Clave de ${prov.nombre} guardada cifrada (Windows DPAPI).`);
+          } catch (e: unknown) {
+            avisar(e instanceof Error ? e.message : "No se pudo guardar la clave.");
+          } finally {
+            setGuardandoClaveModelo(false);
+          }
+        };
 
         return (
           <section className={estilos.tarjeta}>
@@ -847,8 +892,8 @@ export function Ajustes() {
               <div>
                 <h2 className={estilos.nombre}>Claves API de modelos (Loto)</h2>
                 <p className={estilos.detalle}>
-                  Elige el proveedor para consultar o editar su clave. Todo se
-                  guarda en la caché local de este PC.
+                  Elige el proveedor para guardar o reemplazar su clave. Se
+                  cifra con Windows DPAPI vinculada a tu usuario (nunca en texto plano).
                 </p>
               </div>
               <a
@@ -874,25 +919,29 @@ export function Ajustes() {
                   ariaLabel="Proveedor de IA para configurar clave API"
                   valor={prov.id}
                   opciones={PROVEEDORES_CLAVE.map((p) => {
+                    const bInfo = proveedores.find((b) => b.id === p.id);
+                    const enBoveda = Boolean(
+                      bovedaClaves.modelo[p.id]?.configurada ||
+                        bInfo?.tiene_clave_boveda,
+                    );
                     const tieneLocal = p.esLocal
                       ? true
-                      : Boolean((configLoto.apiKeys[p.id] ?? "").trim()) ||
-                        Boolean(
-                          proveedores.find((b) => b.id === p.id)
-                            ?.tiene_clave_env,
-                        );
+                      : enBoveda || Boolean(bInfo?.tiene_clave_env);
                     return {
                       valor: p.id,
                       etiqueta: p.nombre,
                       detalle: p.esLocal
                         ? "Local en tu PC"
-                        : tieneLocal
-                          ? "Clave guardada"
-                          : "Sin clave configurada",
+                        : enBoveda
+                          ? "Cifrada en bóveda"
+                          : tieneLocal
+                            ? "Activa en entorno"
+                            : "Sin clave configurada",
                     };
                   })}
                   onChange={(v) => {
                     setProveedorClaveSel(v as ProveedorAgenteId);
+                    setBorradorClaveModelo("");
                     setMostrarClaveModelo(false);
                   }}
                 />
@@ -903,30 +952,39 @@ export function Ajustes() {
                   htmlFor="input-clave-modelo"
                   className={estilos.virtualEtiqueta}
                 >
-                  {prov.esLocal ? "Dirección local" : `Clave API de ${prov.nombre}`}
+                  {prov.esLocal
+                    ? "Dirección local"
+                    : tieneBoveda
+                      ? `Clave API de ${prov.nombre} · Guardada (${infoBoveda?.enmascarada || "••••"})`
+                      : `Clave API de ${prov.nombre}`}
                 </label>
                 <div className={estilos.claveInputFila}>
                   <input
                     id="input-clave-modelo"
                     type={prov.esLocal || mostrarClaveModelo ? "text" : "password"}
                     className={estilos.claveInput}
-                    value={valorActual}
+                    value={prov.esLocal ? configLoto.ollamaUrl : borradorClaveModelo}
                     onChange={(e) => {
                       if (prov.esLocal) {
                         actualizarLoto({ ollamaUrl: e.target.value });
                       } else {
-                        actualizarLoto({
-                          apiKeys: {
-                            ...configLoto.apiKeys,
-                            [prov.id]: e.target.value,
-                          },
-                        });
+                        setBorradorClaveModelo(e.target.value);
+                      }
+                    }}
+                    onKeyDown={(e) => {
+                      if (!prov.esLocal && e.key === "Enter" && borradorClaveModelo.trim()) {
+                        e.preventDefault();
+                        void guardarClaveModeloActual();
                       }
                     }}
                     placeholder={
-                      !prov.esLocal && infoBackend?.tiene_clave_env
-                        ? "Clave activa en variables de entorno (opcional sobreescribir)"
-                        : prov.placeholder
+                      prov.esLocal
+                        ? prov.placeholder
+                        : tieneBoveda
+                          ? `Guardada cifrada (${infoBoveda?.enmascarada || "••••"}) — pega otra para reemplazar`
+                          : infoBackend?.tiene_clave_env
+                            ? "Clave activa en entorno (pega una aquí para cifrarla en bóveda)"
+                            : prov.placeholder
                     }
                     aria-label={
                       prov.esLocal
@@ -934,6 +992,16 @@ export function Ajustes() {
                         : `Clave API de ${prov.nombre}`
                     }
                   />
+                  {!prov.esLocal && borradorClaveModelo.trim() ? (
+                    <button
+                      type="button"
+                      className={estilos.restablecerBtn}
+                      disabled={guardandoClaveModelo}
+                      onClick={() => void guardarClaveModeloActual()}
+                    >
+                      {guardandoClaveModelo ? "Guardando…" : "Guardar"}
+                    </button>
+                  ) : null}
                   {!prov.esLocal ? (
                     <button
                       type="button"
@@ -943,15 +1011,19 @@ export function Ajustes() {
                       {mostrarClaveModelo ? "Ocultar" : "Mostrar"}
                     </button>
                   ) : null}
-                  {!prov.esLocal && valorActual ? (
+                  {!prov.esLocal && tieneBoveda ? (
                     <button
                       type="button"
                       className={estilos.restablecerBtn}
-                      onClick={() => {
-                        actualizarLoto({
-                          apiKeys: { ...configLoto.apiKeys, [prov.id]: "" },
-                        });
-                        avisar(`Clave de ${prov.nombre} eliminada.`);
+                      onClick={async () => {
+                        try {
+                          await eliminarClaveBoveda("modelo", prov.id);
+                          setBorradorClaveModelo("");
+                          await Promise.all([recargarBoveda(), recargarProveedores()]);
+                          avisar(`Clave de ${prov.nombre} eliminada de la bóveda.`);
+                        } catch (e: unknown) {
+                          avisar(e instanceof Error ? e.message : "No se pudo eliminar la clave.");
+                        }
                       }}
                     >
                       Borrar
@@ -971,15 +1043,32 @@ export function Ajustes() {
       tab: "claves",
       tabNombre: "Claves API",
       palabras:
-        "voz a texto stt reconocimiento dictado microfono moonshine vosk groq whisper deepgram nova openai api key nativo",
+        "voz a texto stt reconocimiento dictado microfono moonshine vosk groq whisper deepgram nova openai api key nativo dpapi",
       contenido: (() => {
         const sttMeta =
           PROVEEDORES_STT.find((p) => p.id === configStt.proveedor) ??
           PROVEEDORES_STT[0]!;
         const esNativo = Boolean(sttMeta.esNativo);
-        const claveSttActual = esNativo
-          ? ""
-          : (configStt.apiKeys[sttMeta.id as ProveedorSttConClave] ?? "");
+        const infoBovedaStt = esNativo ? undefined : bovedaClaves.stt[sttMeta.id];
+        const tieneBovedaStt = Boolean(infoBovedaStt?.configurada);
+
+        const guardarClaveSttActual = async () => {
+          const limpia = borradorClaveStt.trim();
+          if (!limpia || esNativo) return;
+          setGuardandoClaveStt(true);
+          try {
+            await guardarClaveBoveda("stt", sttMeta.id as ProveedorSttConClave, limpia);
+            setBorradorClaveStt("");
+            setMostrarClaveStt(false);
+            await recargarBoveda();
+            notificarCambioStt();
+            avisar(`Clave de voz (${sttMeta.nombre.split("·")[0]!.trim()}) guardada cifrada (DPAPI).`);
+          } catch (e: unknown) {
+            avisar(e instanceof Error ? e.message : "No se pudo guardar la clave de voz.");
+          } finally {
+            setGuardandoClaveStt(false);
+          }
+        };
 
         return (
           <section className={estilos.tarjeta}>
@@ -1020,24 +1109,21 @@ export function Ajustes() {
                   opciones={PROVEEDORES_STT.map((p) => {
                     const tieneClave = p.esNativo
                       ? true
-                      : Boolean(
-                          (
-                            configStt.apiKeys[p.id as ProveedorSttConClave] ?? ""
-                          ).trim(),
-                        );
+                      : Boolean(bovedaClaves.stt[p.id]?.configurada);
                     return {
                       valor: p.id,
                       etiqueta: p.nombre,
                       detalle: p.esNativo
                         ? p.detalle
                         : tieneClave
-                          ? `${p.detalle} · Clave guardada`
+                          ? `${p.detalle} · Cifrada en bóveda`
                           : p.detalle,
                     };
                   })}
                   onChange={(v) => {
                     const siguiente = v as ProveedorSttId;
                     actualizarStt({ proveedor: siguiente });
+                    setBorradorClaveStt("");
                     setMostrarClaveStt(false);
                     const meta = PROVEEDORES_STT.find((p) => p.id === siguiente);
                     if (meta) {
@@ -1054,7 +1140,9 @@ export function Ajustes() {
                 >
                   {esNativo
                     ? "Clave API (no requerida)"
-                    : `Clave API de ${sttMeta.nombre.split("·")[0]!.trim()}`}
+                    : tieneBovedaStt
+                      ? `Clave API de ${sttMeta.nombre.split("·")[0]!.trim()} · Guardada (${infoBovedaStt?.enmascarada || "••••"})`
+                      : `Clave API de ${sttMeta.nombre.split("·")[0]!.trim()}`}
                 </label>
                 <div className={estilos.claveInputFila}>
                   <input
@@ -1062,24 +1150,38 @@ export function Ajustes() {
                     type={esNativo || mostrarClaveStt ? "text" : "password"}
                     className={estilos.claveInput}
                     disabled={esNativo}
-                    value={claveSttActual}
+                    value={esNativo ? "" : borradorClaveStt}
                     onChange={(e) => {
                       if (esNativo) return;
-                      const idProv = sttMeta.id as ProveedorSttConClave;
-                      actualizarStt({
-                        apiKeys: {
-                          ...configStt.apiKeys,
-                          [idProv]: e.target.value,
-                        },
-                      });
+                      setBorradorClaveStt(e.target.value);
                     }}
-                    placeholder={sttMeta.placeholder}
+                    onKeyDown={(e) => {
+                      if (!esNativo && e.key === "Enter" && borradorClaveStt.trim()) {
+                        e.preventDefault();
+                        void guardarClaveSttActual();
+                      }
+                    }}
+                    placeholder={
+                      !esNativo && tieneBovedaStt
+                        ? `Guardada cifrada (${infoBovedaStt?.enmascarada || "••••"}) — pega otra para reemplazar`
+                        : sttMeta.placeholder
+                    }
                     aria-label={
                       esNativo
                         ? "Motor nativo sin clave API"
                         : `Clave API para ${sttMeta.nombre}`
                     }
                   />
+                  {!esNativo && borradorClaveStt.trim() ? (
+                    <button
+                      type="button"
+                      className={estilos.restablecerBtn}
+                      disabled={guardandoClaveStt}
+                      onClick={() => void guardarClaveSttActual()}
+                    >
+                      {guardandoClaveStt ? "Guardando…" : "Guardar"}
+                    </button>
+                  ) : null}
                   {!esNativo ? (
                     <button
                       type="button"
@@ -1089,16 +1191,20 @@ export function Ajustes() {
                       {mostrarClaveStt ? "Ocultar" : "Mostrar"}
                     </button>
                   ) : null}
-                  {!esNativo && claveSttActual ? (
+                  {!esNativo && tieneBovedaStt ? (
                     <button
                       type="button"
                       className={estilos.restablecerBtn}
-                      onClick={() => {
-                        const idProv = sttMeta.id as ProveedorSttConClave;
-                        actualizarStt({
-                          apiKeys: { ...configStt.apiKeys, [idProv]: "" },
-                        });
-                        avisar("Clave de voz eliminada (usará respaldo nativo).");
+                      onClick={async () => {
+                        try {
+                          await eliminarClaveBoveda("stt", sttMeta.id as ProveedorSttConClave);
+                          setBorradorClaveStt("");
+                          await recargarBoveda();
+                          notificarCambioStt();
+                          avisar("Clave de voz eliminada de la bóveda (usará respaldo nativo).");
+                        } catch (e: unknown) {
+                          avisar(e instanceof Error ? e.message : "No se pudo eliminar la clave.");
+                        }
                       }}
                     >
                       Borrar
@@ -1110,8 +1216,8 @@ export function Ajustes() {
 
             <p className={estilos.hotkeyDesc}>
               {sttMeta.descripcion}
-              {!esNativo && !claveSttActual.trim()
-                ? " Mientras no ingreses una clave, Iris seguirá usando el motor nativo local automáticamente."
+              {!esNativo && !tieneBovedaStt
+                ? " Mientras no guardes una clave, Iris seguirá usando el motor nativo local automáticamente."
                 : ""}
             </p>
           </section>

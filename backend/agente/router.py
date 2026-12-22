@@ -8,6 +8,8 @@ from fastapi import APIRouter, Response, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel
 
 from backend.agente import llm_proveedores, mcp_cliente, motor, pantalla_windows
+from backend.core import auditoria, boveda, seguridad
+from backend.core.errors import ErrorApi
 
 router = APIRouter(tags=["agente-mcp"])
 
@@ -16,6 +18,42 @@ class PeticionModelosProveedor(BaseModel):
     proveedor: llm_proveedores.ProveedorId
     api_key: str = ""
     ollama_url: str = "http://127.0.0.1:11434"
+
+
+class PeticionGuardarClave(BaseModel):
+    valor: str = ""
+
+
+# ───────────── Bóveda cifrada DPAPI (API keys de modelos y STT) ─────────────
+@router.get("/seguridad/claves")
+def get_claves_boveda() -> dict[str, Any]:
+    return boveda.listar_estado_secretos()
+
+
+@router.put("/seguridad/claves/{categoria}/{proveedor}")
+def put_clave_boveda(
+    categoria: boveda.CategoriaSecreto,
+    proveedor: str,
+    peticion: PeticionGuardarClave,
+) -> dict[str, Any]:
+    try:
+        return boveda.guardar_secreto(categoria, proveedor, peticion.valor)
+    except ValueError as exc:
+        raise ErrorApi("proveedor_invalido", str(exc), 400) from exc
+
+
+@router.delete("/seguridad/claves/{categoria}/{proveedor}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_clave_boveda(categoria: boveda.CategoriaSecreto, proveedor: str) -> Response:
+    try:
+        boveda.eliminar_secreto(categoria, proveedor)
+    except ValueError as exc:
+        raise ErrorApi("proveedor_invalido", str(exc), 400) from exc
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/seguridad/auditoria")
+def get_auditoria_seguridad(limite: int = 80) -> list[dict[str, Any]]:
+    return auditoria.leer_eventos_recientes(limite=limite)
 
 
 # ───────────── Fase 1: Cliente MCP ─────────────
@@ -92,7 +130,8 @@ async def post_ejecutar_agente(peticion: motor.PeticionAgente) -> motor.Respuest
 @router.websocket("/agente/sesion")
 async def ws_sesion_agente(websocket: WebSocket) -> None:
     """Sesión interactiva en vivo: transmite capturas, pensamientos, herramientas, flujos locales y confirmaciones."""
-    await websocket.accept()
+    if not await seguridad.validar_y_aceptar_websocket(websocket):
+        return
     cancelado = False
     pendiente_confirm: asyncio.Future[bool] | None = None
     pendiente_flujo: asyncio.Future[str] | None = None

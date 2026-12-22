@@ -16,6 +16,7 @@ from typing import Any, Literal
 import httpx
 from pydantic import BaseModel, Field
 
+from backend.core import boveda
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi
 
@@ -75,6 +76,14 @@ def _ruta_archivo() -> Path:
     return carpeta / "mcp_servidores.json"
 
 
+def _descifrar_dict(mapa: dict[str, str]) -> dict[str, str]:
+    return {k: boveda.desproteger_texto(str(v)) for k, v in mapa.items()}
+
+
+def _cifrar_dict(mapa: dict[str, str]) -> dict[str, str]:
+    return {k: boveda.proteger_texto(str(v)) for k, v in mapa.items()}
+
+
 def _cargar_todos() -> list[ServidorMcp]:
     ruta = _ruta_archivo()
     with _candado_archivo:
@@ -84,7 +93,13 @@ def _cargar_todos() -> list[ServidorMcp]:
             crudo = json.loads(ruta.read_text(encoding="utf-8"))
             if not isinstance(crudo, list):
                 return []
-            return [ServidorMcp.model_validate(item) for item in crudo]
+            servidores: list[ServidorMcp] = []
+            for item in crudo:
+                srv = ServidorMcp.model_validate(item)
+                srv.entorno = _descifrar_dict(srv.entorno)
+                srv.cabeceras = _descifrar_dict(srv.cabeceras)
+                servidores.append(srv)
+            return servidores
         except Exception as exc:  # noqa: BLE001
             log.warning("No se pudo leer mcp_servidores.json: %s", exc)
             return []
@@ -93,7 +108,12 @@ def _cargar_todos() -> list[ServidorMcp]:
 def _guardar_todos(lista: list[ServidorMcp]) -> None:
     ruta = _ruta_archivo()
     with _candado_archivo:
-        datos = [s.model_dump() for s in lista]
+        datos: list[dict[str, Any]] = []
+        for s in lista:
+            d = s.model_dump()
+            d["entorno"] = _cifrar_dict(s.entorno)
+            d["cabeceras"] = _cifrar_dict(s.cabeceras)
+            datos.append(d)
         ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
 
 

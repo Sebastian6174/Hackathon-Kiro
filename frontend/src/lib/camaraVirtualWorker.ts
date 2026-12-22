@@ -25,6 +25,7 @@ type MensajeEntrada =
   | {
       tipo: "iniciar";
       wsUrl: string;
+      tokenSesion?: string;
       ancho: number;
       alto: number;
       fps: number;
@@ -257,7 +258,7 @@ self.onmessage = (ev: MessageEvent<MensajeEntrada>) => {
 
   detenido = false;
   datosActuales = msg.datos;
-  const { wsUrl, ancho, alto, fps, calidadJpeg, readable } = msg;
+  const { wsUrl, tokenSesion, ancho, alto, fps, calidadJpeg, readable } = msg;
   const intervaloMinMs = Math.max(16, Math.floor(1000 / fps));
 
   const canvas = new OffscreenCanvas(ancho, alto);
@@ -269,7 +270,10 @@ self.onmessage = (ev: MessageEvent<MensajeEntrada>) => {
   let ultimaClaveSubs = "__init__";
   let esperandoFrame: (() => void) | null = null;
 
-  const socket = new WebSocket(wsUrl);
+  const tokenLimpio = (tokenSesion ?? "").trim();
+  const socket = tokenLimpio
+    ? new WebSocket(wsUrl, ["iris-v1", `iris-auth.${tokenLimpio}`])
+    : new WebSocket(wsUrl);
   socket.binaryType = "arraybuffer";
   ws = socket;
 

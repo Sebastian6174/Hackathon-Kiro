@@ -88,6 +88,42 @@ export interface RespuestaVozWindows {
 
 const CLAVE_ACCIONES = "senas-vivas.acciones-escritorio.v1";
 let cacheAppsWindows: AppInstalada[] | null = null;
+let cacheTokenSesion: string | null = null;
+let promesaTokenSesion: Promise<string> | null = null;
+
+/** Obtiene el token criptográfico de sesión generado por Tauri (solo en memoria, nunca en localStorage). */
+export async function obtenerTokenSesionEscritorio(): Promise<string> {
+  if (cacheTokenSesion !== null) return cacheTokenSesion;
+  const invoke = obtenerInvoke();
+  if (!invoke) {
+    cacheTokenSesion = "";
+    return "";
+  }
+  if (!promesaTokenSesion) {
+    promesaTokenSesion = invoke<string>("obtener_token_sesion")
+      .then((t) => {
+        const limpio = typeof t === "string" ? t.trim() : "";
+        cacheTokenSesion = limpio;
+        return limpio;
+      })
+      .catch(() => {
+        cacheTokenSesion = "";
+        return "";
+      });
+  }
+  return promesaTokenSesion;
+}
+
+/** Devuelve el token ya cargado en memoria (o cadena vacía si aún no se solicita o corre en navegador). */
+export function obtenerTokenSesionSincrono(): string {
+  return cacheTokenSesion ?? "";
+}
+
+/** Limpia la caché del token (solo para pruebas unitarias). */
+export function _reiniciarCacheTokenSesionParaPruebas(): void {
+  cacheTokenSesion = null;
+  promesaTokenSesion = null;
+}
 
 /** Detecta si la app está corriendo dentro de la ventana nativa de escritorio Tauri. */
 export function esAppEscritorio(): boolean {

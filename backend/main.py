@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.agente.router import router as router_agente
-from backend.core import qdrant
+from backend.core import qdrant, seguridad
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi, registrar_manejadores
 from backend.lsc import encoder, recalcular
@@ -54,13 +54,19 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 def crear_app() -> FastAPI:
     config = obtener_config()
     app = FastAPI(title="Señas Vivas API", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(seguridad.MiddlewareSeguridadIris)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(config.cors_origenes),
         allow_methods=["GET", "POST", "PUT", "DELETE"],
-        allow_headers=["Content-Type", "X-Usuario-Id"],
+        allow_headers=["Content-Type", "X-Usuario-Id", "X-Iris-Token"],
     )
     registrar_manejadores(app)
+
+    @app.get("/salud", tags=["sistema"])
+    def get_salud() -> dict[str, bool]:
+        return {"ok": True}
+
     app.include_router(router_lsc)
     app.include_router(router_agente)
     router_playground = _router_playground()
