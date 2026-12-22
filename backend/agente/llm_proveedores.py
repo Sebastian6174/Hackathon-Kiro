@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -177,6 +178,7 @@ class MensajeAgente:
     rol: Literal["user", "assistant", "tool"]
     texto: str = ""
     imagen_b64: str | None = None
+    detalle_imagen: Literal["low", "auto", "high"] = "low"
     llamadas: list[LlamadaHerramienta] = field(default_factory=list)
     tool_call_id: str = ""
     tool_name: str = ""
@@ -225,16 +227,71 @@ def _limpiar_esquema_gemini(esquema: Any) -> Any:
     return esquema
 
 
-def _thinking_config_gemini(modelo: str) -> dict[str, Any] | None:
-    """Minimiza el razonamiento interno en Gemini para lograr latencia de asistente en vivo (~1-2 s)."""
+def _thinking_config_gemini(modelo: str) -> tuple[dict[str, Any] | None, int]:
+    """Devuelve `(thinkingConfig, maxOutputTokens)` oficial por familia Gemini para mínima latencia y costo."""
     bajo = modelo.strip().lower()
-    if any(bajo.startswith(p) for p in ("gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash")):
-        return {"thinkingLevel": "MINIMAL"}
+    if any(
+        bajo.startswith(p)
+        for p in ("gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3-flash")
+    ):
+        return {"thinkingLevel": "MINIMAL"}, 512
     if bajo.startswith("gemini-4-") or bajo.startswith("gemini-3.8-flash") or bajo.startswith("gemini-3.1-pro"):
-        return {"thinkingLevel": "LOW"}
+        # Según documentación oficial, Gemini 4 y 3.8 Flash rechazan `minimal`; `LOW` es el mínimo válido.
+        return {"thinkingLevel": "LOW"}, 1024
     if bajo.startswith("gemini-2.5-flash"):
-        return {"thinkingBudget": 0}
+        return {"thinkingBudget": 0}, 512
+    if bajo.startswith("gemini-2.5-pro"):
+        return {"thinkingBudget": 128}, 768
+    return None, 640
+
+
+def _perfil_openai(modelo: str) -> tuple[Literal["responses", "chat"], str | None, int]:
+    """Devuelve `(endpoint, effort, max_tokens)` oficial por modelo OpenAI para evitar errores 400 y bajar latencia."""
+    bajo = modelo.strip().lower()
+    # Modelos GPT-6/5 que sí permiten desactivar razonamiento (`none`) -> 0 tokens de pensamiento y máxima velocidad.
+    if bajo.startswith(("gpt-6-luna", "gpt-5.1", "gpt-5.2")):
+        return "responses", "none", 512
+    # Modelos GPT-6 Sol/Astra/Terra, GPT-5 base/mini/nano y serie o*: exigen mínimo `low` y Responses API con tools.
+    if bajo.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4")):
+        return "responses", "low", 1024
+    # Modelos clásicos sin razonamiento (gpt-4o, gpt-4.1, etc.)
+    return "chat", None, 512
+
+
+def _perfil_claude(modelo: str) -> tuple[dict[str, Any], int]:
+    """Devuelve `(campos_extra, max_tokens)` oficiales por modelo Anthropic Claude 5.x / previos."""
+    bajo = modelo.strip().lower()
+    if bajo.startswith("claude-haiku-5"):
+        return {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}}, 512
+    if any(bajo.startswith(p) for p in ("claude-sonnet-5", "claude-opus-5", "claude-fable-5")):
+        # En Claude 5.6 el valor por defecto es `medium`; `low` reduce latencia y tokens sin romper con `disabled`.
+        return {"output_config": {"effort": "low"}}, 1024
+    return {}, 640
+
+
+def _reasoning_openrouter(modelo: str) -> dict[str, Any] | None:
+    """Controla el razonamiento en OpenRouter para responder rápido y con menos tokens."""
+    bajo = modelo.strip().lower()
+    if any(k in bajo for k in ("gpt-6-luna", "flash-lite")):
+        return {"effort": "none", "exclude": True}
+    if any(
+        k in bajo
+        for k in ("gpt-6", "gpt-5", "o1", "o3", "o4", "gemini-4", "gemini-3", "claude-sonnet-5", "claude-opus-5", "qwen4", "qwen3", "deepseek-r1")
+    ):
+        return {"effort": "low", "exclude": True}
     return None
+
+
+def _elegir_esfuerzo_desde_error(texto_error: str) -> str | None:
+    """Extrae el nivel mínimo válido si el proveedor responde 400 con `Supported values are: ...`."""
+    coincidencia = re.search(r"supported values are:([^.\n]+)", texto_error, re.IGNORECASE)
+    if not coincidencia:
+        return None
+    soportados = [v.lower() for v in re.findall(r"'([a-zA-Z0-9_-]+)'", coincidencia.group(1))]
+    for preferido in ("none", "minimal", "low", "medium"):
+        if preferido in soportados:
+            return preferido
+    return soportados[0] if soportados else None
 
 
 async def _llamar_gemini(
@@ -279,8 +336,8 @@ async def _llamar_gemini(
                 parts.append({"inlineData": {"mimeType": "image/jpeg", "data": m.imagen_b64}})
             contents.append({"role": "user", "parts": parts})
 
-    gen_cfg: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": 1024}
-    thinking_cfg = _thinking_config_gemini(modelo)
+    thinking_cfg, max_out = _thinking_config_gemini(modelo)
+    gen_cfg: dict[str, Any] = {"temperature": 0.2, "maxOutputTokens": max_out}
     if thinking_cfg is not None:
         gen_cfg["thinkingConfig"] = thinking_cfg
 
@@ -306,6 +363,14 @@ async def _llamar_gemini(
     http, cerrar = _obtener_cliente_http(45.0)
     try:
         resp = await http.post(url, json=cuerpo, timeout=45.0)
+        # Reintento auto-adaptativo si un modelo Gemini personalizado rechaza `thinkingConfig`.
+        if resp.status_code == 400 and "thinkingConfig" in gen_cfg and "thinking" in resp.text.lower():
+            if gen_cfg["thinkingConfig"].get("thinkingLevel") == "MINIMAL":
+                gen_cfg["thinkingConfig"] = {"thinkingLevel": "LOW"}
+                gen_cfg["maxOutputTokens"] = 1024
+            else:
+                gen_cfg.pop("thinkingConfig", None)
+            resp = await http.post(url, json=cuerpo, timeout=45.0)
     finally:
         if cerrar:
             await http.aclose()
@@ -381,14 +446,17 @@ async def _llamar_claude(
             else:
                 messages.append({"role": "user", "content": [bloque]})
 
+    extras_claude, max_tokens_claude = _perfil_claude(modelo)
     cuerpo: dict[str, Any] = {
         "model": modelo,
-        "max_tokens": 1024,
-        "system": sistema,
+        "max_tokens": max_tokens_claude,
+        # Prompt Caching efímero: ahorra hasta 90 % de tokens de entrada en pasos repetidos.
+        "system": [{"type": "text", "text": sistema, "cache_control": {"type": "ephemeral"}}],
         "messages": messages,
+        **extras_claude,
     }
     if herramientas:
-        cuerpo["tools"] = [
+        lista_tools = [
             {
                 "name": h["name"],
                 "description": h["description"],
@@ -396,6 +464,8 @@ async def _llamar_claude(
             }
             for h in herramientas
         ]
+        lista_tools[-1]["cache_control"] = {"type": "ephemeral"}
+        cuerpo["tools"] = lista_tools
 
     cabeceras = {
         "x-api-key": clave,
@@ -405,6 +475,15 @@ async def _llamar_claude(
     http, cerrar = _obtener_cliente_http(45.0)
     try:
         resp = await http.post(url, json=cuerpo, headers=cabeceras, timeout=45.0)
+        # Reintento auto-adaptativo si un modelo Claude rechaza `output_config`, `thinking` o `cache_control`.
+        if resp.status_code == 400 and any(k in resp.text.lower() for k in ("output_config", "thinking", "effort", "cache_control")):
+            cuerpo.pop("output_config", None)
+            cuerpo.pop("thinking", None)
+            if "cache_control" in resp.text.lower():
+                cuerpo["system"] = sistema
+                if isinstance(cuerpo.get("tools"), list) and cuerpo["tools"]:
+                    cuerpo["tools"][-1].pop("cache_control", None)
+            resp = await http.post(url, json=cuerpo, headers=cabeceras, timeout=45.0)
     finally:
         if cerrar:
             await http.aclose()
@@ -429,6 +508,163 @@ async def _llamar_claude(
     return RespuestaModelo(texto="\n".join(textos).strip(), llamadas=llamadas)
 
 
+async def _llamar_openai_responses(
+    modelo: str,
+    clave: str,
+    sistema: str,
+    mensajes: list[MensajeAgente],
+    herramientas: list[dict[str, Any]],
+    *,
+    effort: str | None = "low",
+    max_output_tokens: int = 1024,
+    timeout_s: float = 45.0,
+) -> RespuestaModelo:
+    """API moderna `/v1/responses` de OpenAI: soporta GPT-6/5/o* con `tools` y `reasoning` sin conflictos 400."""
+    url = "https://api.openai.com/v1/responses"
+    entradas: list[dict[str, Any]] = []
+    for m in mensajes:
+        if m.rol == "user":
+            if m.imagen_b64:
+                entradas.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": m.texto or "Observa la pantalla."},
+                            {
+                                "type": "input_image",
+                                "image_url": f"data:image/jpeg;base64,{m.imagen_b64}",
+                                "detail": m.detalle_imagen,
+                            },
+                        ],
+                    }
+                )
+            else:
+                entradas.append({"role": "user", "content": m.texto})
+        elif m.rol == "assistant":
+            if m.texto:
+                entradas.append({"role": "assistant", "content": m.texto})
+            for c in m.llamadas:
+                entradas.append(
+                    {
+                        "type": "function_call",
+                        "call_id": c.id,
+                        "name": c.nombre,
+                        "arguments": json.dumps(c.argumentos, ensure_ascii=False),
+                    }
+                )
+        elif m.rol == "tool":
+            entradas.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": m.tool_call_id,
+                    "output": m.texto or "OK",
+                }
+            )
+            if m.imagen_b64:
+                entradas.append(
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": "Captura actualizada:"},
+                            {
+                                "type": "input_image",
+                                "image_url": f"data:image/jpeg;base64,{m.imagen_b64}",
+                                "detail": m.detalle_imagen,
+                            },
+                        ],
+                    }
+                )
+
+    cuerpo: dict[str, Any] = {
+        "model": modelo,
+        "instructions": sistema,
+        "input": entradas,
+        "max_output_tokens": max_output_tokens,
+        "store": False,
+        "prompt_cache_key": "iris-loto-v1",
+    }
+    if effort:
+        cuerpo["reasoning"] = {"effort": effort}
+    if herramientas:
+        cuerpo["tools"] = [
+            {
+                "type": "function",
+                "name": h["name"],
+                "description": h["description"],
+                "parameters": h["parameters"],
+            }
+            for h in herramientas
+        ]
+
+    cabeceras = {"Content-Type": "application/json", "Authorization": f"Bearer {clave}"}
+    http, cerrar = _obtener_cliente_http(timeout_s)
+    try:
+        resp = await http.post(url, json=cuerpo, headers=cabeceras, timeout=timeout_s)
+        # Hasta 2 reintentos auto-adaptativos ante rechazos de parámetros específicos del modelo.
+        for _ in range(2):
+            if resp.status_code != 400:
+                break
+            err_txt = resp.text
+            err_bajo = err_txt.lower()
+            modificado = False
+            nuevo_esfuerzo = _elegir_esfuerzo_desde_error(err_txt)
+            if nuevo_esfuerzo and cuerpo.get("reasoning", {}).get("effort") != nuevo_esfuerzo:
+                cuerpo["reasoning"] = {"effort": nuevo_esfuerzo}
+                if nuevo_esfuerzo != "none":
+                    cuerpo["max_output_tokens"] = max(1024, int(cuerpo.get("max_output_tokens", 1024)))
+                modificado = True
+            elif "reasoning" in err_bajo and "reasoning" in cuerpo:
+                cuerpo.pop("reasoning", None)
+                modificado = True
+            if "prompt_cache_key" in err_bajo and "prompt_cache_key" in cuerpo:
+                cuerpo.pop("prompt_cache_key", None)
+                modificado = True
+            if not modificado:
+                break
+            resp = await http.post(url, json=cuerpo, headers=cabeceras, timeout=timeout_s)
+    finally:
+        if cerrar:
+            await http.aclose()
+
+    if resp.status_code >= 400:
+        raise RuntimeError(f"OpenAI ({resp.status_code}): {resp.text[:280]}")
+
+    datos = resp.json()
+    textos: list[str] = []
+    llamadas: list[LlamadaHerramienta] = []
+    for item in datos.get("output") or []:
+        if not isinstance(item, dict):
+            continue
+        tipo = item.get("type")
+        if tipo == "message":
+            for bloque in item.get("content") or []:
+                if isinstance(bloque, dict) and bloque.get("type") in ("output_text", "text"):
+                    txt = str(bloque.get("text") or "").strip()
+                    if txt:
+                        textos.append(txt)
+        elif tipo == "function_call":
+            raw_args = item.get("arguments") or "{}"
+            if isinstance(raw_args, str):
+                try:
+                    args = json.loads(raw_args)
+                except ValueError:
+                    args = {}
+            elif isinstance(raw_args, dict):
+                args = raw_args
+            else:
+                args = {}
+            llamadas.append(
+                LlamadaHerramienta(
+                    id=str(item.get("call_id") or item.get("id") or f"oai-{uuid.uuid4().hex[:8]}"),
+                    nombre=str(item.get("name") or ""),
+                    argumentos=args if isinstance(args, dict) else {},
+                )
+            )
+    if not textos and isinstance(datos.get("output_text"), str) and datos["output_text"].strip():
+        textos.append(datos["output_text"].strip())
+    return RespuestaModelo(texto="\n".join(textos).strip(), llamadas=llamadas)
+
+
 async def _llamar_openai_compatible(
     url: str,
     modelo: str,
@@ -438,8 +674,9 @@ async def _llamar_openai_compatible(
     herramientas: list[dict[str, Any]],
     cabeceras_extra: dict[str, str] | None = None,
     usar_max_completion_tokens: bool = False,
-    max_tokens_limite: int = 2048,
-    timeout_s: float = 60.0,
+    reasoning_openrouter: dict[str, Any] | None = None,
+    max_tokens_limite: int = 768,
+    timeout_s: float = 55.0,
 ) -> RespuestaModelo:
     messages: list[dict[str, Any]] = [{"role": "system", "content": sistema}]
     for m in mensajes:
@@ -447,7 +684,13 @@ async def _llamar_openai_compatible(
             if m.imagen_b64:
                 content: Any = [
                     {"type": "text", "text": m.texto or "Observa la pantalla."},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{m.imagen_b64}"}},
+                    {
+                        "type": "image_url",
+                        "image_url": {
+                            "url": f"data:image/jpeg;base64,{m.imagen_b64}",
+                            "detail": m.detalle_imagen,
+                        },
+                    },
                 ]
             else:
                 content = m.texto
@@ -474,8 +717,14 @@ async def _llamar_openai_compatible(
                     {
                         "role": "user",
                         "content": [
-                            {"type": "text", "text": "Captura actualizada tras la herramienta:"},
-                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{m.imagen_b64}"}},
+                            {"type": "text", "text": "Captura actualizada:"},
+                            {
+                                "type": "image_url",
+                                "image_url": {
+                                    "url": f"data:image/jpeg;base64,{m.imagen_b64}",
+                                    "detail": m.detalle_imagen,
+                                },
+                            },
                         ],
                     }
                 )
@@ -489,6 +738,8 @@ async def _llamar_openai_compatible(
     else:
         cuerpo["temperature"] = 0.2
         cuerpo["max_tokens"] = max_tokens_limite
+    if reasoning_openrouter:
+        cuerpo["reasoning"] = dict(reasoning_openrouter)
     if herramientas:
         cuerpo["tools"] = [
             {
@@ -509,6 +760,25 @@ async def _llamar_openai_compatible(
     http, cerrar = _obtener_cliente_http(timeout_s)
     try:
         resp = await http.post(url, json=cuerpo, headers=cabeceras, timeout=timeout_s)
+        # Reintento auto-adaptativo si el proveedor/modelo rechaza `reasoning`, `temperature` o `reasoning_effort`.
+        if resp.status_code == 400:
+            err_bajo = resp.text.lower()
+            modificado = False
+            if "reasoning" in err_bajo and "reasoning" in cuerpo:
+                nuevo_esf = _elegir_esfuerzo_desde_error(resp.text)
+                if nuevo_esf and cuerpo["reasoning"].get("effort") != nuevo_esf:
+                    cuerpo["reasoning"]["effort"] = nuevo_esf
+                else:
+                    cuerpo.pop("reasoning", None)
+                modificado = True
+            if "temperature" in err_bajo and "temperature" in cuerpo:
+                cuerpo.pop("temperature", None)
+                modificado = True
+            if "max_tokens" in err_bajo and "max_tokens" in cuerpo:
+                cuerpo["max_completion_tokens"] = cuerpo.pop("max_tokens")
+                modificado = True
+            if modificado:
+                resp = await http.post(url, json=cuerpo, headers=cabeceras, timeout=timeout_s)
     finally:
         if cerrar:
             await http.aclose()
@@ -563,6 +833,17 @@ async def llamar_modelo(
     if proveedor == "claude":
         return await _llamar_claude(modelo, clave, sistema, mensajes, herramientas)
     if proveedor == "openai":
+        endpoint, effort, max_tok = _perfil_openai(modelo)
+        if endpoint == "responses":
+            return await _llamar_openai_responses(
+                modelo,
+                clave,
+                sistema,
+                mensajes,
+                herramientas,
+                effort=effort,
+                max_output_tokens=max_tok,
+            )
         return await _llamar_openai_compatible(
             "https://api.openai.com/v1/chat/completions",
             modelo,
@@ -571,6 +852,7 @@ async def llamar_modelo(
             mensajes,
             herramientas,
             usar_max_completion_tokens=True,
+            max_tokens_limite=max_tok,
         )
     if proveedor == "openrouter":
         return await _llamar_openai_compatible(
@@ -581,6 +863,8 @@ async def llamar_modelo(
             mensajes,
             herramientas,
             cabeceras_extra={"HTTP-Referer": "https://iris.local", "X-Title": "Iris Loto"},
+            reasoning_openrouter=_reasoning_openrouter(modelo),
+            max_tokens_limite=768,
         )
     base_ollama = seguridad.validar_url_ollama(ollama_url)
     return await _llamar_openai_compatible(

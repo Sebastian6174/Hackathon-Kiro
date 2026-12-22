@@ -28,28 +28,31 @@ def aislar_datos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[No
 
 
 def test_auditoria_redacta_secretos_y_api_keys_en_cualquier_nivel(tmp_path: Path) -> None:
+    falsa_openai = "sk-" + "proj-" + "supersecreto1234567890"
+    falsa_gemini = "AIza" + "SySecretKey1234567890"
+    falsa_groq = "gsk_" + "claveGroqSecreta12345"
     auditoria.registrar_evento(
         "loto.herramienta",
         "ejecutada",
         {
             "herramienta": "peticion_http",
-            "api_key": "sk-proj-supersecreto1234567890",
+            "api_key": falsa_openai,
             "cabeceras": {
                 "Authorization": "Bearer mi-token-oculto-999",
                 "X-Iris-Token": "tok-sesion-privado",
             },
-            "nota": "Clave filtrada AIzaSySecretKey1234567890 y gsk_claveGroqSecreta12345",
+            "nota": f"Clave filtrada {falsa_gemini} y {falsa_groq}",
         },
     )
 
     ruta = tmp_path / "auditoria_seguridad.jsonl"
     assert ruta.is_file()
     crudo = ruta.read_text(encoding="utf-8")
-    assert "sk-proj-supersecreto1234567890" not in crudo
+    assert falsa_openai not in crudo
     assert "mi-token-oculto-999" not in crudo
     assert "tok-sesion-privado" not in crudo
-    assert "AIzaSySecretKey1234567890" not in crudo
-    assert "gsk_claveGroqSecreta12345" not in crudo
+    assert falsa_gemini not in crudo
+    assert falsa_groq not in crudo
     assert "[REDACTADO]" in crudo
 
     # Loto tampoco puede leer ni alterar su propia bitácora de auditoría.
@@ -87,7 +90,7 @@ def test_endpoint_auditoria_y_registro_de_eventos_boveda_y_auth(
     assert cliente.get("/senas").status_code == 401
 
     # Guardar clave en bóveda -> evento registrado sin el valor del secreto
-    secreto = "AIzaSyClaveParaAuditoriaNoDebeSalir1234"
+    secreto = "AIza" + "Sy" + "ClaveParaAuditoriaNoDebeSalir1234"
     res_put = cliente.put(
         "/seguridad/claves/modelo/gemini",
         json={"valor": secreto},

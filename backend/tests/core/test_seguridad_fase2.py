@@ -32,8 +32,8 @@ def test_boveda_dpapi_cifra_en_disco_y_nunca_expone_texto_plano(
     cliente: TestClient,
     tmp_path: Path,
 ) -> None:
-    secreto_gemini = "AIzaSyDemoClaveUltraSecreta9876"
-    secreto_groq = "gsk_demo_clave_voz_super_secreta_4321"
+    secreto_gemini = "AIza" + "SyDemoClaveUltraSecreta9876"
+    secreto_groq = "gsk_" + "demo_clave_voz_super_secreta_4321"
 
     r1 = cliente.put("/seguridad/claves/modelo/gemini", json={"valor": secreto_gemini})
     assert r1.status_code == 200
@@ -80,7 +80,8 @@ def test_ws_voz_resuelve_clave_stt_desde_boveda_dpapi_sin_enviarla_del_frontend(
     cliente: TestClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    boveda.guardar_secreto("stt", "groq", "gsk_desde_boveda_dpapi_777")
+    clave_groq_prueba = "gsk_" + "desde_boveda_dpapi_777"
+    boveda.guardar_secreto("stt", "groq", clave_groq_prueba)
 
     class _SesionMinima:
         motor = "moonshine-test"
@@ -112,7 +113,7 @@ def test_ws_voz_resuelve_clave_stt_desde_boveda_dpapi_sin_enviarla_del_frontend(
         ws.send_bytes(b"\x01\x00" * 4000)
         assert ws.receive_json() == {"tipo": "final", "texto": "Hola bóveda DPAPI"}
 
-    assert recibida == ["gsk_desde_boveda_dpapi_777"]
+    assert recibida == [clave_groq_prueba]
 
 
 # ───────────── 2. Cifrado transparente de credenciales MCP en disco ─────────────

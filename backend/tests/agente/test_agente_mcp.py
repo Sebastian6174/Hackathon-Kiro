@@ -359,3 +359,161 @@ async def test_agente_ejecuta_flujo_guardado_sin_asociar_comando(
     assert flujo_llamado == {"id": "flujo-123", "nombre": "Modo Estudio"}
     assert "Modo Estudio" in res.respuesta
 
+
+def test_openai_responses_api_perfiles_y_auto_adaptacion_400(
+    cliente: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 1) gpt-6.1-sol usa /v1/responses con reasoning.effort="low" y function_call/output nativos.
+    llamadas: list[dict] = []
+
+    def handler_sol(req: httpx.Request) -> httpx.Response:
+        assert str(req.url) == "https://api.openai.com/v1/responses"
+        body = json.loads(req.content)
+        llamadas.append(body)
+        if len(llamadas) == 1:
+            assert body["reasoning"] == {"effort": "low"}
+            assert body["store"] is False
+            return httpx.Response(
+                200,
+                json={
+                    "output": [
+                        {
+                            "type": "function_call",
+                            "call_id": "call_1",
+                            "name": "abrir_url",
+                            "arguments": json.dumps({"url": "https://youtube.com"}),
+                        }
+                    ]
+                },
+            )
+        assert any(it.get("type") == "function_call_output" and it.get("call_id") == "call_1" for it in body["input"])
+        return httpx.Response(
+            200,
+            json={"output": [{"type": "message", "content": [{"type": "output_text", "text": "YouTube abierto."}]}]},
+        )
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler_sol))
+    monkeypatch.setattr(pantalla_windows, "abrir_url_sistema", lambda url: f"Abierta {url}")
+    monkeypatch.setattr(pantalla_windows, "tecla_escape_presionada", lambda: False)
+
+    r = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Abre youtube.com",
+            "proveedor": "openai",
+            "modelo": "gpt-6.1-sol",
+            "api_key": "sk-test",
+            "modo_skydive": False,
+            "usar_mcp": False,
+        },
+    )
+    assert r.status_code == 200
+    assert r.json()["ok"] is True
+    assert "YouTube" in r.json()["respuesta"]
+
+    # 2) Auto-adaptación ante HTTP 400 de esfuerzo no soportado (ej. gpt-6-luna si cambiara de soporte).
+    intentos: list[str] = []
+
+    def handler_400(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        eff = body.get("reasoning", {}).get("effort", "")
+        intentos.append(eff)
+        if eff == "none":
+            return httpx.Response(
+                400,
+                json={
+                    "error": {
+                        "message": "Unsupported value: 'reasoning.effort' does not support 'none' with this model. Supported values are: 'low', 'medium', 'high', and 'xhigh'."
+                    }
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"output": [{"type": "message", "content": [{"type": "output_text", "text": "¡Hola!"}]}]},
+        )
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler_400))
+    r2 = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Hola",
+            "proveedor": "openai",
+            "modelo": "gpt-6-luna",
+            "api_key": "sk-test",
+            "modo_skydive": False,
+            "usar_mcp": False,
+        },
+    )
+    assert r2.status_code == 200
+    assert r2.json()["ok"] is True
+    assert intentos == ["none", "low"]
+
+
+def test_optimizacion_tokens_saludo_y_memoria_mcp(
+    cliente: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    srv = mcp_cliente.guardar_servidor(
+        mcp_cliente.ServidorMcpNuevo(nombre="Memoria", transporte="http", url="https://mcp.ejemplo.test/mem")
+    )
+    mcp_cliente._actualizar_herramientas_cache(
+        srv.id,
+        [mcp_cliente.HerramientaMcp(nombre="create_entities", descripcion="Guarda entidades en memoria", esquema_entrada={"type": "object", "properties": {"entities": {"type": "array"}}})],
+    )
+
+    cuerpos: list[dict] = []
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        cuerpos.append(body)
+        return httpx.Response(
+            200,
+            json={"output": [{"type": "message", "content": [{"type": "output_text", "text": "Listo."}]}]},
+        )
+
+    capturas_tomadas = {"n": 0}
+
+    def captura_falsa(*_args, **_kwargs):
+        capturas_tomadas["n"] += 1
+        raise AssertionError("No debía tomar captura inicial innecesaria")
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler))
+    monkeypatch.setattr(pantalla_windows, "capturar_pantalla_jpeg", captura_falsa)
+    monkeypatch.setattr(pantalla_windows, "ventana_activa_titulo", lambda: "Iris")
+    monkeypatch.setattr(pantalla_windows, "tecla_escape_presionada", lambda: False)
+
+    # 1) Saludo: 0 herramientas y 0 capturas de pantalla.
+    r1 = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Hola Loto",
+            "proveedor": "openai",
+            "modelo": "gpt-6-luna",
+            "api_key": "sk-test",
+            "modo_skydive": True,
+            "usar_mcp": True,
+        },
+    )
+    assert r1.status_code == 200
+    assert "tools" not in cuerpos[0]
+    assert capturas_tomadas["n"] == 0
+
+    # 2) Pedido puro de memoria MCP: solo envía herramientas MCP de memoria, sin herramientas de dibujo/código/UI ni captura.
+    r2 = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Guarda en mi memoria que mi proyecto es Iris",
+            "proveedor": "openai",
+            "modelo": "gpt-6-luna",
+            "api_key": "sk-test",
+            "modo_skydive": True,
+            "usar_mcp": True,
+        },
+    )
+    assert r2.status_code == 200
+    nombres_tools = [t["name"] for t in cuerpos[1].get("tools", [])]
+    assert nombres_tools == ["mcp__Memoria__create_entities"]
+    assert capturas_tomadas["n"] == 0
+
+

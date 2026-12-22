@@ -41,7 +41,7 @@ import {
   leerConfigStt,
 } from "../lib/sttConfig";
 import { iniciarEscuchaVosk, type SesionVosk } from "../lib/voskVoz";
-import { configurarVozSalida, estaHablandoSistema, hablar } from "../speech/speak";
+import { configurarVozSalida, detenerVoz, estaHablandoSistema, hablar } from "../speech/speak";
 import { useAppState } from "./AppState";
 
 export type FasePulso = "inactivo" | "escuchando" | "procesando" | "confirmar" | "error";
@@ -548,6 +548,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   );
 
   const pararEjecucion = useCallback(async () => {
+    detenerVoz();
     setConfirmacion(null);
     try {
       if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
@@ -579,6 +580,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const desactivarPulso = useCallback(() => {
+    detenerVoz();
     sesionVoskRef.current?.detener();
     sesionVoskRef.current = null;
     contextoRef.current = [];
@@ -751,6 +753,11 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   // Escucha del atajo global de Windows (Tauri) + fallback en navegador + Esc de emergencia (ejecución y dictado).
   useEffect(() => {
     const manejarEscapeLoto = () => {
+      let cortoAlgo = false;
+      if (estaHablandoSistema()) {
+        detenerVoz();
+        cortoAlgo = true;
+      }
       if (ejecutandoRef.current) {
         void pararEjecucion();
         return true;
@@ -758,7 +765,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       if (activoRef.current && cancelarDictadoRef.current?.()) {
         return true;
       }
-      return false;
+      return cortoAlgo;
     };
 
     const alTecla = (e: KeyboardEvent) => {

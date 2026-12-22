@@ -393,5 +393,13 @@ export function detenerVoz(): void {
   ticket += 1;
   liberarAudio();
   if (vozDisponible()) window.speechSynthesis.cancel();
-  finalizarProteccionEco();
+  if (temporizadorSeguridadHabla !== null) {
+    globalThis.clearTimeout(temporizadorSeguridadHabla);
+    temporizadorSeguridadHabla = null;
+  }
+  const estabaActivo = hablandoActivo;
+  hablandoActivo = false;
+  // Ventana breve tras cancelar manualmente con Esc para volver a hablar casi de inmediato.
+  silencioPostHablaHasta = Date.now() + 250;
+  if (estabaActivo) emitirEstadoHabla(false);
 }

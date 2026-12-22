@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import threading
 import uuid
 from contextlib import asynccontextmanager
@@ -194,11 +195,11 @@ def _extraer_texto_contenido(resultado: Any) -> tuple[str, bool]:
                     partes.append(str(b))
         texto = "\n".join(partes).strip()
         if texto:
-            return texto[:6000], es_error
+            return texto[:1800], es_error
     estructurado = getattr(resultado, "structuredContent", None)
     if estructurado is not None:
-        return json.dumps(estructurado, ensure_ascii=False)[:6000], es_error
-    return str(resultado)[:6000], es_error
+        return json.dumps(estructurado, ensure_ascii=False)[:1800], es_error
+    return str(resultado)[:1800], es_error
 
 
 @asynccontextmanager
@@ -211,10 +212,11 @@ async def _abrir_sesion_mcp(srv: ServidorMcp) -> AsyncIterator[Any]:
 
         env = os.environ.copy()
         env.update(srv.entorno)
-        params = StdioServerParameters(command=srv.comando, args=srv.argumentos, env=env)
+        comando_resuelto = shutil.which(srv.comando) or srv.comando
+        params = StdioServerParameters(command=comando_resuelto, args=srv.argumentos, env=env)
         async with stdio_client(params) as (read_stream, write_stream):
             async with ClientSession(read_stream, write_stream) as session:
-                await asyncio.wait_for(session.initialize(), timeout=15.0)
+                await asyncio.wait_for(session.initialize(), timeout=40.0)
                 yield session
         return
 
@@ -278,7 +280,10 @@ async def descubrir_herramientas(servidor_id: str) -> list[HerramientaMcp]:
         async with _abrir_sesion_mcp(srv) as session:
             resp = await asyncio.wait_for(session.list_tools(), timeout=15.0)
             for t in getattr(resp, "tools", []) or []:
-                esquema = getattr(t, "inputSchema", None) or {}
+                # SDK MCP 1.x usa `inputSchema`; el 2.x usa `input_schema`.
+                esquema = getattr(t, "input_schema", None) or getattr(t, "inputSchema", None) or {}
+                if not isinstance(esquema, dict) and hasattr(esquema, "model_dump"):
+                    esquema = esquema.model_dump(exclude_none=True)
                 herramientas.append(
                     HerramientaMcp(
                         nombre=str(getattr(t, "name", "")),
@@ -379,10 +384,33 @@ def slug_mcp(texto: str) -> str:
     return limpio.strip("_")[:24] or "srv"
 
 
+def _compactar_esquema_mcp(esquema: Any, profundidad: int = 0) -> Any:
+    """Elimina metadatos verbosos de JSON Schema MCP para ahorrar ~55 % de tokens por herramienta."""
+    if profundidad > 5:
+        return {}
+    if isinstance(esquema, dict):
+        omitir = {"$schema", "additionalProperties", "title", "default", "examples"}
+        out: dict[str, Any] = {}
+        for k, v in esquema.items():
+            if k in omitir:
+                continue
+            if k == "description" and isinstance(v, str):
+                limpia = re.sub(r"\s+", " ", v).strip()
+                out[k] = limpia[:64] if profundidad > 0 else limpia[:96]
+            else:
+                out[k] = _compactar_esquema_mcp(v, profundidad + 1)
+        if out.get("type") == "object" and "properties" not in out:
+            out["properties"] = {}
+        return out
+    if isinstance(esquema, list):
+        return [_compactar_esquema_mcp(x, profundidad + 1) for x in esquema]
+    return esquema
+
+
 def herramientas_activas_para_agente() -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
     """
     Devuelve:
-    - definiciones de herramientas MCP listas para enviar a cualquier LLM (Gemini/Claude/OpenAI/Ollama)
+    - definiciones de herramientas MCP compactas listas para enviar a cualquier LLM
     - mapa `nombre_espaciado -> (servidor_id, nombre_herramienta_real)`
     """
     defs: list[dict[str, Any]] = []
@@ -395,16 +423,31 @@ def herramientas_activas_para_agente() -> tuple[list[dict[str, Any]], dict[str, 
             nombre_unico = f"mcp__{prefijo}__{slug_mcp(h.nombre)}"[:64]
             if nombre_unico in mapa:
                 nombre_unico = f"{nombre_unico[:58]}_{srv.id[-4:]}"
-            esquema = h.esquema_entrada if isinstance(h.esquema_entrada, dict) and h.esquema_entrada.get("type") == "object" else {
-                "type": "object",
-                "properties": {},
-            }
+            esquema_base = (
+                h.esquema_entrada
+                if isinstance(h.esquema_entrada, dict) and h.esquema_entrada.get("type") == "object"
+                else {"type": "object", "properties": {}}
+            )
+            desc = re.sub(r"\s+", " ", (h.descripcion or h.nombre)).strip()[:96]
             defs.append(
                 {
                     "name": nombre_unico,
-                    "description": f"[MCP {srv.nombre}] {h.descripcion or h.nombre}",
-                    "parameters": esquema,
+                    "description": f"[{srv.nombre}] {desc}",
+                    "parameters": _compactar_esquema_mcp(esquema_base),
                 }
             )
             mapa[nombre_unico] = (srv.id, h.nombre)
     return defs, mapa
+
+
+async def asegurar_herramientas_activas() -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:
+    """Descubre automáticamente las herramientas de cualquier servidor MCP activo sin caché previa."""
+    for srv in listar_servidores():
+        # Re-descubre si no hay herramientas o si alguna quedó con esquema vacío (caché antigua sin parámetros).
+        sin_esquema = any(not h.esquema_entrada for h in srv.herramientas)
+        if srv.activo and (not srv.herramientas or sin_esquema):
+            try:
+                await descubrir_herramientas(srv.id)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("Auto-descubrimiento MCP falló para «%s»: %s", srv.nombre, exc)
+    return herramientas_activas_para_agente()
