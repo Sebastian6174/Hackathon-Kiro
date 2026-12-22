@@ -391,6 +391,11 @@ export function Traducir() {
               onClick={alternarCaptura}
               disabled={!capturando && !captura.listo}
               aria-pressed={capturando}
+              aria-label={
+                capturando
+                  ? "Detener captura de señas y formar frase"
+                  : "Iniciar captura de señas frente a la cámara"
+              }
               title={!capturando && !captura.listo ? "Activa la cámara y espera a que cargue el modelo" : undefined}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
@@ -606,6 +611,7 @@ export function Traducir() {
               aria-haspopup="listbox"
               aria-expanded={menuLuzAbierto}
               aria-controls={idListaLuz}
+              aria-label={`Perfil de iluminación de cámara: ${presetActualNombre}. Pulsa para cambiar.`}
               onClick={alternarMenuLuz}
             >
               <Icon nombre="sol" tamano={15} />

@@ -250,12 +250,26 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     void configurarAtajoPulsoWindows(config.atajoTecla);
   }, [config.atajoTecla]);
 
-  // Sincroniza la píldora flotante nativa TopMost en Windows cuando cambia el estado de Loto.
+  // Sincroniza la píldora flotante nativa TopMost en Windows cuando cambia el estado o visibilidad de la barra.
   useEffect(() => {
     if (!esAppEscritorio()) return;
-    const mostrar = activo || ejecutando;
-    void actualizarPildoraPulsoWindows(mostrar, mostrar ? fase : "inactivo", detalleFase, textoUsuario);
-  }, [activo, ejecutando, fase, detalleFase, textoUsuario]);
+    const mostrar = (activo || ejecutando) && config.mostrarBarraFlotante;
+    void actualizarPildoraPulsoWindows(
+      mostrar,
+      mostrar ? fase : "inactivo",
+      detalleFase,
+      textoUsuario,
+      config.barraFlotanteMinimizada,
+    );
+  }, [
+    activo,
+    ejecutando,
+    fase,
+    detalleFase,
+    textoUsuario,
+    config.mostrarBarraFlotante,
+    config.barraFlotanteMinimizada,
+  ]);
 
   const enviarOrden = useCallback(
     (ordenTexto: string) => {
@@ -650,6 +664,16 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
           if (eventosHk.includes("parar_loto") && ejecutandoRef.current) {
             void pararEjecucion();
           }
+          if (eventosHk.includes("minimizar_barra_loto")) {
+            actualizarConfig({ barraFlotanteMinimizada: true });
+          }
+          if (eventosHk.includes("expandir_barra_loto")) {
+            actualizarConfig({ mostrarBarraFlotante: true, barraFlotanteMinimizada: false });
+          }
+          if (eventosHk.includes("ocultar_barra_loto")) {
+            actualizarConfig({ mostrarBarraFlotante: false });
+            avisar("Barra superior oculta. Loto sigue activo; puedes volver a mostrarla desde Loto.");
+          }
         });
       }, 140);
     }
@@ -658,7 +682,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("keydown", alTecla);
       if (intervalo !== undefined) window.clearInterval(intervalo);
     };
-  }, [alternarPulso, pararEjecucion]);
+  }, [alternarPulso, pararEjecucion, actualizarConfig, avisar]);
 
   useEffect(() => {
     return () => {

@@ -623,7 +623,7 @@ export function Ajustes() {
         id: "arranque",
         tab: "general",
         tabNombre: "General",
-        palabras: "inicio arranque encender windows prender pc loto siempre prendido automatico abrir pasos maximo limite",
+        palabras: "inicio arranque encender windows prender pc loto siempre prendido automatico abrir",
         contenido: (
           <section className={estilos.tarjeta}>
             <div className={estilos.tarjetaCabecera}>
@@ -675,29 +675,6 @@ export function Ajustes() {
                   }}
                   etiqueta="Mantener Loto siempre encendido al abrir Iris"
                 />
-              </div>
-
-              <div className={estilos.filaInterna}>
-                <div className={estilos.hotkeyTextos}>
-                  <span className={estilos.hotkeyEtiqueta}>Límite de pasos por tarea en Loto</span>
-                  <span className={estilos.hotkeyDesc}>
-                    Controla cuántas acciones seguidas puede encadenar Loto antes de detenerse.
-                  </span>
-                </div>
-                <div className={estilos.controlCompacto}>
-                  <SelectIris
-                    compacto
-                    ariaLabel="Límite de pasos por tarea en Loto"
-                    valor={String(configLoto.maxPasos)}
-                    opciones={[4, 6, 8, 12, 16, 20, 30].map((n) => ({
-                      valor: String(n),
-                      etiqueta: n === 8 ? "8 (recomendado)" : `${n} pasos`,
-                    }))}
-                    onChange={(v) =>
-                      actualizarLoto({ maxPasos: Math.max(1, Math.min(30, Number(v) || 8)) })
-                    }
-                  />
-                </div>
               </div>
 
               <div className={estilos.filaInterna}>

@@ -11,7 +11,6 @@ import { CATALOGO_MODELOS_RESPALDO } from "../lib/agenteConfig";
 import { listarFlujosGuardados } from "../lib/flujosGuardados";
 import { useAppState } from "../state/AppState";
 import { usePulso } from "../state/PulsoContext";
-import { PulsoPildora } from "./PulsoHud";
 import estilos from "./Agente.module.css";
 
 const ATAJOS_PULSO = [
@@ -40,9 +39,7 @@ export function Agente() {
     recargarProveedores,
     tieneClaveConfigurada,
     activo,
-    fase,
     detalleFase,
-    textoUsuario,
     ejecutando,
     confirmacion,
     ultimoError,
@@ -132,7 +129,7 @@ export function Agente() {
         {/* ---------- Tarjeta principal: activar Loto, pantalla, voz y tecla global ---------- */}
         <section className={[estilos.tarjetaPulso, activo ? estilos.tarjetaPulsoActiva : ""].join(" ")}>
           <div className={estilos.pulsoCabecera}>
-            <div className={estilos.pulsoEstadoInfo}>
+            <div className={estilos.pulsoEstadoInfo} aria-live="polite">
               <span className="rotulo">Estado de Loto</span>
               <h2 className={estilos.pulsoTitulo}>
                 {ejecutando
@@ -150,11 +147,51 @@ export function Agente() {
 
             <div className={estilos.pulsoAcciones}>
               {activo || ejecutando ? (
-                <PulsoPildora fase={fase} detalle={detalleFase} textoUsuario={textoUsuario} onClick={alternarPulso} />
+                config.mostrarBarraFlotante ? (
+                  <div className={estilos.controlesBarra}>
+                    <button
+                      type="button"
+                      className={estilos.botonBarraSecundario}
+                      onClick={() =>
+                        actualizarConfig({
+                          barraFlotanteMinimizada: !config.barraFlotanteMinimizada,
+                        })
+                      }
+                    >
+                      {config.barraFlotanteMinimizada ? "Expandir barra" : "Minimizar barra"}
+                    </button>
+                    <button
+                      type="button"
+                      className={estilos.botonBarraSecundario}
+                      onClick={() => actualizarConfig({ mostrarBarraFlotante: false })}
+                    >
+                      Ocultar barra
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className={estilos.botonBarraSecundario}
+                    onClick={() =>
+                      actualizarConfig({
+                        mostrarBarraFlotante: true,
+                        barraFlotanteMinimizada: false,
+                      })
+                    }
+                  >
+                    Mostrar barra superior
+                  </button>
+                )
               ) : null}
               <button
                 type="button"
                 className={[estilos.botonPulso, activo ? estilos.botonPulsoActivo : ""].join(" ")}
+                aria-pressed={activo}
+                aria-label={
+                  activo
+                    ? "Desactivar Loto: detiene la escucha de voz y lectura de pantalla"
+                    : "Activar Loto: comienza a escuchar tus órdenes por voz y pantalla"
+                }
                 onClick={alternarPulso}
               >
                 {activo ? "Desactivar Loto" : "Activar Loto"}
@@ -227,9 +264,16 @@ export function Agente() {
               value={ordenManual}
               onChange={(e) => setOrdenManual(e.target.value)}
               placeholder="Escribe una orden o el nombre de uno de tus Flujos y pulsa Enter…"
+              aria-label="Escribir orden para Loto o nombre de un flujo guardado"
               disabled={ejecutando}
             />
-            <Boton variante="acento" compacto type="submit" disabled={!ordenManual.trim() || ejecutando}>
+            <Boton
+              variante="acento"
+              compacto
+              type="submit"
+              aria-label="Enviar orden a Loto"
+              disabled={!ordenManual.trim() || ejecutando}
+            >
               Enviar
             </Boton>
           </form>
@@ -395,6 +439,20 @@ export function Agente() {
               />
               <span>Usar conexiones MCP</span>
             </label>
+            <label className={estilos.toggleItem}>
+              <Interruptor
+                activo={config.mostrarBarraFlotante}
+                onChange={(v) =>
+                  actualizarConfig({
+                    mostrarBarraFlotante: v,
+                    ...(v ? { barraFlotanteMinimizada: false } : {}),
+                  })
+                }
+                etiqueta="Mostrar barra flotante superior"
+                tono="sobrio"
+              />
+              <span>Barra superior</span>
+            </label>
 
             <div className={estilos.pasosControl}>
               <span className={estilos.pasosEtiqueta}>
@@ -403,11 +461,12 @@ export function Agente() {
                   <button
                     type="button"
                     className={estilos.botonInfo}
-                    aria-label="¿Qué es el máximo de pasos?"
+                    aria-label="Información sobre máximo de pasos"
+                    aria-describedby="tooltip-max-pasos"
                   >
                     <Icon nombre="info" tamano={14} />
                   </button>
-                  <span role="tooltip" className={estilos.tooltipCaja}>
+                  <span id="tooltip-max-pasos" role="tooltip" className={estilos.tooltipCaja}>
                     <strong>Acciones seguidas por orden</strong>
                     <span>
                       Cantidad máxima de acciones (abrir apps, hacer clic, escribir o consultar) que Loto puede encadenar en una misma tarea antes de detenerse.

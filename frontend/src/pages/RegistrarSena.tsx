@@ -321,6 +321,11 @@ export function RegistrarSena() {
                   className={[estilos.botonGrabar, grabandoVoz ? estilos.botonGrabarActivo : ""].join(" ")}
                   onClick={alternarGrabacionVoz}
                   aria-pressed={grabandoVoz}
+                  aria-label={
+                    grabandoVoz
+                      ? "Detener grabación del comando de voz"
+                      : "Grabar comando de voz por micrófono"
+                  }
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.97 }}
                 >
@@ -410,6 +415,13 @@ export function RegistrarSena() {
                   onClick={alternarGrabacion}
                   disabled={completas || (!grabando && !captura.listo)}
                   aria-pressed={grabando}
+                  aria-label={
+                    completas
+                      ? "Cinco muestras grabadas listas para guardar"
+                      : grabando
+                        ? `Detener grabación de la muestra ${muestraActual}`
+                        : `Grabar muestra ${muestraActual} de ${MUESTRAS_TOTALES}`
+                  }
                   whileHover={completas ? undefined : { scale: 1.02 }}
                   whileTap={completas ? undefined : { scale: 0.97 }}
                 >

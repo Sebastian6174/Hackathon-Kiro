@@ -11,27 +11,63 @@ interface ItemMenu {
   ruta: string;
   nombre: string;
   icono: NombreIcono;
+  descripcion: string;
 }
 
-const GRUPOS: { rotulo: string; items: ItemMenu[] }[] = [
+const GRUPOS: { id: string; rotulo: string; items: ItemMenu[] }[] = [
   {
+    id: "grupo-senas",
     rotulo: "Señas",
     items: [
-      { ruta: "/registrar", nombre: "Registrar seña", icono: "registrar" },
-      { ruta: "/biblioteca", nombre: "Biblioteca", icono: "biblioteca" },
+      {
+        ruta: "/registrar",
+        nombre: "Registrar seña",
+        icono: "registrar",
+        descripcion: "Registrar seña: grabar nuevas señas, gestos de atajo o comandos de voz",
+      },
+      {
+        ruta: "/biblioteca",
+        nombre: "Biblioteca",
+        icono: "biblioteca",
+        descripcion: "Biblioteca: ver, oír y administrar tus señas, gestos y comandos de voz",
+      },
     ],
   },
   {
+    id: "grupo-automatizacion",
     rotulo: "Automatización",
     items: [
-      { ruta: "/agente", nombre: "Loto", icono: "loto" },
-      { ruta: "/atajos", nombre: "Atajos con gestos", icono: "rayo" },
-      { ruta: "/flujos", nombre: "Flujos", icono: "flujos" },
+      {
+        ruta: "/agente",
+        nombre: "Loto",
+        icono: "loto",
+        descripcion: "Loto: asistente de control por voz, pantalla y flujos",
+      },
+      {
+        ruta: "/atajos",
+        nombre: "Atajos con gestos",
+        icono: "rayo",
+        descripcion: "Atajos con gestos: automatizar acciones mediante gestos o voz sin internet",
+      },
+      {
+        ruta: "/flujos",
+        nombre: "Flujos",
+        icono: "flujos",
+        descripcion: "Flujos: editor visual para encadenar acciones y herramientas",
+      },
     ],
   },
   {
+    id: "grupo-comunicacion",
     rotulo: "Comunicación",
-    items: [{ ruta: "/traducir", nombre: "Traducir", icono: "traducir" }],
+    items: [
+      {
+        ruta: "/traducir",
+        nombre: "Traducir",
+        icono: "traducir",
+        descripcion: "Traducir: interpretar lengua de señas en vivo y en videollamadas",
+      },
+    ],
   },
 ];
 
@@ -56,6 +92,8 @@ const EnlaceMenu = memo(function EnlaceMenu({ item, ajustes }: { item: ItemMenu;
   return (
     <NavLink
       to={item.ruta}
+      aria-label={item.descripcion}
+      title={item.descripcion}
       className={({ isActive }) =>
         [estilos.item, isActive ? estilos.itemActivo : "", ajustes ? estilos.itemAjustes : ""].join(" ")
       }
@@ -71,20 +109,32 @@ const EnlaceMenu = memo(function EnlaceMenu({ item, ajustes }: { item: ItemMenu;
 function EstadoCamaraMenu() {
   const { estado, info } = useCamara();
   const nombre = estado === "activa" && info ? info.etiqueta : "Cámara";
+  const detalle = detalleCamara(estado, info?.fps ?? null);
   return (
-    <div className={estilos.camaraEstado} role="status" aria-live="polite">
+    <div
+      className={estilos.camaraEstado}
+      role="status"
+      aria-live="polite"
+      aria-label={`Estado de cámara ${nombre}: ${detalle}`}
+    >
       <p className={estilos.camaraNombre} title={nombre}>
         {nombre}
       </p>
-      <p className={estilos.camaraDetalle}>{detalleCamara(estado, info?.fps ?? null)}</p>
+      <p className={estilos.camaraDetalle}>{detalle}</p>
     </div>
   );
 }
 
 export const MenuLateral = memo(function MenuLateral() {
   return (
-    <nav className={estilos.menu} aria-label="Menú principal">
-      <NavLink to="/inicio" className={estilos.marca} style={{ textDecoration: "none" }}>
+    <nav className={estilos.menu} aria-label="Menú principal de Iris">
+      <NavLink
+        to="/inicio"
+        className={estilos.marca}
+        style={{ textDecoration: "none" }}
+        aria-label="Iris, ir a la página de inicio"
+        title="Ir a Inicio"
+      >
         <span style={{ display: "flex" }}>
           <LogoIris tamano={28} />
         </span>
@@ -92,12 +142,21 @@ export const MenuLateral = memo(function MenuLateral() {
       </NavLink>
 
       <div className={estilos.grupo}>
-        <EnlaceMenu item={{ ruta: "/inicio", nombre: "Inicio", icono: "inicio" }} />
+        <EnlaceMenu
+          item={{
+            ruta: "/inicio",
+            nombre: "Inicio",
+            icono: "inicio",
+            descripcion: "Inicio: página de bienvenida y resumen general de Iris",
+          }}
+        />
       </div>
 
       {GRUPOS.map((grupo) => (
-        <div key={grupo.rotulo} className={estilos.grupo}>
-          <p className={["rotulo", estilos.rotuloGrupo].join(" ")}>{grupo.rotulo}</p>
+        <div key={grupo.id} className={estilos.grupo} role="group" aria-labelledby={grupo.id}>
+          <p id={grupo.id} className={["rotulo", estilos.rotuloGrupo].join(" ")}>
+            {grupo.rotulo}
+          </p>
           {grupo.items.map((item) => (
             <EnlaceMenu key={item.ruta} item={item} />
           ))}
@@ -108,7 +167,15 @@ export const MenuLateral = memo(function MenuLateral() {
 
       <EstadoCamaraMenu />
 
-      <EnlaceMenu item={{ ruta: "/ajustes", nombre: "Ajustes", icono: "ajustes" }} ajustes />
+      <EnlaceMenu
+        item={{
+          ruta: "/ajustes",
+          nombre: "Ajustes",
+          icono: "ajustes",
+          descripcion: "Ajustes: preferencias generales, claves API, voz, cámara y conexiones MCP",
+        }}
+        ajustes
+      />
     </nav>
   );
 });

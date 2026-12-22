@@ -14,6 +14,7 @@ interface BotonProps {
   type?: "button" | "submit";
   title?: string;
   ariaLabel?: string;
+  "aria-label"?: string;
   onClick?: () => void;
   children: ReactNode;
 }
@@ -26,6 +27,7 @@ export function Boton({
   type = "button",
   title,
   ariaLabel,
+  "aria-label": ariaLabelProp,
   onClick,
   children,
 }: BotonProps) {
@@ -36,7 +38,7 @@ export function Boton({
       className={clases}
       disabled={disabled}
       title={title}
-      aria-label={ariaLabel}
+      aria-label={ariaLabelProp ?? ariaLabel}
       onClick={onClick}
       whileHover={disabled ? undefined : { y: -1.5 }}
       whileTap={disabled ? undefined : { scale: 0.96 }}

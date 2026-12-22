@@ -19,15 +19,19 @@ import { RegistrarSena } from "./pages/RegistrarSena";
 import { Traducir } from "./pages/Traducir";
 
 function PildoraPulsoWeb() {
-  const { activo, ejecutando, fase, detalleFase, textoUsuario, desactivarPulso } = usePulso();
-  if (esAppEscritorio() || (!activo && !ejecutando)) return null;
+  const { config, actualizarConfig, activo, ejecutando, fase, detalleFase, textoUsuario, desactivarPulso } = usePulso();
+  if (esAppEscritorio() || (!activo && !ejecutando) || !config.mostrarBarraFlotante) return null;
   return (
     <PulsoPildora
       fase={fase}
       detalle={detalleFase}
       textoUsuario={textoUsuario}
       flotanteWeb
+      minimizada={config.barraFlotanteMinimizada}
       onClick={desactivarPulso}
+      onMinimizar={() => actualizarConfig({ barraFlotanteMinimizada: true })}
+      onExpandir={() => actualizarConfig({ barraFlotanteMinimizada: false })}
+      onOcultar={() => actualizarConfig({ mostrarBarraFlotante: false })}
     />
   );
 }

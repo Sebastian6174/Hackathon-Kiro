@@ -350,6 +350,7 @@ export async function actualizarPildoraPulsoWindows(
   estado: "escuchando" | "procesando" | "confirmar" | "error" | "inactivo",
   detalle: string,
   textoUsuario = "",
+  minimizada = false,
 ): Promise<void> {
   const invoke = obtenerInvoke();
   if (!invoke) return;
@@ -358,6 +359,7 @@ export async function actualizarPildoraPulsoWindows(
     estado,
     detalle,
     textoUsuario,
+    minimizada,
   }).catch(() => undefined);
 }
 

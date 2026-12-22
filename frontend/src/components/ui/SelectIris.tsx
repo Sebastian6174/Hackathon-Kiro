@@ -102,7 +102,8 @@ export function SelectIris({
         aria-haspopup="listbox"
         aria-expanded={abierto}
         aria-controls={idLista}
-        aria-label={ariaLabel}
+        aria-activedescendant={abierto && indiceActivo >= 0 ? `${idLista}-op-${indiceActivo}` : undefined}
+        aria-label={ariaLabel ? `${ariaLabel}: ${opcionActual?.etiqueta ?? ""}` : undefined}
         onClick={alternar}
       >
         <span className={estilos.valorTexto}>{opcionActual?.etiqueta ?? ""}</span>
@@ -129,7 +130,12 @@ export function SelectIris({
               const seleccionada = op.valor === valor;
               const enfocada = idx === indiceActivo;
               return (
-                <li key={op.valor} role="option" aria-selected={seleccionada}>
+                <li
+                  key={op.valor}
+                  id={`${idLista}-op-${idx}`}
+                  role="option"
+                  aria-selected={seleccionada}
+                >
                   <button
                     type="button"
                     className={[

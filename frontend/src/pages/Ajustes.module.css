@@ -126,37 +126,41 @@
 .filasInternas {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 .filaInterna {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--color-bg);
-  border: 1px solid var(--color-line);
+  gap: 20px;
+  padding: 15px 2px;
+  border-bottom: 1px solid var(--color-line);
 }
-.controlCompacto {
-  width: 164px;
-  flex-shrink: 0;
+.filaInterna:first-child {
+  padding-top: 6px;
+}
+.filaInterna:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 
 /* ---------- Claves API ---------- */
 .listaClaves {
   display: flex;
   flex-direction: column;
-  gap: 12px;
 }
 .claveCard {
-  padding: 14px 16px;
-  border-radius: 13px;
-  background: var(--color-bg);
-  border: 1px solid var(--color-line);
+  padding: 16px 2px;
+  border-bottom: 1px solid var(--color-line);
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+.claveCard:first-child {
+  padding-top: 6px;
+}
+.claveCard:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 .claveTop {
   display: flex;
@@ -351,17 +355,21 @@
 .hotkeysLista {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 .hotkeyFila {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  gap: 20px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--color-line);
+}
+.hotkeyFila:first-child {
+  padding-top: 6px;
+}
+.hotkeyFila:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 .hotkeyTextos {
   display: flex;
@@ -524,17 +532,18 @@
 .virtualOpciones {
   display: flex;
   flex-direction: column;
-  gap: 10px;
 }
 .virtualOpcion {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  gap: 20px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--color-line);
+}
+.virtualOpcion:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
 }
 .virtualAcciones {
   display: flex;

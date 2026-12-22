@@ -289,6 +289,11 @@ export function Biblioteca() {
                       type="button"
                       className={clases}
                       aria-pressed={activo}
+                      aria-label={
+                        m.tipo === "atajo"
+                          ? `Gesto de atajo ${m.glosa}: ${m.subtitulo}`
+                          : `Seña ${m.glosa}, categoría ${m.subtitulo}. Pulsa para ver la pose en maniquí.`
+                      }
                       onClick={() => setSeleccionado((prev) => (prev === m.id ? null : m.id))}
                     >
                       <Icon nombre={m.tipo === "atajo" ? "rayo" : "mano"} tamano={40} />
@@ -341,6 +346,11 @@ export function Biblioteca() {
                       type="button"
                       className={[estilos.mosaico, sonando ? estilos.mosaicoActivo : ""].join(" ")}
                       aria-pressed={sonando}
+                      aria-label={
+                        sonando
+                          ? `Detener reproducción del comando de voz ${cmd.nombre}`
+                          : `Comando de voz ${cmd.nombre}, frase ${cmd.frase}. Pulsa para oír.`
+                      }
                       onClick={() => alternarOirVoz(cmd)}
                       title={sonando ? "Detener reproducción" : "Clic para oír el comando de voz"}
                     >

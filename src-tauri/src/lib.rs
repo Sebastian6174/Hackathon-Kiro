@@ -1652,6 +1652,15 @@ mod hotkeys_windows {
         }
     }
 
+    pub fn encolar_evento_pulso(ev: &str) {
+        if let Ok(mut guard) = cola_pulso().lock() {
+            guard.push_back(ev.to_string());
+            while guard.len() > 16 {
+                guard.pop_front();
+            }
+        }
+    }
+
     pub fn drenar_eventos_pulso() -> Vec<String> {
         let mut salida: Vec<String> = if let Ok(mut guard) = cola_pulso().lock() {
             guard.drain(..).collect()
@@ -1703,6 +1712,7 @@ fn configurar_atajo_pulso_windows(pulso: String) -> Result<(), String> {
 #[cfg(target_os = "windows")]
 const SCRIPT_PILDORA_LOTO: &str = r#"
 [Console]::InputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
@@ -1722,9 +1732,12 @@ public class LotoPillForm : Form {
     public string Estado = "escuchando";
     public string Detalle = "Escuchando voz...";
     public string TextoUsuario = "";
+    public bool Minimizada = false;
     private double fase = 0.0;
     private readonly float escala;
     private readonly System.Windows.Forms.Timer anim;
+    private bool mouseEncima = false;
+    private int hoverBtn = 0; // 0: ninguno, 1: minimizar, 2: ocultar, 3: expandir
 
     protected override bool ShowWithoutActivation { get { return true; } }
 
@@ -1736,11 +1749,12 @@ public class LotoPillForm : Form {
         }
     }
 
-    public LotoPillForm(string estadoInicial, string detalleInicial, string usuarioInicial) {
+    public LotoPillForm(string estadoInicial, string detalleInicial, string usuarioInicial, bool minimizadaInicial) {
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch {}
         this.Estado = string.IsNullOrWhiteSpace(estadoInicial) ? "escuchando" : estadoInicial;
         this.Detalle = string.IsNullOrWhiteSpace(detalleInicial) ? "Escuchando voz..." : detalleInicial;
         this.TextoUsuario = usuarioInicial ?? "";
+        this.Minimizada = minimizadaInicial;
         this.DoubleBuffered = true;
         this.FormBorderStyle = FormBorderStyle.None;
         this.ShowInTaskbar = false;
@@ -1751,12 +1765,7 @@ public class LotoPillForm : Form {
         using (Graphics g = this.CreateGraphics()) {
             this.escala = Math.Max(1.0f, g.DpiX / 96.0f);
         }
-        int w = (int)Math.Round(496 * this.escala);
-        int h = (int)Math.Round(58 * this.escala);
-        this.ClientSize = new Size(w, h);
-        Rectangle area = Screen.PrimaryScreen.WorkingArea;
-        this.Location = new Point(area.Left + (area.Width - w) / 2, area.Top + (int)Math.Round(12 * this.escala));
-        this.Region = CrearRegionPildora(w, h);
+        this.AplicarGeometria();
 
         this.anim = new System.Windows.Forms.Timer();
         this.anim.Interval = 42;
@@ -1779,13 +1788,14 @@ public class LotoPillForm : Form {
                         } catch {}
                         break;
                     }
-                    string[] partes = linea.Split(new char[] { '|' }, 3);
+                    string[] partes = linea.Split(new char[] { '|' }, 4);
                     string est = partes.Length > 0 ? partes[0] : "";
                     string det = partes.Length > 1 ? partes[1] : "";
                     string usr = partes.Length > 2 ? partes[2] : "";
+                    string minStr = partes.Length > 3 ? partes[3] : "";
                     try {
                         if (!this.IsDisposed && this.IsHandleCreated) {
-                            this.BeginInvoke((Action)(() => this.ActualizarEstado(est, det, usr)));
+                            this.BeginInvoke((Action)(() => this.ActualizarEstado(est, det, usr, minStr)));
                         }
                     } catch {}
                 }
@@ -1793,6 +1803,110 @@ public class LotoPillForm : Form {
         });
         lector.IsBackground = true;
         lector.Start();
+    }
+
+    private void AplicarGeometria() {
+        bool tieneUsuario = !string.IsNullOrWhiteSpace(this.TextoUsuario);
+        int baseW = this.Minimizada ? 90 : (tieneUsuario ? 456 : (this.mouseEncima ? 356 : 320));
+        int baseH = this.Minimizada ? 24 : (tieneUsuario ? 58 : 48);
+        int w = (int)Math.Round(baseW * this.escala);
+        int h = (int)Math.Round(baseH * this.escala);
+        int margenTop = this.Minimizada ? (int)Math.Round(5 * this.escala) : (int)Math.Round(12 * this.escala);
+        if (this.ClientSize.Width != w || this.ClientSize.Height != h) {
+            this.ClientSize = new Size(w, h);
+            this.Region = CrearRegionPildora(w, h);
+        }
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        this.Location = new Point(area.Left + (area.Width - w) / 2, area.Top + margenTop);
+    }
+
+    private RectangleF RectBtnMinimizar() {
+        float sz = 24 * this.escala;
+        float x = this.ClientSize.Width - 58 * this.escala;
+        float y = (this.ClientSize.Height - sz) / 2.0f;
+        return new RectangleF(x, y, sz, sz);
+    }
+
+    private RectangleF RectBtnOcultar() {
+        float sz = 24 * this.escala;
+        float x = this.ClientSize.Width - 32 * this.escala;
+        float y = (this.ClientSize.Height - sz) / 2.0f;
+        return new RectangleF(x, y, sz, sz);
+    }
+
+    private void EmitirAccion(string accion) {
+        try {
+            Console.Out.WriteLine(accion);
+            Console.Out.Flush();
+        } catch {}
+    }
+
+    protected override void OnMouseEnter(EventArgs e) {
+        base.OnMouseEnter(e);
+        if (!this.mouseEncima) {
+            this.mouseEncima = true;
+            this.AplicarGeometria();
+            this.Invalidate();
+        }
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e) {
+        base.OnMouseMove(e);
+        bool cambioHover = false;
+        if (!this.mouseEncima) {
+            this.mouseEncima = true;
+            this.AplicarGeometria();
+            cambioHover = true;
+        }
+        int nuevo = 0;
+        if (this.Minimizada) {
+            nuevo = 3;
+        } else if (this.RectBtnMinimizar().Contains(e.Location)) {
+            nuevo = 1;
+        } else if (this.RectBtnOcultar().Contains(e.Location)) {
+            nuevo = 2;
+        }
+        if (nuevo != this.hoverBtn || cambioHover) {
+            this.hoverBtn = nuevo;
+            this.Cursor = (nuevo != 0) ? Cursors.Hand : Cursors.Default;
+            this.Invalidate();
+        }
+    }
+
+    protected override void OnMouseLeave(EventArgs e) {
+        base.OnMouseLeave(e);
+        if (this.mouseEncima || this.hoverBtn != 0) {
+            this.mouseEncima = false;
+            this.hoverBtn = 0;
+            this.Cursor = Cursors.Default;
+            this.AplicarGeometria();
+            this.Invalidate();
+        }
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e) {
+        base.OnMouseDown(e);
+        if (e.Button != MouseButtons.Left) return;
+        if (this.Minimizada) {
+            this.Minimizada = false;
+            this.hoverBtn = 0;
+            this.AplicarGeometria();
+            this.Invalidate();
+            this.EmitirAccion("EXPANDIR");
+            return;
+        }
+        if (this.mouseEncima && this.RectBtnMinimizar().Contains(e.Location)) {
+            this.Minimizada = true;
+            this.mouseEncima = false;
+            this.hoverBtn = 0;
+            this.Cursor = Cursors.Default;
+            this.AplicarGeometria();
+            this.Invalidate();
+            this.EmitirAccion("MINIMIZAR");
+        } else if (this.mouseEncima && this.RectBtnOcultar().Contains(e.Location)) {
+            this.EmitirAccion("OCULTAR");
+            this.Close();
+        }
     }
 
     private static Region CrearRegionPildora(int w, int h) {
@@ -1804,10 +1918,24 @@ public class LotoPillForm : Form {
         return new Region(p);
     }
 
-    public void ActualizarEstado(string nuevoEstado, string nuevoDetalle, string nuevoUsuario) {
+    public void ActualizarEstado(string nuevoEstado, string nuevoDetalle, string nuevoUsuario, string minStr) {
+        bool teniaUsr = !string.IsNullOrWhiteSpace(this.TextoUsuario);
         if (!string.IsNullOrWhiteSpace(nuevoEstado)) this.Estado = nuevoEstado;
         if (!string.IsNullOrWhiteSpace(nuevoDetalle)) this.Detalle = nuevoDetalle;
         this.TextoUsuario = nuevoUsuario ?? "";
+        bool tieneUsrAhora = !string.IsNullOrWhiteSpace(this.TextoUsuario);
+        bool recalcular = (teniaUsr != tieneUsrAhora);
+        if (minStr == "1" || minStr == "0") {
+            bool nuevaMin = (minStr == "1");
+            if (nuevaMin != this.Minimizada) {
+                this.Minimizada = nuevaMin;
+                this.hoverBtn = 0;
+                recalcular = true;
+            }
+        }
+        if (recalcular) {
+            this.AplicarGeometria();
+        }
         this.Invalidate();
     }
 
@@ -1840,24 +1968,49 @@ public class LotoPillForm : Form {
         else if (this.Estado == "confirmar") acento = Color.FromArgb(251, 191, 36); // ambar
         else if (this.Estado == "error") acento = Color.FromArgb(248, 113, 113); // rojo error
 
-        using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 16, 18))) {
+        using (SolidBrush bg = new SolidBrush(this.hoverBtn == 3 ? Color.FromArgb(24, 28, 34) : Color.FromArgb(14, 16, 18))) {
             g.FillRectangle(bg, 0, 0, w, h);
         }
 
         using (GraphicsPath borde = new GraphicsPath()) {
-            float ins = Math.Max(1.0f, 1.2f * this.escala);
+            float ins = Math.Max(1.0f, 1.15f * this.escala);
             float d = h - ins * 2;
             borde.AddArc(ins, ins, d, d, 90, 180);
             borde.AddArc(w - d - ins, ins, d, d, 270, 180);
             borde.CloseFigure();
-            using (Pen pen = new Pen(Color.FromArgb(210, acento), Math.Max(1.6f, 1.7f * this.escala))) {
+            using (Pen pen = new Pen(Color.FromArgb(this.Minimizada ? 175 : 210, acento), Math.Max(1.4f, 1.55f * this.escala))) {
                 g.DrawPath(pen, borde);
             }
         }
 
+        float cy = h / 2.0f;
+
+        if (this.Minimizada) {
+            // Pestaña compacta: 5 mini-barras animadas + chevron hacia abajo para restaurar
+            float x0m = 16 * this.escala;
+            float bwm = Math.Max(2.0f, 2.2f * this.escala);
+            float gapm = 4.4f * this.escala;
+            using (SolidBrush br = new SolidBrush(acento)) {
+                for (int i = 0; i < 5; i++) {
+                    double amp = (this.Estado == "error" || this.Estado == "confirmar")
+                        ? 0.45
+                        : (0.25 + 0.75 * (0.5 + 0.5 * Math.Sin(this.fase + i * 0.85)));
+                    float bh = (float)((3.5 + 8.0 * amp) * this.escala);
+                    g.FillRectangle(br, x0m + i * gapm, cy - bh / 2.0f, bwm, bh);
+                }
+            }
+            float cxCh = w - 22 * this.escala;
+            using (Pen pCh = new Pen(Color.FromArgb(215, 224, 234), Math.Max(1.4f, 1.5f * this.escala))) {
+                pCh.StartCap = LineCap.Round;
+                pCh.EndCap = LineCap.Round;
+                g.DrawLine(pCh, cxCh - 4.2f * this.escala, cy - 2.0f * this.escala, cxCh, cy + 2.4f * this.escala);
+                g.DrawLine(pCh, cxCh, cy + 2.4f * this.escala, cxCh + 4.2f * this.escala, cy - 2.0f * this.escala);
+            }
+            return;
+        }
+
         // 5 barras animadas de onda
         float x0 = 20 * this.escala;
-        float cy = h / 2.0f;
         float bw = Math.Max(2.6f, 3.0f * this.escala);
         float gap = 5.8f * this.escala;
         using (SolidBrush br = new SolidBrush(acento)) {
@@ -1873,7 +2026,8 @@ public class LotoPillForm : Form {
         }
 
         float tx = x0 + 5 * gap + 10 * this.escala;
-        float maxW = Math.Max(40, w - tx - 18 * this.escala);
+        float margenDer = this.mouseEncima ? (68 * this.escala) : (18 * this.escala);
+        float maxW = Math.Max(40, w - tx - margenDer);
         bool tieneUsuario = !string.IsNullOrWhiteSpace(this.TextoUsuario);
 
         StringFormat sf = new StringFormat();
@@ -1893,7 +2047,7 @@ public class LotoPillForm : Form {
             g.DrawString(prefijo, fTit, bBlanco, tx, ty1);
 
             float dx = tx + sz.Width - 3 * this.escala;
-            RectangleF rectDet = new RectangleF(dx, ty1, Math.Max(20, w - dx - 18 * this.escala), sz.Height + 2);
+            RectangleF rectDet = new RectangleF(dx, ty1, Math.Max(20, w - dx - margenDer), sz.Height + 2);
             Brush brushDet = (this.Estado == "procesando") ? bAcento : bSuave;
             g.DrawString(this.Detalle, fDet, brushDet, rectDet, sf);
 
@@ -1904,6 +2058,36 @@ public class LotoPillForm : Form {
                 g.DrawString(textoScroll, fUsr, bSub, rectUsr, sf);
             }
         }
+
+        // Botones Minimizar (—) y Ocultar (×): solo visibles al pasar el cursor encima
+        if (this.mouseEncima) {
+            RectangleF rMin = this.RectBtnMinimizar();
+            if (this.hoverBtn == 1) {
+                using (SolidBrush bHov = new SolidBrush(Color.FromArgb(42, 255, 255, 255))) {
+                    g.FillEllipse(bHov, rMin);
+                }
+            }
+            using (Pen pMin = new Pen(this.hoverBtn == 1 ? Color.White : Color.FromArgb(168, 178, 192), Math.Max(1.4f, 1.5f * this.escala))) {
+                pMin.StartCap = LineCap.Round;
+                pMin.EndCap = LineCap.Round;
+                float my = rMin.Top + rMin.Height / 2.0f;
+                g.DrawLine(pMin, rMin.Left + 6.5f * this.escala, my, rMin.Right - 6.5f * this.escala, my);
+            }
+
+            RectangleF rCls = this.RectBtnOcultar();
+            if (this.hoverBtn == 2) {
+                using (SolidBrush bHovC = new SolidBrush(Color.FromArgb(72, 239, 68, 68))) {
+                    g.FillEllipse(bHovC, rCls);
+                }
+            }
+            using (Pen pCls = new Pen(this.hoverBtn == 2 ? Color.FromArgb(254, 202, 202) : Color.FromArgb(168, 178, 192), Math.Max(1.4f, 1.5f * this.escala))) {
+                pCls.StartCap = LineCap.Round;
+                pCls.EndCap = LineCap.Round;
+                float pad = 7.2f * this.escala;
+                g.DrawLine(pCls, rCls.Left + pad, rCls.Top + pad, rCls.Right - pad, rCls.Bottom - pad);
+                g.DrawLine(pCls, rCls.Right - pad, rCls.Top + pad, rCls.Left + pad, rCls.Bottom - pad);
+            }
+        }
     }
 }
 "@
@@ -1911,7 +2095,8 @@ public class LotoPillForm : Form {
 $estIni = if ($env:LOTO_ESTADO) { $env:LOTO_ESTADO } else { "escuchando" }
 $detIni = if ($env:LOTO_DETALLE) { $env:LOTO_DETALLE } else { "Escuchando voz..." }
 $usrIni = if ($env:LOTO_USUARIO) { $env:LOTO_USUARIO } else { "" }
-$form = New-Object LotoPillForm($estIni, $detIni, $usrIni)
+$minIni = ($env:LOTO_MINIMIZADA -eq "1")
+$form = New-Object LotoPillForm($estIni, $detIni, $usrIni, $minIni)
 [System.Windows.Forms.Application]::Run($form)
 "#;
 
@@ -1941,6 +2126,7 @@ async fn actualizar_pildora_pulso_windows(
     estado: String,
     detalle: String,
     texto_usuario: Option<String>,
+    minimizada: Option<bool>,
 ) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
@@ -1958,6 +2144,7 @@ async fn actualizar_pildora_pulso_windows(
             .replace(['\r', '\n', '|'], " ")
             .trim()
             .to_string();
+        let min_flag = if minimizada.unwrap_or(false) { "1" } else { "0" };
 
         if let Ok(mut guard) = hud_loto().lock() {
             let vivo = if let Some(hijo) = guard.as_mut() {
@@ -1969,7 +2156,7 @@ async fn actualizar_pildora_pulso_windows(
             if vivo {
                 if let Some(hijo) = guard.as_mut() {
                     if let Some(stdin) = hijo.stdin.as_mut() {
-                        let linea = format!("{est_limpio}|{det_limpio}|{usr_limpio}\n");
+                        let linea = format!("{est_limpio}|{det_limpio}|{usr_limpio}|{min_flag}\n");
                         if stdin.write_all(linea.as_bytes()).is_ok() {
                             let _ = stdin.flush();
                             return Ok(());
@@ -1983,13 +2170,14 @@ async fn actualizar_pildora_pulso_windows(
                 let _ = viejo.wait();
             }
 
-            let hijo = Command::new("powershell")
+            let mut hijo = Command::new("powershell")
                 .creation_flags(CREATE_NO_WINDOW)
                 .env("LOTO_ESTADO", &est_limpio)
                 .env("LOTO_DETALLE", &det_limpio)
                 .env("LOTO_USUARIO", &usr_limpio)
+                .env("LOTO_MINIMIZADA", min_flag)
                 .stdin(Stdio::piped())
-                .stdout(Stdio::null())
+                .stdout(Stdio::piped())
                 .stderr(Stdio::null())
                 .args([
                     "-NoProfile",
@@ -2002,13 +2190,27 @@ async fn actualizar_pildora_pulso_windows(
                 .spawn()
                 .map_err(|e| format!("No se pudo mostrar la píldora de Loto: {e}"))?;
 
+            if let Some(stdout) = hijo.stdout.take() {
+                std::thread::spawn(move || {
+                    let lector = BufReader::new(stdout);
+                    for linea in lector.lines().map_while(Result::ok) {
+                        match linea.trim() {
+                            "MINIMIZAR" => hotkeys_windows::encolar_evento_pulso("minimizar_barra_loto"),
+                            "EXPANDIR" => hotkeys_windows::encolar_evento_pulso("expandir_barra_loto"),
+                            "OCULTAR" => hotkeys_windows::encolar_evento_pulso("ocultar_barra_loto"),
+                            _ => {}
+                        }
+                    }
+                });
+            }
+
             *guard = Some(hijo);
         }
         Ok(())
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = (visible, estado, detalle, texto_usuario);
+        let _ = (visible, estado, detalle, texto_usuario, minimizada);
         Ok(())
     }
 }
