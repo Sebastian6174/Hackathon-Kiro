@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 380" fill="none" role="img" aria-label="Iris — Accesibilidad en lengua de señas, automatización y control de escritorio">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="380" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B0C0E"/>
+      <stop offset="100%" stop-color="#121418"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="220" cy="190" r="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#D7FF3F" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#D7FF3F" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dots" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#2A2D35"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="380" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="380" rx="24" fill="url(#dots)" opacity="0.55"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="378.5" rx="23.25" stroke="#24272F" stroke-width="1.5"/>
+  <circle cx="220" cy="190" r="240" fill="url(#glow)"/>
+
+  <!-- Logo Iris -->
+  <g transform="translate(115, 84) scale(3.2)">
+    <path d="M32 52C20 48 11 38 11 26C17 24 25 29 30 39" stroke="#D7FF3F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 52C44 48 53 38 53 26C47 24 39 29 34 39" stroke="#D7FF3F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M32 52C24 41 23 23 32 10C41 23 40 41 32 52Z" stroke="#D7FF3F" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="32" cy="32" r="2.6" fill="#D7FF3F"/>
+    <path d="M32 52V57" stroke="#D7FF3F" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+
+  <!-- Texto principal -->
+  <g transform="translate(380, 108)">
+    <text x="0" y="0" fill="#D7FF3F" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="13" font-weight="700" letter-spacing="3">APLICACIÓN DE ESCRITORIO · WINDOWS</text>
+    <text x="0" y="64" fill="#F5F6F8" font-family="Archivo, Inter, Segoe UI, system-ui, sans-serif" font-size="68" font-weight="800" letter-spacing="-1.5">IRIS</text>
+    <text x="0" y="106" fill="#B5BBC6" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="20" font-weight="400">
+      Traducción de lengua de señas en tiempo real, automatización por gestos y voz
+    </text>
+    <text x="0" y="134" fill="#B5BBC6" font-family="Inter, Segoe UI, system-ui, sans-serif" font-size="20" font-weight="400">
+      sin conexión, y control inteligente de escritorio con Loto.
+    </text>
+
+    <!-- Chips -->
+    <g transform="translate(0, 162)">
+      <rect x="0" y="0" width="142" height="32" rx="16" fill="#181A20" stroke="#2D313B"/>
+      <text x="71" y="21" text-anchor="middle" fill="#E5E7EB" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" font-weight="600">Señas + Meet</text>
+
+      <rect x="154" y="0" width="156" height="32" rx="16" fill="#181A20" stroke="#2D313B"/>
+      <text x="232" y="21" text-anchor="middle" fill="#E5E7EB" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" font-weight="600">Voz 100 % Offline</text>
+
+      <rect x="322" y="0" width="142" height="32" rx="16" fill="#181A20" stroke="#2D313B"/>
+      <text x="393" y="21" text-anchor="middle" fill="#E5E7EB" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" font-weight="600">Editor de Flujos</text>
+
+      <rect x="476" y="0" width="168" height="32" rx="16" fill="#1D2212" stroke="#D7FF3F" stroke-opacity="0.45"/>
+      <text x="560" y="21" text-anchor="middle" fill="#D7FF3F" font-family="Inter, Segoe UI, sans-serif" font-size="12.5" font-weight="700">Asistente Loto · MCP</text>
+    </g>
+  </g>
+</svg>

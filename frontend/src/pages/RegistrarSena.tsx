@@ -279,9 +279,9 @@ export function RegistrarSena() {
     if (captura.error) return captura.error;
     if (captura.cargando) return "Cargando el modelo de manos…";
     if (!captura.listo) return "Activa la cámara para grabar.";
-    if (grabando) return captura.manosDetectadas === 0 ? "No veo tus manos. Ponlas frente a la cámara." : "Grabando. Pulsa otra vez al terminar la seña.";
-    if (completas) return "Ya tienes las 5 muestras.";
-    return "Pulsa el botón, haz la seña y vuelve a pulsarlo al terminar.";
+    if (grabando) return captura.manosDetectadas === 0 ? "No veo tus manos. Ponlas frente a la cámara." : "Grabando… pulsa «Detener muestra» al terminar la seña.";
+    if (completas) return "Ya tienes las 5 muestras listas para guardar.";
+    return "Pulsa «Grabar muestra», haz la seña y detén al terminar.";
   })();
 
   return (
@@ -318,30 +318,27 @@ export function RegistrarSena() {
               <div className={estilos.control}>
                 <motion.button
                   type="button"
-                  className={estilos.grabar}
+                  className={[estilos.botonGrabar, grabandoVoz ? estilos.botonGrabarActivo : ""].join(" ")}
                   onClick={alternarGrabacionVoz}
                   aria-pressed={grabandoVoz}
-                  aria-label={grabandoVoz ? "Detener grabación de voz" : "Grabar comando de voz"}
-                  whileHover={{ scale: 1.06 }}
-                  whileTap={{ scale: 0.92 }}
+                  whileHover={{ scale: 1.02 }}
+                  whileTap={{ scale: 0.97 }}
                 >
                   {grabandoVoz ? (
-                    <motion.span
-                      className={estilos.grabarAnillo}
-                      animate={{ scale: [1, 1.35], opacity: [0.7, 0] }}
-                      transition={{ duration: 1, repeat: Infinity, ease: "easeOut" }}
-                    />
-                  ) : null}
-                  {grabandoVoz ? <span className={estilos.detenerVoz} /> : <Icon nombre="volumen" tamano={28} />}
+                    <span className={estilos.iconoDetener} aria-hidden="true" />
+                  ) : (
+                    <Icon nombre="microfono" tamano={16} />
+                  )}
+                  <span>{grabandoVoz ? "Detener grabación" : "Grabar voz"}</span>
                 </motion.button>
 
                 <div className={estilos.progreso}>
                   <p className={estilos.leyenda}>
                     {grabandoVoz
-                      ? "Grabando… pulsa otra vez cuando termines de decir tu comando."
+                      ? "Grabando… pulsa «Detener grabación» cuando termines de decir tu comando."
                       : audioDataUrl
                         ? "Grabación lista. Puedes probar cómo suena con «Oír comando»."
-                        : "Pulsa el botón verde, di el comando (ej.: «modo trabajo») y detén."}
+                        : "Pulsa «Grabar voz», di el comando (ej.: «modo trabajo») y detén."}
                   </p>
                   <div className={estilos.accionesVoz}>
                     {audioDataUrl || fraseVoz.trim() ? (
@@ -405,22 +402,33 @@ export function RegistrarSena() {
               <div className={estilos.control}>
                 <motion.button
                   type="button"
-                  className={estilos.grabar}
+                  className={[
+                    estilos.botonGrabar,
+                    grabando ? estilos.botonGrabarActivo : "",
+                    completas ? estilos.botonGrabarListo : "",
+                  ].join(" ")}
                   onClick={alternarGrabacion}
                   disabled={completas || (!grabando && !captura.listo)}
                   aria-pressed={grabando}
-                  aria-label={grabando ? "Terminar la muestra" : "Grabar muestra"}
-                  whileHover={completas ? undefined : { scale: 1.06 }}
-                  whileTap={completas ? undefined : { scale: 0.92 }}
+                  whileHover={completas ? undefined : { scale: 1.02 }}
+                  whileTap={completas ? undefined : { scale: 0.97 }}
                 >
-                  {grabando ? (
-                    <motion.span
-                      className={estilos.grabarAnillo}
-                      animate={{ scale: [1, 1.35], opacity: [0.7, 0] }}
-                      transition={{ duration: 1, repeat: Infinity, ease: "easeOut" }}
-                    />
-                  ) : null}
-                  <motion.span className={estilos.grabarIcono} animate={{ scale: grabando ? [1, 0.7, 1] : 1 }} transition={{ duration: 0.8, repeat: grabando ? Infinity : 0 }} />
+                  {completas ? (
+                    <>
+                      <Icon nombre="check" tamano={16} />
+                      <span>5 muestras listas</span>
+                    </>
+                  ) : grabando ? (
+                    <>
+                      <span className={estilos.iconoDetener} aria-hidden="true" />
+                      <span>Detener muestra</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={estilos.iconoGrabar} aria-hidden="true" />
+                      <span>Grabar muestra {muestraActual}</span>
+                    </>
+                  )}
                 </motion.button>
 
                 <div className={estilos.progreso}>

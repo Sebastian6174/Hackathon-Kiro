@@ -7,16 +7,22 @@ interface InterruptorProps {
   onChange: (activo: boolean) => void;
   /** Texto accesible; obligatorio porque el interruptor no lleva texto visible. */
   etiqueta: string;
+  /** «sobrio» usa un tono apagado para no competir con el botón principal de la pantalla. */
+  tono?: "acento" | "sobrio";
 }
 
-export function Interruptor({ activo, onChange, etiqueta }: InterruptorProps) {
+export function Interruptor({ activo, onChange, etiqueta, tono = "acento" }: InterruptorProps) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={activo}
       aria-label={etiqueta}
-      className={[estilos.interruptor, activo ? estilos.interruptorActivo : "", activo ? estilos.alineadoDerecha : ""].join(" ")}
+      className={[
+        estilos.interruptor,
+        activo ? (tono === "sobrio" ? estilos.interruptorSobrioActivo : estilos.interruptorActivo) : "",
+        activo ? estilos.alineadoDerecha : "",
+      ].join(" ")}
       onClick={() => onChange(!activo)}
     >
       <motion.span

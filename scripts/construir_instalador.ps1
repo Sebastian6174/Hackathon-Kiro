@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz

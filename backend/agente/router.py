@@ -91,10 +91,11 @@ async def post_ejecutar_agente(peticion: motor.PeticionAgente) -> motor.Respuest
 
 @router.websocket("/agente/sesion")
 async def ws_sesion_agente(websocket: WebSocket) -> None:
-    """Sesión interactiva en vivo: transmite capturas, pensamientos, herramientas y confirmaciones paso a paso."""
+    """Sesión interactiva en vivo: transmite capturas, pensamientos, herramientas, flujos locales y confirmaciones."""
     await websocket.accept()
     cancelado = False
     pendiente_confirm: asyncio.Future[bool] | None = None
+    pendiente_flujo: asyncio.Future[str] | None = None
 
     try:
         inicio = await websocket.receive_json()
@@ -107,7 +108,7 @@ async def ws_sesion_agente(websocket: WebSocket) -> None:
         return
 
     async def escuchar_control() -> None:
-        nonlocal cancelado, pendiente_confirm
+        nonlocal cancelado, pendiente_confirm, pendiente_flujo
         try:
             while True:
                 msg = await websocket.receive_json()
@@ -117,13 +118,20 @@ async def ws_sesion_agente(websocket: WebSocket) -> None:
                     motor.solicitar_parada_global()
                     if pendiente_confirm and not pendiente_confirm.done():
                         pendiente_confirm.set_result(False)
+                    if pendiente_flujo and not pendiente_flujo.done():
+                        pendiente_flujo.set_result("Ejecución del flujo detenida por el usuario.")
                 elif tipo == "confirmacion":
                     if pendiente_confirm and not pendiente_confirm.done():
                         pendiente_confirm.set_result(bool(msg.get("aprobar", False)))
+                elif tipo == "resultado_flujo_local":
+                    if pendiente_flujo and not pendiente_flujo.done():
+                        pendiente_flujo.set_result(str(msg.get("resumen") or "Flujo ejecutado."))
         except WebSocketDisconnect:
             cancelado = True
             if pendiente_confirm and not pendiente_confirm.done():
                 pendiente_confirm.set_result(False)
+            if pendiente_flujo and not pendiente_flujo.done():
+                pendiente_flujo.set_result("Sesión desconectada.")
         except Exception:  # noqa: BLE001
             pass
 
@@ -148,12 +156,27 @@ async def ws_sesion_agente(websocket: WebSocket) -> None:
         finally:
             pendiente_confirm = None
 
+    async def ejecutar_flujo_local(flujo_id: str, nombre: str) -> str:
+        nonlocal pendiente_flujo
+        if cancelado:
+            return "Ejecución cancelada."
+        bucle = asyncio.get_running_loop()
+        pendiente_flujo = bucle.create_future()
+        await emitir({"tipo": "ejecutar_flujo_local", "id": flujo_id, "nombre": nombre})
+        try:
+            return await asyncio.wait_for(pendiente_flujo, timeout=90.0)
+        except TimeoutError:
+            return f"El flujo «{nombre}» tardó demasiado en responder."
+        finally:
+            pendiente_flujo = None
+
     tarea_control = asyncio.create_task(escuchar_control())
     try:
         await motor.ejecutar_agente(
             peticion,
             emitir=emitir,
             pedir_confirmacion=pedir_confirmacion,
+            ejecutar_flujo_local=ejecutar_flujo_local,
             esta_cancelado=lambda: cancelado,
         )
     finally:

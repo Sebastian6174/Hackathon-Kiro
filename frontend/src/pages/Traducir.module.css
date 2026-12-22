@@ -2,68 +2,216 @@
 .pagina {
   flex: 1 1 auto;
   min-height: 100%;
-  padding: var(--content-pad-y) var(--content-pad-x);
+  padding: var(--content-pad-y) var(--content-pad-x) 48px;
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 18px;
 }
-.ajustesRapidos {
+
+/* ---------- Barra secundaria discreta: transmisión a videollamadas e iluminación ---------- */
+.barraControles {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
-  font-size: 12px;
-  padding-bottom: 2px;
+  gap: 12px 18px;
+  padding: 10px 14px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--color-line);
 }
-.pilVideollamada {
+.grupoControles {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.etiquetaGrupo {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--color-text-3);
+}
+.botonesGrupo {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.botonControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 80ms ease, border-color 80ms ease, color 80ms ease;
+}
+.botonControl:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+/* Estado activo sobrio (verde oliva apagado, sin neón radiactivo ni puntos de color). */
+.botonControlActivo {
+  background: rgba(154, 186, 86, 0.13);
+  border-color: rgba(154, 186, 86, 0.42);
+  color: #cfe0a6;
+}
+.botonControlActivo:hover {
+  background: rgba(154, 186, 86, 0.18);
+  border-color: rgba(154, 186, 86, 0.56);
+  color: #dceab9;
+}
+.iconoEstado {
+  color: #b7ce82;
+}
+
+.divisorBarra {
+  width: 1px;
+  height: 22px;
+  background: var(--color-line);
+  flex-shrink: 0;
+}
+@media (max-width: 780px) {
+  .divisorBarra {
+    display: none;
+  }
+}
+
+/* ---------- Select personalizado de iluminación ---------- */
+.selectorLuz {
+  position: relative;
+}
+.selectLuzBoton {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  min-width: 146px;
+  padding: 0 10px 0 11px;
+  border-radius: 9px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-text-2);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 80ms ease, background-color 80ms ease, color 80ms ease;
+}
+.selectLuzBoton:hover,
+.selectLuzAbierto {
+  border-color: var(--color-line-strong);
+  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+.selectLuzConFiltro {
+  background: rgba(154, 186, 86, 0.11);
+  border-color: rgba(154, 186, 86, 0.36);
+  color: #cfe0a6;
+}
+.selectLuzValor {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+}
+.selectChevron {
+  color: var(--color-text-3);
+  transition: transform 140ms ease;
+}
+.selectChevronAbierto {
+  transform: rotate(180deg);
+}
+
+.menuLuz {
+  position: absolute;
+  left: 0;
+  min-width: 248px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: 12px;
+  background: #12151b;
+  border: 1px solid #2b313e;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.menuLuzAbajo {
+  top: calc(100% + 6px);
+}
+.menuLuzArriba {
+  bottom: calc(100% + 6px);
+}
+.opcionLuz {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  color: var(--color-text-soft);
+  cursor: pointer;
+  transition: background-color 70ms ease, color 70ms ease;
+}
+.opcionLuz:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--color-text);
+}
+.opcionLuzActiva {
+  background: rgba(154, 186, 86, 0.12);
+  color: #dceab9;
+}
+.opcionLuzTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.opcionLuzNombre {
+  font-size: 12px;
+  font-weight: 600;
+}
+.opcionLuzDesc {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--color-text-3);
+}
+
+.enlaceAjustesBarra {
+  margin-left: auto;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
-  color: var(--color-text-soft);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 60ms ease, border-color 60ms ease, color 60ms ease;
-}
-.pilVideollamada:hover {
-  border-color: var(--color-accent);
-  color: var(--color-text);
-}
-.pilVideollamadaActiva {
-  background: var(--color-accent-soft);
-  border-color: var(--color-accent);
-  color: var(--color-accent);
-}
-.enlaceConfigVirtual {
+  padding: 0 10px;
+  border-radius: 8px;
   font-size: 11.5px;
   font-weight: 600;
   color: var(--color-text-3);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration: none;
+  transition: background-color 70ms ease, color 70ms ease;
 }
-.enlaceConfigVirtual:hover {
+.enlaceAjustesBarra:hover {
+  background: rgba(255, 255, 255, 0.05);
   color: var(--color-text);
 }
-.ajuste {
-  display: flex;
-  gap: 4px;
-  border-radius: 6px;
-  transition: background-color 0.2s;
-}
-.ajuste:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
+
 .ajusteNombre {
-  color: var(--color-text-2);
+  color: var(--color-text-3);
 }
 .ajusteValor {
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-text-2);
 }
 .cuerpo {
   display: grid;
@@ -87,40 +235,59 @@
   align-items: center;
   gap: 16px;
   width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
 }
-.grabar {
-  position: relative;
-  width: 52px;
-  height: 52px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--color-accent);
-  display: flex;
+.botonCaptura {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: box-shadow 0.3s;
+  gap: 10px;
+  height: 44px;
+  padding: 0 20px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(212, 255, 58, 0.16);
+  transition: background-color 120ms ease, box-shadow 150ms ease, opacity 120ms ease;
 }
-.grabar:hover {
-  box-shadow: 0 0 0 6px var(--color-accent-soft), 0 6px 24px rgba(212, 255, 58, 0.25);
+.botonCaptura:hover:not(:disabled) {
+  box-shadow: 0 0 0 4px var(--color-accent-soft), 0 8px 24px rgba(212, 255, 58, 0.24);
 }
-.grabarAnillo {
-  position: absolute;
-  inset: 0;
+.botonCaptura:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+.botonCapturaActivo {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: 0 6px 20px rgba(220, 38, 38, 0.26);
+}
+.botonCapturaActivo:hover:not(:disabled) {
+  background: #b91c1c;
+  box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.22), 0 8px 24px rgba(220, 38, 38, 0.3);
+}
+.iconoGrabar {
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
-  border: 2px solid var(--color-accent);
-  pointer-events: none;
-}
-.detener {
-  width: 16px;
-  height: 16px;
-  border-radius: 3px;
   background: var(--color-on-accent);
+  flex-shrink: 0;
 }
-.punto {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: var(--color-on-accent);
+.iconoDetener {
+  width: 11px;
+  height: 11px;
+  border-radius: 2.5px;
+  background: #ffffff;
+  flex-shrink: 0;
 }
 .glosasBloque {
   display: flex;
@@ -215,7 +382,8 @@
 /* ---------- Tarea 15: reconocimiento real ---------- */
 .ajusteFijo {
   display: flex;
-  gap: 4px;
+  gap: 5px;
+  font-size: 12px;
 }
 .glosasLista {
   display: flex;

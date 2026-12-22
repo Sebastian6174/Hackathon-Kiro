@@ -189,10 +189,10 @@
   width: var(--sidebar-width);
   flex-shrink: 0;
   height: 100%;
-  padding: 28px 18px;
+  padding: 26px 18px;
   display: flex;
   flex-direction: column;
-  gap: 36px;
+  gap: 24px;
   background: var(--color-rail);
   overflow-y: auto;
 }

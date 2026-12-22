@@ -1,0 +1,162 @@
+/* SelectIris: lista desplegable oscura de alto contraste (sin el gris lavado nativo de Windows). */
+.raiz {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+.raizAbierta {
+  z-index: 45;
+}
+
+.disparador {
+  width: 100%;
+  height: 38px;
+  padding: 0 11px 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: #0e1014;
+  color: #f3f4f6;
+  font-size: 12.5px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 80ms ease, background-color 80ms ease;
+}
+.disparador:hover:not(:disabled) {
+  border-color: #4b5263;
+  background: #13161c;
+}
+.disparador:focus-visible,
+.disparadorAbierto {
+  outline: none;
+  border-color: rgba(96, 165, 250, 0.55);
+  background: #12151b;
+}
+.disparador:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.disparadorCompacto {
+  height: 32px;
+  padding: 0 9px 0 11px;
+  border-radius: 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.valorTexto {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chevron {
+  color: #9ca3af;
+  flex-shrink: 0;
+  transition: transform 140ms ease, color 80ms ease;
+}
+.disparador:hover .chevron,
+.disparadorAbierto .chevron {
+  color: #e5e7eb;
+}
+.chevronAbierto {
+  transform: rotate(180deg);
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  min-width: max(100%, 196px);
+  width: max-content;
+  max-width: min(360px, 85vw);
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  border-radius: 12px;
+  background: #12151b;
+  border: 1px solid #2b313e;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
+  max-height: 270px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #2f3747 transparent;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 60;
+}
+.menuAbajo {
+  top: calc(100% + 6px);
+}
+.menuArriba {
+  bottom: calc(100% + 6px);
+}
+
+.opcion {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+  color: #d6dae2;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 60ms ease, color 60ms ease;
+}
+.opcionEnfocada,
+.opcion:hover {
+  background: #18202e;
+  color: #ffffff;
+}
+.opcionSeleccionada {
+  background: #132033;
+  color: #dbeafe;
+}
+.opcionSeleccionada:hover,
+.opcionSeleccionada.opcionEnfocada {
+  background: #192a42;
+  color: #eff6ff;
+}
+
+.opcionTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.opcionEtiqueta {
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.opcionSeleccionada .opcionEtiqueta {
+  font-weight: 600;
+}
+.opcionDetalle {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #8c95a6;
+  white-space: normal;
+}
+.opcionEnfocada .opcionDetalle,
+.opcion:hover .opcionDetalle {
+  color: #b4bccb;
+}
+
+.iconoCheck {
+  color: #60a5fa;
+  flex-shrink: 0;
+}

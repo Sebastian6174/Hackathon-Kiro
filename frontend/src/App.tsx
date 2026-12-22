@@ -12,6 +12,7 @@ import { Biblioteca } from "./pages/Biblioteca";
 import { EditorFlujo } from "./pages/EditorFlujo";
 import { EditorVisualFlujo } from "./pages/EditorVisualFlujo";
 import { HistorialAtajos } from "./pages/HistorialAtajos";
+import { Inicio } from "./pages/Inicio";
 import { NuevoAtajo } from "./pages/NuevoAtajo";
 import { PulsoHud, PulsoPildora } from "./pages/PulsoHud";
 import { RegistrarSena } from "./pages/RegistrarSena";
@@ -41,7 +42,8 @@ export default function App() {
             <Routes>
               <Route path="pulso-hud" element={<PulsoHud />} />
               <Route element={<AppShell />}>
-                <Route index element={<Navigate to="/traducir" replace />} />
+                <Route index element={<Inicio />} />
+                <Route path="inicio" element={<Inicio />} />
                 <Route path="traducir" element={<Traducir />} />
                 <Route path="registrar" element={<RegistrarSena />} />
                 <Route path="biblioteca" element={<Biblioteca />} />
@@ -52,7 +54,7 @@ export default function App() {
                 <Route path="flujos" element={<EditorVisualFlujo />} />
                 <Route path="agente" element={<Agente />} />
                 <Route path="ajustes" element={<Ajustes />} />
-                <Route path="*" element={<Navigate to="/traducir" replace />} />
+                <Route path="*" element={<Navigate to="/inicio" replace />} />
               </Route>
             </Routes>
           </HashRouter>

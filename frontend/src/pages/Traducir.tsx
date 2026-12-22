@@ -1,17 +1,18 @@
 // Tareas 6 y 15 · spec frontend-app · pantalla "1 · Traducir": cámara real, reconocimiento de señas con el backend,
 // frase en español (LLM) y lectura en voz alta. Sin datos de ejemplo: si el backend no responde se muestra el error.
 import { AnimatePresence, motion } from "framer-motion";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ErrorApi, formarFrase, reconocer } from "../api/client";
 import type { ResultadoReconocer, Secuencia } from "../api/types";
-import { construirCssFilter, esFiltroCamaraActivo, PRESETS_CAMARA } from "../camera/filtrosCamara";
+import { construirCssFilter, PRESETS_CAMARA } from "../camera/filtrosCamara";
 import { useSignCapture } from "../camera/useSignCapture";
 import { CameraView } from "../components/camara/CameraView";
 import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { BarraValor } from "../components/ui/BarraValor";
 import { Boton } from "../components/ui/Boton";
+import { useCerrarAlExterior } from "../hooks/useCerrarAlExterior";
 import { iniciarCamaraVirtual, type SesionCamaraVirtualWeb } from "../lib/camaraVirtual";
 import { agregarGlosa, esFalloDeConexion, mejorCandidato, mensajeDeError } from "../lib/senas";
 import { formatearDecimal } from "../lib/texto";
@@ -70,6 +71,20 @@ export function Traducir() {
   const [copiado, setCopiado] = useState(false);
   const [fallo, setFallo] = useState<Fallo | null>(null);
   const [dispositivoCamVirtual, setDispositivoCamVirtual] = useState<string>("");
+  const [menuLuzAbierto, setMenuLuzAbierto] = useState(false);
+  const [menuLuzArriba, setMenuLuzArriba] = useState(true);
+  const refMenuLuz = useRef<HTMLDivElement>(null);
+  const idListaLuz = useId();
+  useCerrarAlExterior(refMenuLuz, menuLuzAbierto, () => setMenuLuzAbierto(false));
+
+  const alternarMenuLuz = () => {
+    if (!menuLuzAbierto && refMenuLuz.current) {
+      const rect = refMenuLuz.current.getBoundingClientRect();
+      const espacioAbajo = window.innerHeight - rect.bottom;
+      setMenuLuzArriba(espacioAbajo < 260);
+    }
+    setMenuLuzAbierto((v) => !v);
+  };
 
   const capturandoRef = useRef(false);
   const ignorarDescarteHastaRef = useRef(0);
@@ -330,7 +345,7 @@ export function Traducir() {
 
   // ---------------------------------------------------------------- mensajes de estado de la captura
   const estadoCaptura = (() => {
-    if (!capturando) return "Pulsa el botón para empezar a capturar.";
+    if (!capturando) return "Pulsa «Iniciar captura» para empezar a traducir tus señas.";
     if (captura.error) return captura.error;
     if (captura.cargando) return "Cargando el modelo de manos…";
     if (!captura.listo) return "Esperando la cámara…";
@@ -342,6 +357,8 @@ export function Traducir() {
   const hayProblemaCaptura = capturando && captura.error !== null;
   const mejor = ultimo ? mejorCandidato(ultimo.estado, ultimo.candidatos) : null;
   const desconocida = ultimo?.estado === "desconocida";
+  const presetActualNombre =
+    PRESETS_CAMARA.find((p) => p.id === filtrosCamara.preset)?.nombre ?? "Personalizado";
 
   return (
     <div className={estilos.pagina}>
@@ -349,90 +366,10 @@ export function Traducir() {
         rotulo="LSC → Español"
         titulo="Traducir"
         acciones={
-          <div className={estilos.ajustesRapidos}>
-            <button
-              type="button"
-              className={[
-                estilos.pilVideollamada,
-                modoVideollamada ? estilos.pilVideollamadaActiva : "",
-              ].join(" ")}
-              onClick={() => {
-                if (modoVideollamada) {
-                  setModoVideollamada(false);
-                  avisar("Modo videollamada pausado.");
-                } else if (salidaVideollamadaId) {
-                  setModoVideollamada(true);
-                  avisar(`Enviando voz a «${salidaVideollamadaNombre || "micrófono virtual"}».`);
-                } else {
-                  navegar("/ajustes#videollamada");
-                }
-              }}
-              title={
-                modoVideollamada
-                  ? `Enviando voz a ${salidaVideollamadaNombre || "micrófono virtual"} (clic para pausar)`
-                  : "Enviar la voz traducida hacia Google Meet / Teams / Zoom"
-              }
-            >
-              <Icon nombre="volumen" tamano={14} />
-              <span>
-                {modoVideollamada
-                  ? `Videollamada · ${(salidaVideollamadaNombre || "Mic virtual").slice(0, 22)}`
-                  : "Modo videollamada"}
-              </span>
-            </button>
-            <button
-              type="button"
-              className={[
-                estilos.pilVideollamada,
-                camaraVirtualActiva ? estilos.pilVideollamadaActiva : "",
-              ].join(" ")}
-              onClick={() => {
-                if (camaraVirtualActiva) {
-                  setCamaraVirtualActiva(false);
-                  avisar("Cámara virtual detenida.");
-                } else {
-                  setCamaraVirtualActiva(true);
-                }
-              }}
-              title={
-                camaraVirtualActiva
-                  ? `Transmitiendo video con subtítulos hacia ${dispositivoCamVirtual || "Cámara virtual"} (clic para detener)`
-                  : "Enviar tu cámara con subtítulos en vivo a Google Meet / Teams / Zoom"
-              }
-            >
-              <Icon nombre="ventana" tamano={14} />
-              <span>
-                {camaraVirtualActiva
-                  ? `Cámara virtual · ${dispositivoCamVirtual ? "EN VIVO" : "conectando…"}`
-                  : "Cámara virtual"}
-              </span>
-            </button>
-            <button
-              type="button"
-              className={[
-                estilos.pilVideollamada,
-                esFiltroCamaraActivo(filtrosCamara) ? estilos.pilVideollamadaActiva : "",
-              ].join(" ")}
-              onClick={() => {
-                const idxActual = PRESETS_CAMARA.findIndex((p) => p.id === filtrosCamara.preset);
-                const siguiente = PRESETS_CAMARA[(idxActual + 1) % PRESETS_CAMARA.length]!;
-                aplicarPresetCamara(siguiente.id);
-                avisar(`Filtro de cámara: ${siguiente.nombre}`);
-              }}
-              title="Cambiar preset de iluminación para mejorar el seguimiento de manos"
-            >
-              <span>
-                Luz: {PRESETS_CAMARA.find((p) => p.id === filtrosCamara.preset)?.nombre ?? "Personalizado"}
-              </span>
-            </button>
-            <Link to="/ajustes#videollamada" className={estilos.enlaceConfigVirtual}>
-              Configurar
-            </Link>
-            <span className={estilos.ajusteFijo}>
-              <span className={estilos.ajusteNombre}>Fin de seña:</span>
-              <span className={estilos.ajusteValor}>bajar manos (0,5 s) o quietud (1 s)</span>
-            </span>
-          </div>
+          <span className={estilos.ajusteFijo}>
+            <span className={estilos.ajusteNombre}>Fin de seña:</span>
+            <span className={estilos.ajusteValor}>bajar manos (0,5 s) o quietud (1 s)</span>
+          </span>
         }
       />
 
@@ -450,32 +387,16 @@ export function Traducir() {
           <div className={estilos.captura}>
             <motion.button
               type="button"
-              className={estilos.grabar}
+              className={[estilos.botonCaptura, capturando ? estilos.botonCapturaActivo : ""].join(" ")}
               onClick={alternarCaptura}
               disabled={!capturando && !captura.listo}
               aria-pressed={capturando}
-              aria-label={capturando ? "Detener la captura" : "Empezar a capturar señas"}
               title={!capturando && !captura.listo ? "Activa la cámara y espera a que cargue el modelo" : undefined}
-              whileHover={{ scale: 1.06 }}
-              whileTap={{ scale: 0.92 }}
+              whileHover={{ scale: 1.02 }}
+              whileTap={{ scale: 0.97 }}
             >
-              {capturando ? (
-                <motion.span
-                  className={estilos.grabarAnillo}
-                  animate={{ scale: [1, 1.35], opacity: [0.7, 0] }}
-                  transition={{ duration: 1.4, repeat: Infinity, ease: "easeOut" }}
-                />
-              ) : null}
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.span
-                  key={capturando ? "detener" : "grabar"}
-                  className={capturando ? estilos.detener : estilos.punto}
-                  initial={{ scale: 0.4, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.4, opacity: 0 }}
-                  transition={{ duration: 0.12 }}
-                />
-              </AnimatePresence>
+              <span className={capturando ? estilos.iconoDetener : estilos.iconoGrabar} aria-hidden="true" />
+              <span>{capturando ? "Detener captura" : "Iniciar captura"}</span>
             </motion.button>
 
             <div className={estilos.glosasBloque}>
@@ -601,6 +522,151 @@ export function Traducir() {
           ) : null}
         </div>
       </div>
+
+      {/* ---------- Barra inferior discreta: transmisión a videollamadas e iluminación ---------- */}
+      <section className={estilos.barraControles} aria-label="Controles de transmisión e iluminación">
+        <div className={estilos.grupoControles}>
+          <span className={estilos.etiquetaGrupo}>Videollamada</span>
+          <div className={estilos.botonesGrupo}>
+            <button
+              type="button"
+              aria-pressed={modoVideollamada}
+              className={[
+                estilos.botonControl,
+                modoVideollamada ? estilos.botonControlActivo : "",
+              ].join(" ")}
+              onClick={() => {
+                if (modoVideollamada) {
+                  setModoVideollamada(false);
+                  avisar("Voz en videollamada pausada.");
+                } else if (salidaVideollamadaId) {
+                  setModoVideollamada(true);
+                  avisar(`Enviando voz traducida a «${salidaVideollamadaNombre || "micrófono virtual"}».`);
+                } else {
+                  navegar("/ajustes?tab=voz");
+                }
+              }}
+              title={
+                modoVideollamada
+                  ? `Enviando tu voz traducida hacia ${salidaVideollamadaNombre || "micrófono virtual"} (clic para desactivar)`
+                  : "Envía tu voz traducida al micrófono virtual de Google Meet, Teams o Zoom"
+              }
+            >
+              <Icon nombre="microfono" tamano={15} />
+              <span>Enviar voz a llamada</span>
+              {modoVideollamada ? <Icon nombre="check" tamano={13} className={estilos.iconoEstado} /> : null}
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={camaraVirtualActiva}
+              className={[
+                estilos.botonControl,
+                camaraVirtualActiva ? estilos.botonControlActivo : "",
+              ].join(" ")}
+              onClick={() => {
+                if (camaraVirtualActiva) {
+                  setCamaraVirtualActiva(false);
+                  avisar("Cámara virtual detenida.");
+                } else {
+                  setCamaraVirtualActiva(true);
+                }
+              }}
+              title={
+                camaraVirtualActiva
+                  ? `Transmitiendo video con subtítulos hacia ${dispositivoCamVirtual || "Cámara virtual"} (clic para detener)`
+                  : "Transmite tu cámara con subtítulos en vivo hacia Google Meet, Teams o Zoom"
+              }
+            >
+              <Icon nombre="video" tamano={15} />
+              <span>
+                {camaraVirtualActiva && !dispositivoCamVirtual
+                  ? "Conectando cámara…"
+                  : "Cámara con subtítulos"}
+              </span>
+              {camaraVirtualActiva && dispositivoCamVirtual ? (
+                <Icon nombre="check" tamano={13} className={estilos.iconoEstado} />
+              ) : null}
+            </button>
+          </div>
+        </div>
+
+        <span className={estilos.divisorBarra} aria-hidden="true" />
+
+        <div className={estilos.grupoControles}>
+          <span className={estilos.etiquetaGrupo}>Iluminación</span>
+          <div className={estilos.selectorLuz} ref={refMenuLuz}>
+            <button
+              type="button"
+              className={[
+                estilos.selectLuzBoton,
+                menuLuzAbierto ? estilos.selectLuzAbierto : "",
+                filtrosCamara.preset !== "natural" ? estilos.selectLuzConFiltro : "",
+              ].join(" ")}
+              aria-haspopup="listbox"
+              aria-expanded={menuLuzAbierto}
+              aria-controls={idListaLuz}
+              onClick={alternarMenuLuz}
+            >
+              <Icon nombre="sol" tamano={15} />
+              <span className={estilos.selectLuzValor}>{presetActualNombre}</span>
+              <Icon
+                nombre="chevronAbajo"
+                tamano={15}
+                className={[estilos.selectChevron, menuLuzAbierto ? estilos.selectChevronAbierto : ""].join(" ")}
+              />
+            </button>
+            <AnimatePresence>
+              {menuLuzAbierto ? (
+                <motion.ul
+                  id={idListaLuz}
+                  role="listbox"
+                  aria-label="Perfil de iluminación de cámara"
+                  className={[
+                    estilos.menuLuz,
+                    menuLuzArriba ? estilos.menuLuzArriba : estilos.menuLuzAbajo,
+                  ].join(" ")}
+                  initial={{ opacity: 0, y: menuLuzArriba ? 4 : -4, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: menuLuzArriba ? 4 : -4, scale: 0.98 }}
+                  transition={{ duration: 0.14 }}
+                >
+                  {PRESETS_CAMARA.map((preset) => {
+                    const seleccionado = filtrosCamara.preset === preset.id;
+                    return (
+                      <li key={preset.id} role="option" aria-selected={seleccionado}>
+                        <button
+                          type="button"
+                          className={[
+                            estilos.opcionLuz,
+                            seleccionado ? estilos.opcionLuzActiva : "",
+                          ].join(" ")}
+                          onClick={() => {
+                            aplicarPresetCamara(preset.id);
+                            setMenuLuzAbierto(false);
+                            avisar(`Iluminación: ${preset.nombre}`);
+                          }}
+                        >
+                          <div className={estilos.opcionLuzTextos}>
+                            <span className={estilos.opcionLuzNombre}>{preset.nombre}</span>
+                            <span className={estilos.opcionLuzDesc}>{preset.descripcion}</span>
+                          </div>
+                          {seleccionado ? <Icon nombre="check" tamano={14} className={estilos.iconoEstado} /> : null}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </motion.ul>
+              ) : null}
+            </AnimatePresence>
+          </div>
+        </div>
+
+        <Link to="/ajustes?tab=voz" className={estilos.enlaceAjustesBarra}>
+          <Icon nombre="ajustes" tamano={14} />
+          <span>Ajustes</span>
+        </Link>
+      </section>
     </div>
   );
 }

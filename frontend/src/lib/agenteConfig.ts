@@ -13,6 +13,7 @@ export interface ConfigAgenteLocal {
   confirmarAcciones: boolean;
   confirmarConfigurada?: boolean;
   hablarRespuesta: boolean;
+  iniciarLotoSiempre: boolean;
   maxPasos: number;
 }
 
@@ -93,6 +94,7 @@ export const CONFIG_AGENTE_DEFECTO: ConfigAgenteLocal = {
   confirmarAcciones: false,
   confirmarConfigurada: false,
   hablarRespuesta: true,
+  iniciarLotoSiempre: false,
   maxPasos: 8,
 };
 
@@ -126,6 +128,7 @@ export function leerConfigAgente(): ConfigAgenteLocal {
           : false,
       confirmarConfigurada: p.confirmarConfigurada === true,
       hablarRespuesta: typeof p.hablarRespuesta === "boolean" ? p.hablarRespuesta : true,
+      iniciarLotoSiempre: typeof p.iniciarLotoSiempre === "boolean" ? p.iniciarLotoSiempre : false,
       maxPasos: typeof p.maxPasos === "number" ? Math.max(1, Math.min(30, p.maxPasos)) : 8,
     };
   } catch {

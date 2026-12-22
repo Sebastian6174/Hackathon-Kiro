@@ -1,11 +1,291 @@
 /* Tarea 11 · spec frontend-app · Ajustes (no está en Figma; reutiliza los componentes y tokens del diseño). */
 .pagina {
   min-height: 100%;
-  padding: var(--content-pad-y) var(--content-pad-x);
+  padding: var(--content-pad-y) var(--content-pad-x) 72px;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 20px;
 }
+
+.buscadorGlobal {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  width: min(360px, 100%);
+  height: 38px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line-strong);
+  color: var(--color-text-2);
+  transition: border-color 100ms ease;
+}
+.buscadorGlobal:focus-within {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+.buscadorInput {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.buscadorInput:focus {
+  outline: none;
+}
+.buscadorLimpiar {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--color-text-2);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.buscadorLimpiar:hover {
+  color: var(--color-text);
+}
+
+.tabsBarra {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  width: fit-content;
+  max-width: 100%;
+}
+.tabBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  cursor: pointer;
+  transition: background-color 80ms ease, color 80ms ease;
+}
+.tabBtn:hover {
+  color: var(--color-text);
+  background: rgba(255, 255, 255, 0.04);
+}
+.tabBtnActiva {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.tabBtnActiva:hover {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.contenidoAjustes {
+  width: 100%;
+  max-width: 880px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-bottom: 16px;
+}
+.bloqueWrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.etiquetaSeccion {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+  padding-left: 4px;
+}
+
+.tarjeta {
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.tarjetaCabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.filasInternas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.filaInterna {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+}
+.controlCompacto {
+  width: 164px;
+  flex-shrink: 0;
+}
+
+/* ---------- Claves API ---------- */
+.listaClaves {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.claveCard {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.claveTop {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.enlaceSutil {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-2);
+  text-decoration: none;
+}
+.enlaceSutil:hover {
+  color: var(--color-accent);
+}
+.claveInputFila {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.claveInput {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.claveInput:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+/* ---------- Conexiones MCP ---------- */
+.mcpColumna {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.chipsMcp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gridMcp {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 18px;
+  align-items: end;
+}
+@media (max-width: 720px) {
+  .gridMcp {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.mcpCampo {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+.mcpInput {
+  width: 100%;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.mcpInput:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.mcpSelect {
+  width: 100%;
+  height: 40px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.mcpSelect:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.mcpPieForm {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding-top: 4px;
+}
+.accionesMcp {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.areaMcp {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 12px;
+}
+.preMcp {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  color: var(--color-text-soft);
+  font-size: 11.5px;
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow: auto;
+}
+
 .lista {
   width: 100%;
   max-width: 720px;

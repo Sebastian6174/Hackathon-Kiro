@@ -1,4 +1,4 @@
-// Estado global de Pulso: lectura de pantalla + lectura de voz offline + atajo global de teclado + píldora superior animada.
+// Estado global de Loto: lectura de pantalla + voz offline + flujos guardados + atajo global + auto-inicio + contexto silencioso.
 import {
   createContext,
   useCallback,
@@ -8,8 +8,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { detenerAgente, urlWebSocketAgente } from "../api/client";
+import {
+  detenerAgente,
+  listarProveedoresAgente,
+  urlWebSocketAgente,
+  type ProveedorAgenteId,
+  type ProveedorAgenteInfo,
+} from "../api/client";
 import { guardarConfigAgente, leerConfigAgente, type ConfigAgenteLocal } from "../lib/agenteConfig";
+import { crearAdaptadorReal, ejecutarFlujo } from "../lib/ejecutorFlujo";
 import {
   actualizarPildoraPulsoWindows,
   configurarAtajoPulsoWindows,
@@ -18,29 +25,85 @@ import {
   leerEventosPulsoWindows,
   mostrarTextoFlotanteEscritorio,
 } from "../lib/escritorio";
+import { listarFlujosGuardados, obtenerFlujoGuardado } from "../lib/flujosGuardados";
 import { iniciarEscuchaVosk, type SesionVosk } from "../lib/voskVoz";
 import { configurarVozSalida, estaHablandoSistema, hablar } from "../speech/speak";
 import { useAppState } from "./AppState";
 
-function resumirErrorModelo(crudo: string): string {
-  const t = crudo.trim();
-  const bajo = t.toLowerCase();
-  if (bajo.includes("429") || bajo.includes("resource_exhausted") || bajo.includes("quota") || bajo.includes("rate limit")) {
-    return "Límite de cuota alcanzado en el modelo elegido. Prueba con Gemini 3.5 Flash-Lite, otro proveedor o Ollama local.";
-  }
-  if (bajo.includes("401") || bajo.includes("403") || bajo.includes("api_key_invalid") || bajo.includes("invalid api key") || bajo.includes("unauthorized")) {
-    return "La API Key no es válida o no tiene permisos para este modelo. Revisa tu clave.";
-  }
-  if (bajo.includes("404") || bajo.includes("not found") || bajo.includes("not_found")) {
-    return "El modelo elegido no está disponible en tu cuenta. Pulsa «Actualizar API» y selecciona uno de tu lista.";
-  }
-  if (bajo.includes("11434") || bajo.includes("connection refused") || bajo.includes("connecterror")) {
-    return "No se pudo conectar con Ollama local (puerto 11434). Verifica que Ollama esté abierto y el modelo descargado.";
-  }
-  if (bajo.includes("falta la api key")) {
-    return t;
-  }
-  return t.length > 220 ? `${t.slice(0, 220)}…` : t || "El modelo devolvió un error al procesar la solicitud.";
+export type FasePulso = "inactivo" | "escuchando" | "procesando" | "confirmar" | "error";
+
+export interface ConfirmacionPulso {
+  nombre: string;
+  etiqueta: string;
+  argumentos: Record<string, unknown>;
+}
+
+interface TurnoContexto {
+  rol: "user" | "assistant";
+  texto: string;
+}
+
+const MAX_MENSAJES_CONTEXTO = 12; // 6 turnos recientes en memoria silenciosa
+const EXPIRACION_CONTEXTO_MS = 5 * 60_000; // se limpia automáticamente tras 5 min sin actividad
+
+const ETIQUETAS_ACCION: Record<string, string> = {
+  ver_pantalla: "Observando tu pantalla…",
+  clic: "Haciendo clic en pantalla…",
+  arrastrar: "Arrastrando elemento…",
+  dibujar_figuras: "Dibujando…",
+  dibujar_trazos: "Dibujando…",
+  crear_dibujo_imagen: "Creando dibujo…",
+  escribir_texto: "Escribiendo texto…",
+  presionar_teclas: "Usando atajo de teclado…",
+  desplazar: "Desplazando pantalla…",
+  esperar: "Esperando un momento…",
+  abrir_aplicacion: "Abriendo aplicación…",
+  abrir_url: "Abriendo página web…",
+  enfocar_ventana: "Cambiando de ventana…",
+  ejecutar_comando: "Ejecutando acción del sistema…",
+  ejecutar_en_carpeta: "Ejecutando tarea en tu carpeta…",
+  abrir_terminal_con_comando: "Abriendo terminal…",
+  listar_carpeta: "Explorando carpeta…",
+  leer_archivo: "Leyendo archivo…",
+  escribir_archivo: "Guardando archivo…",
+  editar_archivo: "Actualizando archivo…",
+  buscar_en_archivos: "Buscando en archivos…",
+  leer_portapapeles: "Leyendo portapapeles…",
+  copiar_al_portapapeles: "Copiando texto…",
+  peticion_http: "Consultando servicio web…",
+  ejecutar_flujo_guardado: "Ejecutando tu flujo…",
+};
+
+/** Traduce nombres internos de acciones a textos claros y naturales para cualquier usuario. */
+export function etiquetaAmigableAccion(nombre: string): string {
+  const limpio = nombre.trim().toLowerCase();
+  if (ETIQUETAS_ACCION[limpio]) return ETIQUETAS_ACCION[limpio]!;
+  if (limpio.startsWith("mcp__")) return "Usando herramienta conectada…";
+  return "Realizando acción…";
+}
+
+function esComandoBorrarContexto(texto: string): boolean {
+  const norm = texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[.,¡!¿?]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return (
+    norm === "borra todo el contexto" ||
+    norm === "borrar todo el contexto" ||
+    norm === "borra el contexto" ||
+    norm === "borrar contexto" ||
+    norm === "limpia el contexto" ||
+    norm === "limpiar contexto" ||
+    norm === "olvida todo el contexto" ||
+    norm === "olvida todo" ||
+    norm === "nueva conversacion" ||
+    norm.includes("borra todo el contexto") ||
+    norm.includes("borrar todo el contexto") ||
+    norm.includes("limpia todo el contexto")
+  );
 }
 
 function limpiarTextoParaVoz(texto: string): string {
@@ -55,59 +118,26 @@ function limpiarTextoParaVoz(texto: string): string {
   return ultimoEspacio > 180 ? `${corte.slice(0, ultimoEspacio)}…` : corte;
 }
 
-export type FasePulso = "inactivo" | "escuchando" | "procesando" | "confirmar" | "error";
-
-export interface EventoPulso {
-  id: string;
-  tipo: "pensando" | "pensamiento" | "captura" | "herramienta" | "resultado" | "respuesta" | "error" | "detenido";
-  titulo: string;
-  texto?: string;
-  imagenB64?: string | null;
+function resumirErrorModelo(crudo: string): string {
+  const t = crudo.trim();
+  const bajo = t.toLowerCase();
+  if (bajo.includes("429") || bajo.includes("resource_exhausted") || bajo.includes("quota") || bajo.includes("rate limit")) {
+    return "Límite de uso alcanzado en el modelo elegido. Prueba con otro modelo o espera un momento.";
+  }
+  if (bajo.includes("401") || bajo.includes("403") || bajo.includes("api_key_invalid") || bajo.includes("invalid api key") || bajo.includes("unauthorized")) {
+    return "Tu clave API no es válida o no tiene permisos. Revísala en Ajustes → Claves API.";
+  }
+  if (bajo.includes("404") || bajo.includes("not found") || bajo.includes("not_found")) {
+    return "Ese modelo no está disponible en tu cuenta. Selecciona otro en la lista de Loto.";
+  }
+  if (bajo.includes("11434") || bajo.includes("connection refused") || bajo.includes("connecterror")) {
+    return "No se pudo conectar con Ollama local. Verifica que esté encendido en tu computador.";
+  }
+  if (bajo.includes("falta la api key") || bajo.includes("clave api")) {
+    return "Falta configurar tu clave API para este proveedor. Agrégala en Ajustes → Claves API.";
+  }
+  return t.length > 220 ? `${t.slice(0, 220)}…` : t || "No se pudo completar la solicitud en este momento.";
 }
-
-export interface ConfirmacionPulso {
-  nombre: string;
-  argumentos: Record<string, unknown>;
-}
-
-export interface TurnoConversacion {
-  id: string;
-  rol: "user" | "assistant";
-  texto: string;
-  hora: string;
-}
-
-const MAX_MENSAJES_CONTEXTO = 12; // 6 tareas (usuario + Loto)
-
-function horaActualCorta(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-}
-
-interface PulsoContextValor {
-  config: ConfigAgenteLocal;
-  actualizarConfig: (parcial: Partial<ConfigAgenteLocal>) => void;
-  activo: boolean;
-  fase: FasePulso;
-  detalleFase: string;
-  textoUsuario: string;
-  ejecutando: boolean;
-  eventos: EventoPulso[];
-  conversacion: TurnoConversacion[];
-  limpiarConversacion: () => void;
-  confirmacion: ConfirmacionPulso | null;
-  ultimoError: string | null;
-  limpiarError: () => void;
-  activarPulso: () => void;
-  desactivarPulso: () => void;
-  alternarPulso: () => void;
-  enviarOrden: (texto: string) => void;
-  pararEjecucion: () => Promise<void>;
-  responderConfirmacion: (aprobar: boolean) => void;
-  limpiarEventos: () => void;
-}
-
-const PulsoContext = createContext<PulsoContextValor | null>(null);
 
 function coincideTeclaLocal(e: KeyboardEvent, combinacion: string): boolean {
   const partes = combinacion
@@ -126,16 +156,39 @@ function coincideTeclaLocal(e: KeyboardEvent, combinacion: string): boolean {
   return k === tecla || e.code.toLowerCase() === `key${tecla}`;
 }
 
+interface PulsoContextValor {
+  config: ConfigAgenteLocal;
+  actualizarConfig: (parcial: Partial<ConfigAgenteLocal>) => void;
+  proveedores: ProveedorAgenteInfo[];
+  recargarProveedores: () => Promise<void>;
+  tieneClaveConfigurada: (proveedor: ProveedorAgenteId) => boolean;
+  activo: boolean;
+  fase: FasePulso;
+  detalleFase: string;
+  textoUsuario: string;
+  ejecutando: boolean;
+  confirmacion: ConfirmacionPulso | null;
+  ultimoError: string | null;
+  limpiarError: () => void;
+  activarPulso: () => void;
+  desactivarPulso: () => void;
+  alternarPulso: () => void;
+  enviarOrden: (texto: string) => void;
+  pararEjecucion: () => Promise<void>;
+  responderConfirmacion: (aprobar: boolean) => void;
+}
+
+const PulsoContext = createContext<PulsoContextValor | null>(null);
+
 export function PulsoProvider({ children }: { children: ReactNode }) {
   const { avisar, filtrarRuido, nivelFiltroRuido, vozSalida, velocidadVoz } = useAppState();
   const [config, setConfig] = useState<ConfigAgenteLocal>(leerConfigAgente);
+  const [proveedores, setProveedores] = useState<ProveedorAgenteInfo[]>([]);
   const [activo, setActivo] = useState(false);
   const [ejecutando, setEjecutando] = useState(false);
   const [fase, setFase] = useState<FasePulso>("inactivo");
   const [detalleFase, setDetalleFase] = useState("");
   const [textoUsuario, setTextoUsuario] = useState("");
-  const [eventos, setEventos] = useState<EventoPulso[]>([]);
-  const [conversacion, setConversacion] = useState<TurnoConversacion[]>([]);
   const [confirmacion, setConfirmacion] = useState<ConfirmacionPulso | null>(null);
   const [ultimoError, setUltimoError] = useState<string | null>(null);
 
@@ -144,7 +197,10 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   const activoRef = useRef(activo);
   const ejecutandoRef = useRef(ejecutando);
   const configRef = useRef(config);
-  const conversacionRef = useRef(conversacion);
+  const proveedoresRef = useRef(proveedores);
+  const contextoRef = useRef<TurnoContexto[]>([]);
+  const ultimaActividadCtxRef = useRef<number>(0);
+  const autoInicioHechoRef = useRef(false);
 
   useEffect(() => {
     activoRef.current = activo;
@@ -156,8 +212,8 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     configRef.current = config;
   }, [config]);
   useEffect(() => {
-    conversacionRef.current = conversacion;
-  }, [conversacion]);
+    proveedoresRef.current = proveedores;
+  }, [proveedores]);
 
   const actualizarConfig = useCallback((parcial: Partial<ConfigAgenteLocal>) => {
     setConfig((prev) => {
@@ -167,14 +223,28 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const agregarEvento = useCallback((ev: Omit<EventoPulso, "id">) => {
-    setEventos((prev) => [
-      ...prev.slice(-24),
-      { ...ev, id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
-    ]);
+  const recargarProveedores = useCallback(async () => {
+    try {
+      const lista = await listarProveedoresAgente();
+      setProveedores(lista);
+    } catch {
+      /* backend iniciando */
+    }
   }, []);
 
-  // Sincroniza el atajo global de Windows con Tauri cada vez que cambia.
+  useEffect(() => {
+    void recargarProveedores();
+  }, [recargarProveedores]);
+
+  const tieneClaveConfigurada = useCallback((prov: ProveedorAgenteId): boolean => {
+    if (prov === "ollama") return true;
+    const guardada = (configRef.current.apiKeys[prov] ?? "").trim();
+    if (guardada.length > 0) return true;
+    const info = proveedoresRef.current.find((p) => p.id === prov);
+    return Boolean(info?.tiene_clave_env);
+  }, []);
+
+  // Sincroniza el atajo global de Windows con Tauri apenas abre la app y cada vez que cambia.
   useEffect(() => {
     if (!esAppEscritorio()) return;
     void configurarAtajoPulsoWindows(config.atajoTecla);
@@ -192,27 +262,52 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       const texto = ordenTexto.trim();
       if (!texto || ejecutandoRef.current) return;
 
-      const cfg = configRef.current;
-      const historialPrevio = conversacionRef.current
-        .slice(-MAX_MENSAJES_CONTEXTO)
-        .map((t) => ({ rol: t.rol, texto: t.texto }));
+      // Comando de voz / texto para borrar todo el contexto al instante sin gastar cuota del modelo.
+      if (esComandoBorrarContexto(texto)) {
+        contextoRef.current = [];
+        ultimaActividadCtxRef.current = 0;
+        setTextoUsuario("");
+        setUltimoError(null);
+        avisar("Contexto borrado.");
+        if (configRef.current.hablarRespuesta) {
+          configurarVozSalida({ voz: vozSalida, velocidad: velocidadVoz });
+          void hablar("Listo, borré todo el contexto.");
+        }
+        return;
+      }
 
-      setConversacion((prev) => [
-        ...prev.slice(-(MAX_MENSAJES_CONTEXTO - 1)),
-        {
-          id: `${Date.now()}-u`,
-          rol: "user",
-          texto,
-          hora: horaActualCorta(),
-        },
-      ]);
+      const cfg = configRef.current;
+      if (!tieneClaveConfigurada(cfg.proveedor)) {
+        const msg = "Falta configurar tu clave API para este proveedor. Ve a Ajustes → Claves API.";
+        setUltimoError(msg);
+        avisar(msg);
+        if (esAppEscritorio()) {
+          void mostrarTextoFlotanteEscritorio("Loto · Clave pendiente", msg, 5500);
+        }
+        return;
+      }
+
+      // Expiración automática del contexto tras 5 minutos de inactividad.
+      if (ultimaActividadCtxRef.current > 0 && Date.now() - ultimaActividadCtxRef.current > EXPIRACION_CONTEXTO_MS) {
+        contextoRef.current = [];
+      }
+      ultimaActividadCtxRef.current = Date.now();
+
+      const historialPrevio = contextoRef.current.slice(-MAX_MENSAJES_CONTEXTO);
+      contextoRef.current = [...historialPrevio, { rol: "user" as const, texto }].slice(-MAX_MENSAJES_CONTEXTO);
+
+      const flujosDisponibles = listarFlujosGuardados().map((f) => ({
+        id: f.id,
+        nombre: f.nombre,
+        pasos: f.flujo.nodos.filter((n) => n.plantilla !== "gesto").length,
+      }));
+
       setConfirmacion(null);
       setUltimoError(null);
       setTextoUsuario(texto);
       setEjecutando(true);
       setFase("procesando");
       setDetalleFase("Pensando…");
-      agregarEvento({ tipo: "pensando", titulo: `Orden: «${texto}»` });
 
       const ws = new WebSocket(urlWebSocketAgente());
       wsRef.current = ws;
@@ -231,6 +326,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
             confirmar_acciones: cfg.confirmarAcciones,
             max_pasos: cfg.maxPasos,
             historial: historialPrevio,
+            flujos_disponibles: flujosDisponibles,
           }),
         );
       };
@@ -254,26 +350,39 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
           if (tipo === "captura") {
             setFase("procesando");
             setDetalleFase("Viendo pantalla…");
-            agregarEvento({
-              tipo: "captura",
-              titulo: `Pantalla · ${String(msg.ventana || "Escritorio")}`,
-              imagenB64: typeof msg.imagen_b64 === "string" ? msg.imagen_b64 : null,
-            });
-          } else if (tipo === "pensando") {
+          } else if (tipo === "pensando" || tipo === "pensamiento") {
             setFase("procesando");
             setDetalleFase("Pensando…");
-          } else if (tipo === "pensamiento") {
-            setFase("procesando");
-            setDetalleFase("Pensando…");
-            agregarEvento({ tipo: "pensamiento", titulo: "Razonamiento", texto: String(msg.texto ?? "") });
           } else if (tipo === "herramienta") {
             setFase("procesando");
-            setDetalleFase(`Ejecutando ${String(msg.nombre ?? "acción")}…`);
-            agregarEvento({
-              tipo: "herramienta",
-              titulo: `Acción: ${String(msg.nombre ?? "")}`,
-              texto: JSON.stringify(msg.argumentos ?? {}, null, 2),
-            });
+            setDetalleFase(etiquetaAmigableAccion(String(msg.nombre ?? "")));
+          } else if (tipo === "ejecutar_flujo_local") {
+            const flujoId = String(msg.id ?? "");
+            const nombreFlujo = String(msg.nombre ?? "flujo");
+            setFase("procesando");
+            setDetalleFase(`Ejecutando «${nombreFlujo}»…`);
+            const encontrado = obtenerFlujoGuardado(flujoId);
+            if (!encontrado) {
+              if (ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ tipo: "resultado_flujo_local", resumen: `No se encontró el flujo «${nombreFlujo}».` }));
+              }
+              return;
+            }
+            const adaptador = crearAdaptadorReal(avisar);
+            void ejecutarFlujo(encontrado.flujo, adaptador)
+              .then((res) => {
+                const detalle = res.mensajes.length > 0 ? ` ${res.mensajes.join(" · ")}` : "";
+                const resumen = `Flujo «${encontrado.nombre}» completado (${res.pasosEjecutados} pasos).${detalle}`;
+                if (ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ tipo: "resultado_flujo_local", resumen }));
+                }
+              })
+              .catch((err: unknown) => {
+                const resumen = err instanceof Error ? err.message : `No se pudo ejecutar «${encontrado.nombre}».`;
+                if (ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({ tipo: "resultado_flujo_local", resumen }));
+                }
+              });
           } else if (tipo === "pedir_confirmacion") {
             const nombreAcc = String(msg.nombre ?? "");
             const argsAcc = (msg.argumentos as Record<string, unknown>) ?? {};
@@ -283,47 +392,31 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
               }
               return;
             }
+            const etiqueta = etiquetaAmigableAccion(nombreAcc).replace(/…$/, "");
             setFase("confirmar");
-            setDetalleFase(`Confirmar: ${nombreAcc}`);
+            setDetalleFase(`Confirmar: ${etiqueta}`);
             if (esAppEscritorio()) {
-              const resumenArgs = JSON.stringify(argsAcc).slice(0, 90);
-              void confirmarFlotanteEscritorio(
-                `Loto · ${nombreAcc}`,
-                resumenArgs && resumenArgs !== "{}" ? resumenArgs : "¿Ejecutar esta acción?",
-                12,
-              ).then((aprobar) => {
+              void confirmarFlotanteEscritorio("Loto · Confirmación", `¿Permitir «${etiqueta}»?`, 12).then((aprobar) => {
                 setConfirmacion(null);
                 setFase("procesando");
-                setDetalleFase(aprobar ? "Ejecutando…" : "Cancelando…");
+                setDetalleFase(aprobar ? `${etiqueta}…` : "Cancelando…");
                 if (ws.readyState === WebSocket.OPEN) {
                   ws.send(JSON.stringify({ tipo: "confirmacion", aprobar }));
                 }
               });
             } else {
-              setConfirmacion({ nombre: nombreAcc, argumentos: argsAcc });
+              setConfirmacion({ nombre: nombreAcc, etiqueta, argumentos: argsAcc });
             }
           } else if (tipo === "resultado_herramienta") {
             setFase("procesando");
             setDetalleFase("Pensando…");
-            agregarEvento({
-              tipo: "resultado",
-              titulo: `Resultado de ${String(msg.nombre ?? "")}`,
-              texto: String(msg.resultado ?? ""),
-              imagenB64: typeof msg.imagen_b64 === "string" ? msg.imagen_b64 : null,
-            });
           } else if (tipo === "respuesta_final") {
             const respFinal = String(msg.texto ?? "").trim();
-            agregarEvento({ tipo: "respuesta", titulo: "Loto respondió", texto: respFinal });
             if (respFinal) {
-              setConversacion((prev) => [
-                ...prev.slice(-(MAX_MENSAJES_CONTEXTO - 1)),
-                {
-                  id: `${Date.now()}-a`,
-                  rol: "assistant",
-                  texto: respFinal,
-                  hora: horaActualCorta(),
-                },
-              ]);
+              contextoRef.current = [...contextoRef.current, { rol: "assistant" as const, texto: respFinal }].slice(
+                -MAX_MENSAJES_CONTEXTO,
+              );
+              ultimaActividadCtxRef.current = Date.now();
             }
             const textoVoz = limpiarTextoParaVoz(respFinal);
             if (configRef.current.hablarRespuesta && textoVoz) {
@@ -339,16 +432,14 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
               volverAEstadoBase();
             }
           } else if (tipo === "detenido") {
-            agregarEvento({ tipo: "detenido", titulo: "Detenido", texto: String(msg.mensaje ?? "") });
             volverAEstadoBase();
           } else if (tipo === "error") {
             const msgError = resumirErrorModelo(String(msg.mensaje ?? "Error desconocido"));
             setUltimoError(msgError);
-            avisar(`Error en Loto: ${msgError}`);
+            avisar(msgError);
             if (esAppEscritorio()) {
-              void mostrarTextoFlotanteEscritorio("Loto · Error del modelo", msgError, 6000);
+              void mostrarTextoFlotanteEscritorio("Loto · Aviso", msgError, 6000);
             }
-            agregarEvento({ tipo: "error", titulo: "Error", texto: msgError });
             volverAEstadoBase();
           }
         } catch {
@@ -357,13 +448,12 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       };
 
       ws.onerror = () => {
-        const msgError = "No se pudo conectar con el motor local (puerto 8001).";
+        const msgError = "No se pudo conectar con el motor local de Iris.";
         setUltimoError(msgError);
         avisar(msgError);
         if (esAppEscritorio()) {
           void mostrarTextoFlotanteEscritorio("Loto · Sin conexión", msgError, 5500);
         }
-        agregarEvento({ tipo: "error", titulo: "Sin conexión", texto: msgError });
         volverAEstadoBase();
       };
       ws.onclose = () => {
@@ -372,7 +462,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
         }
       };
     },
-    [agregarEvento, avisar, vozSalida, velocidadVoz],
+    [avisar, tieneClaveConfigurada, vozSalida, velocidadVoz],
   );
 
   const pararEjecucion = useCallback(async () => {
@@ -394,7 +484,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       setFase("inactivo");
       setDetalleFase("");
     }
-    avisar("Ejecución detenida.");
+    avisar("Loto detenido.");
   }, [avisar]);
 
   const responderConfirmacion = useCallback((aprobar: boolean) => {
@@ -409,22 +499,32 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   const desactivarPulso = useCallback(() => {
     sesionVoskRef.current?.detener();
     sesionVoskRef.current = null;
+    contextoRef.current = [];
+    ultimaActividadCtxRef.current = 0;
     setActivo(false);
     if (ejecutandoRef.current) {
       void pararEjecucion();
     } else {
       setFase("inactivo");
       setDetalleFase("");
+      setTextoUsuario("");
     }
     avisar("Loto desactivado.");
   }, [avisar, pararEjecucion]);
 
   const activarPulso = useCallback(() => {
+    if (!tieneClaveConfigurada(configRef.current.proveedor)) {
+      const msg = "Configura primero tu clave API en Ajustes → Claves API para activar Loto.";
+      setUltimoError(msg);
+      avisar(msg);
+      return;
+    }
+    setUltimoError(null);
     setActivo(true);
     setFase("escuchando");
     setDetalleFase(configRef.current.lecturaVoz ? "Escuchando voz…" : "Loto activo");
     avisar(`Loto activado (${configRef.current.atajoTecla} para pausar).`);
-  }, [avisar]);
+  }, [avisar, tieneClaveConfigurada]);
 
   const alternarPulso = useCallback(() => {
     if (activoRef.current) {
@@ -433,6 +533,19 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       activarPulso();
     }
   }, [activarPulso, desactivarPulso]);
+
+  // Encendido automático de Loto al abrir Iris / encender el PC si el usuario activó «Loto siempre encendido».
+  useEffect(() => {
+    if (autoInicioHechoRef.current || !config.iniciarLotoSiempre) return;
+    const timer = window.setTimeout(() => {
+      if (autoInicioHechoRef.current || activoRef.current) return;
+      autoInicioHechoRef.current = true;
+      if (tieneClaveConfigurada(configRef.current.proveedor)) {
+        activarPulso();
+      }
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [config.iniciarLotoSiempre, proveedores.length, activarPulso, tieneClaveConfigurada]);
 
   // Escucha de voz offline (Vosk) con ventana amplia: acumula frases con pausas breves y envía tras 2.3 s de silencio.
   useEffect(() => {
@@ -477,7 +590,6 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
         if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
         const p = texto.trim();
         if (!p) return;
-        // El usuario sigue hablando: reinicia el tiempo de espera para no cortar la frase.
         limpiarTemporizador();
         const visible = acumulado ? `${acumulado} ${p}` : p;
         setTextoUsuario(visible);
@@ -512,9 +624,10 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     };
   }, [activo, config.lecturaVoz, filtrarRuido, nivelFiltroRuido, enviarOrden, avisar]);
 
-  // Escucha del atajo global de Windows (Tauri) + fallback de teclado en navegador + Esc de emergencia.
+  // Escucha del atajo global de Windows (Tauri) + fallback en navegador + Esc de emergencia desde cualquier página.
   useEffect(() => {
     const alTecla = (e: KeyboardEvent) => {
+      if (document.body.dataset.grabandoHotkey === "true") return;
       if (e.key === "Escape" && ejecutandoRef.current) {
         e.preventDefault();
         void pararEjecucion();
@@ -547,7 +660,6 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     };
   }, [alternarPulso, pararEjecucion]);
 
-  // Limpieza al desmontar
   useEffect(() => {
     return () => {
       sesionVoskRef.current?.detener();
@@ -555,26 +667,21 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const limpiarEventos = useCallback(() => setEventos([]), []);
   const limpiarError = useCallback(() => setUltimoError(null), []);
-  const limpiarConversacion = useCallback(() => {
-    setConversacion([]);
-    avisar("Contexto de conversación reiniciado.");
-  }, [avisar]);
 
   return (
     <PulsoContext.Provider
       value={{
         config,
         actualizarConfig,
+        proveedores,
+        recargarProveedores,
+        tieneClaveConfigurada,
         activo,
         fase,
         detalleFase,
         textoUsuario,
         ejecutando,
-        eventos,
-        conversacion,
-        limpiarConversacion,
         confirmacion,
         ultimoError,
         limpiarError,
@@ -584,7 +691,6 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
         enviarOrden,
         pararEjecucion,
         responderConfirmacion,
-        limpiarEventos,
       }}
     >
       {children}

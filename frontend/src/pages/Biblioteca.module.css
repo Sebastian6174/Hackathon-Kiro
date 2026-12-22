@@ -2,7 +2,7 @@
 .pagina {
   flex: 1 1 auto;
   min-height: 100%;
-  padding: var(--content-pad-y) var(--content-pad-x);
+  padding: var(--content-pad-y) var(--content-pad-x) 48px;
   display: flex;
   flex-direction: column;
   gap: 28px;

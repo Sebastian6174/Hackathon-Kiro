@@ -1,120 +1,171 @@
-# Señas Vivas
+<p align="center">
+  <img src="docs/iris-hero.svg" alt="Iris — Accesibilidad en lengua de señas, automatización y asistente Loto" width="100%" />
+</p>
 
-Herramienta de Lengua de Señas Colombiana (LSC) que la comunidad sorda enseña, que enseña a los oyentes y
-que convierte señas en acciones. Proyecto para la Kirothon (AWS SBG Univalle, 19 de diciembre de 2026).
+<p align="center">
+  <img src="https://img.shields.io/badge/Plataforma-Windows%2010%2F11-14161B?style=flat-square&logo=windows&logoColor=D7FF3F" alt="Windows" />
+  <img src="https://img.shields.io/badge/Frontend-React%2019%20%2B%20Tauri%20v2-14161B?style=flat-square&logo=tauri&logoColor=D7FF3F" alt="React + Tauri" />
+  <img src="https://img.shields.io/badge/Backend-FastAPI%20%2B%20Qdrant%20%2B%20Vosk-14161B?style=flat-square&logo=fastapi&logoColor=D7FF3F" alt="FastAPI" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/Licencia-MIT%20No%20Comercial-1D2212?style=flat-square&color=D7FF3F&labelColor=14161B" alt="Licencia MIT No Comercial" />
+  </a>
+</p>
 
-> TODO: una frase del problema (500.000 personas sordas, 72 intérpretes en el RENI) y una captura de la app.
+**Iris** es una aplicación de escritorio gratuita para Windows que une accesibilidad en **lengua de señas en tiempo real**, **automatización por gestos y comandos de voz sin conexión a internet**, un **editor visual de flujos** y **Loto**, un asistente visual y por voz capaz de operar aplicaciones, archivos y herramientas externas mediante **MCP**.
 
-## Módulos
-Conversar · Enseñar · Practicar · Deletreo · Playground. Ver `.kiro/steering/product.md`.
+---
 
-## Estructura
-| Carpeta | Qué hay | Dueño |
+## Módulos principales
+
+<p align="center">
+  <img src="docs/iris-modulos.svg" alt="Módulos principales de Iris" width="100%" />
+</p>
+
+- **Traducir y Biblioteca de señas:** Detecta gestos desde la cámara con MediaPipe Holistic, compara secuencias vectoriales en Qdrant, construye frases naturales y permite registrar, editar o eliminar tus propias señas.
+- **Modo Videollamada (Meet, Teams y Zoom):** Proyecta una **cámara virtual** con subtítulos superpuestos en tiempo real y enruta la síntesis de voz neural hacia un **micrófono virtual** para que personas sordas o con dificultad del habla puedan participar en llamadas con voz clara.
+- **Atajos por gestos y voz 100 % offline:** Ejecuta acciones del sistema al reconocer un gesto o una frase en español usando **Vosk embebido** (sin depender de internet ni paquetes de voz de Windows), con filtro de ruido configurable y confirmación flotante sobre cualquier ventana.
+- **Editor visual de Flujos:** Permite diseñar automatizaciones encadenando bloques de aplicaciones, URLs, atajos de teclado, comandos, peticiones HTTP/API, condicionales (*Sí / No*), bucles de repetición y herramientas MCP. Los flujos guardados pueden asociarse a gestos, a comandos de voz o invocarse directamente desde Loto.
+- **Asistente Loto:** Asistente por voz y lectura de pantalla compatible con **Google Gemini**, **Anthropic Claude**, **OpenAI**, **OpenRouter** y **Ollama local**. Se activa desde cualquier ventana de Windows mediante atajo global (`Ctrl + Alt + P`), muestra una píldora flotante nativa y puede ejecutar directamente cualquiera de tus Flujos guardados.
+- **Ajustes organizados por pestañas:** Búsqueda global de preferencias, gestión centralizada de **Claves API** en caché local, configuración de voces bilingües (español + inglés), filtros de cámara, atajos de teclado y servidores **MCP**.
+
+---
+
+## Arquitectura y tecnologías
+
+<p align="center">
+  <img src="docs/iris-arquitectura.svg" alt="Arquitectura técnica de Iris" width="100%" />
+</p>
+
+| Capa | Tecnologías | Rol |
 | --- | --- | --- |
-| `frontend/` | React + Vite + MediaPipe | Persona 1 |
-| `backend/core/`, `backend/lsc/`, `ml/` | Traductor de LSC | Persona 2 |
-| `backend/playground/` | Gestos personales y acciones | Persona 3 |
-| `contracts/openapi.yaml` | Contrato de la API | Todos |
+| **Escritorio nativo** | Tauri v2, Rust, Win32 API / WinForms GDI+ | Ventana sin bordes personalizados, atajos globales en segundo plano, arranque con Windows, píldora flotante TopMost y modales sobre pantalla. |
+| **Interfaz** | React 19, TypeScript, Vite, CSS Modules | Vistas de Traducir, Biblioteca, Atajos, Editor visual de Flujos, Loto y Ajustes con pestañas y buscador global. |
+| **Visión por cámara** | MediaPipe Holistic, Web Worker + filtros de imagen | Extracción de landmarks de manos y pose con suavizado, ajustes de brillo/contraste/saturación y transmisión de baja latencia a cámara virtual. |
+| **Backend local** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLite | API REST y WebSockets locales (`127.0.0.1:8001`), gestión de señas, flujos, MCP y motor de ejecución de Loto. |
+| **Memoria vectorial** | Qdrant (embebido o servidor) | Almacenamiento y búsqueda por similitud de embeddings de señas y gestos personales. |
+| **Voz offline y TTS** | Vosk (`vosk-model-small-es-0.42`), Edge Neural TTS | Reconocimiento de voz offline en español con normalización bilingüe y lectura en voz alta con voces neurales ES / ES+EN. |
+| **Videollamadas** | `pyvirtualcam` (OBS Virtual Camera), VB-Cable | Salida de video con subtítulos y canal de micrófono virtual para plataformas de reunión. |
+| **Automatización e IA** | Proveedores multi-modelo + Cliente MCP (`stdio` / HTTP) | Control visual de pantalla, edición de archivos, dibujo, ejecución controlada de terminal y conexión a servidores MCP externos. |
 
-Reparto y reglas de trabajo: [`docs/marco-de-trabajo.md`](docs/marco-de-trabajo.md).
+### Estructura del repositorio
 
-## Cómo ejecutar
-> TODO: completar cuando cada parte funcione.
-1. `copy .env.example .env` y completar los valores.
-2. `docker compose up -d qdrant`
-3. `pip install -r backend/requirements.txt` y `uvicorn backend.main:app --reload --port 8000`
-4. `npm --prefix frontend install` y `npm --prefix frontend run dev`
+```text
+├── frontend/          # Aplicación React + Vite + MediaPipe + pruebas Vitest
+├── backend/
+│   ├── agente/        # Motor multi-modelo Loto, herramientas de escritorio y cliente MCP
+│   ├── core/          # Configuración y conexión a Qdrant
+│   ├── lsc/           # Traducción de señas, STT offline (Vosk), TTS neural y cámara virtual
+│   └── playground/    # Gestos personales, acciones seguras y SQLite
+├── src-tauri/         # Contenedor de escritorio Tauri v2 (Rust), instalador NSIS e iconos
+├── scripts/           # Scripts de empaquetado (PyInstaller + compilación de instalador)
+├── docs/              # Diagramas vectoriales y documentación
+├── LICENSE            # Licencia MIT No Comercial (libre uso sin fines de lucro)
+└── README.md
+```
 
-## Ejecutar
+---
 
-**Web**
-1. `docker compose up -d qdrant`
-2. `uvicorn backend.main:app --reload --port 8000`
-3. `npm --prefix frontend install` y `npm --prefix frontend run dev` (http://localhost:5173)
+## Instalación y uso
 
-**Escritorio (Windows)**
-1. Instala Rust con [rustup](https://rustup.rs) y las *Microsoft C++ Build Tools* (MSVC).
-2. `npm install` en la raíz y `npm --prefix frontend install`.
-3. `npm run escritorio` (en desarrollo) o `npm run escritorio:compilar` (instalador). El backend y Qdrant deben estar encendidos.
+### Opción 1: Instalador de Windows (recomendado para usuarios)
 
-## Playground (gestos personales y acciones)
-Cada usuario graba gestos propios (no son señas de LSC) y les asocia una acción. Los gestos son privados:
-viven en la colección `gestos_personales` de Qdrant, filtrados por usuario, y sus datos en `DATA_DIR/playground.db` (SQLite).
+Si solo deseas usar **Iris** sin instalar Python ni Node.js:
 
-- **Acciones permitidas:** `texto` (pantalla grande o voz), `url` (el frontend la abre), `webhook` (POST o GET a una URL `https`
-  pública) y `pipeline` (hasta 5 de las anteriores en orden).
-- **Seguridad:** solo se dispara con confianza de 0,85 o más; `webhook` y `pipeline` piden confirmación la primera vez;
-  5 s por webhook y 10 s por pipeline; toda ejecución queda en el historial.
-- **Endpoints:** `POST /gestos`, `GET /gestos`, `POST /gestos/reconocer`, `PUT /gestos/{id}/accion`,
-  `POST /acciones/{id}/ejecutar` y `GET /acciones/historial`. Todos piden el encabezado `X-Usuario-Id`.
+1. Descarga el instalador **`Iris_0.1.0_x64-setup.exe`** desde la sección de *Releases* (o compílalo con la Opción 2).
+2. Ejecuta el asistente de instalación y acepta los términos de uso.
+3. Al abrir **Iris**, el motor local y el reconocimiento de voz offline (Vosk) se inician automáticamente en segundo plano.
 
-**Correrlo para el frontend**
-1. En `.env`: `CORS_ORIGENES=http://localhost:5173` y, para la demo, `WEBHOOK_DEMO_URL=https://...`.
-2. `docker compose up -d qdrant` y `uvicorn backend.main:app --reload --port 8000`. El router del playground se monta solo.
-3. En `frontend/.env`: `VITE_API_URL=http://localhost:8000`, `VITE_MODO_DEMO=false` y `VITE_USUARIO_ID=u_demo`.
-4. Opcional, gesto de demo "AYUDA": `python -m backend.playground.demo_ayuda --usuario u_demo`.
+> **Nota para videollamadas:** Si quieres enviar la voz sintetizada y el video con subtítulos a Google Meet, Teams o Zoom, instala [VB-Cable](https://vb-audio.com/Cable/) (para micrófono virtual) y [OBS Studio](https://obsproject.com/) (solo el driver de Cámara Virtual), y actívalos desde **Ajustes → Voz y audio / Cámara**.
 
-**Flujo en el frontend:** reconocer el gesto → si hay `coincidencia` con acción, aviso de 2 s con opción de cancelar →
-`POST /acciones/{accion.id}/ejecutar` → si responde `requiere_confirmacion`, pedir confirmación y repetir con
-`confirmado: true` (o `cancelado: true`).
+---
 
-Detalle completo, ejemplos y errores: [`backend/playground/README.md`](backend/playground/README.md).
-Documentación interactiva con el backend encendido: http://localhost:8000/docs.
+### Opción 2: Instalación para desarrollo
 
-## Cómo usamos Kiro
-> TODO: completar con la skill `documentar-uso-kiro` antes de entregar. Solo uso real.
+#### Requisitos previos
+- **Windows 10 / 11** (64 bits)
+- **Python 3.11+**
+- **Node.js 20+** y `npm`
+- **Rust** ([rustup.rs](https://rustup.rs)) y *Microsoft C++ Build Tools* (solo si deseas ejecutar o compilar la app de escritorio Tauri)
 
-### Specs
-Dividimos el proyecto en tres specs, una por persona, que comparten `contracts/openapi.yaml`.
-Cada persona cuenta cómo usó Kiro para completar la suya.
+#### 1. Clonar y configurar variables de entorno
+```powershell
+git clone <URL_DEL_REPOSITORIO>
+cd iris
+copy .env.example .env
+```
 
-#### `frontend-app` (Persona 1 · Frontend)
-- TODO: tipo de spec, cómo se escribieron requisitos, diseño y tareas, y cómo se ejecutaron.
-- Estado en `tasks.md`: 17 casillas marcadas, ninguna pendiente.
+#### 2. Instalar dependencias del backend (Python)
+```powershell
+pip install -r backend/requirements.txt
+```
 
-#### `lsc-core` (Persona 2 · Backend Traductor)
-- TODO: tipo de spec, cómo se escribieron requisitos, diseño y tareas, y cómo se ejecutaron.
-- Estado en `tasks.md`: 15 casillas marcadas y 3 pendientes.
+#### 3. Instalar dependencias del frontend y Tauri
+```powershell
+npm install
+npm --prefix frontend install
+```
 
-#### `playground-acciones` (Persona 3 · Backend Gestos)
-- **Tipo:** spec de funcionalidad con flujo *requirements-first* (requisitos → diseño → tareas).
-- **Los tres documentos antes de programar:**
-  1. `requirements.md`: 7 requisitos con 20 criterios de aceptación (registrar y reconocer gestos, lista blanca
-     de acciones, ejecución, confirmación, historial y demo "AYUDA").
-  2. `design.md`: módulos, modelo SQLite, flujo de ejecución, tabla de errores y 9 propiedades de corrección.
-  3. `tasks.md`: tareas enlazadas a los requisitos, con checkpoints y pruebas de propiedades marcadas como opcionales.
-- **Validación:** revisamos y ajustamos los tres documentos contra el contrato antes de ejecutar. Por ejemplo,
-  se agregó el criterio 1.4 (`GET /gestos`) al ver que el frontend necesitaba listar "Mis gestos".
-- **Ejecución:** con todo validado usamos *Run all tasks*. Kiro ejecutó cada tarea con un subagente, en paralelo
-  cuando las dependencias lo permitían, y los checkpoints corrieron `pytest` y `ruff`.
-  Resultado: 19 de 19 tareas obligatorias hechas y 224 pruebas del backend pasando tras el merge con `main`.
-- **Apoyos durante la ejecución:** el steering `seguridad-acciones` y el hook `seguridad-playground` revisaron cada
-  archivo de `backend/playground/` (lista blanca, URLs `https`, tiempos máximos y nada de `eval` ni `subprocess`).
-  La única excepción, la lectura del archivo de la demo, se consultó con la persona antes de aceptarla.
-- **Pendiente:** las 17 tareas opcionales (pruebas de propiedades con `hypothesis` y pruebas extra).
-### Steering
-- TODO: `product`, `tech`, `structure` (siempre), `dominio-lsc` (auto), `contrato-api` y `seguridad-acciones` (fileMatch), `plan-evento` (manual).
-### Hooks
-- TODO: `pruebas-backend`, `lint-frontend`, `evaluar-modelo`, `contrato-sincronizado`, `seguridad-playground`, `verificar-tarea`, `proteger-comandos`.
-### Skills
-- TODO: `nuevo-endpoint`, `revisar-accesibilidad-sorda`, `cargar-datos-demo`, `documentar-uso-kiro`.
-### MCP
-- `power-figma-figma`: servidor MCP remoto (HTTP) en `https://mcp.figma.com/mcp`, registrado por el Power de Figma
-  en la configuración de usuario de Kiro (`~/.kiro/settings/mcp.json`). Se autentica con la cuenta de Figma por el navegador (OAuth), así que el archivo no
-  guarda claves ni tokens. Lo usamos para leer las pantallas de "Señas Vivas — Pantallas de escritorio".
-- TODO: `aws-docs`, `qdrant-memoria` (confirmar cuáles quedaron configurados).
-### Powers
-- **Figma** (instalado): sirve para pasar las pantallas de escritorio diseñadas en Figma a React. Trae tres guías:
-  `implement-design` (diseño a código), `code-connect-components` (enlazar componentes de Figma con código) y
-  `create-design-system-rules` (reglas de diseño del proyecto). Flujo previsto para `frontend/src/pages/`:
-  1. Copiar el enlace de un frame (no de la página completa) en Figma.
-  2. `get_design_context` entrega layout, tipografía, colores y espaciado. `get_screenshot` entrega la imagen de referencia.
-  3. Se traduce a los componentes y tokens del proyecto y se valida contra la captura.
-  4. Se revisa con la skill `revisar-accesibilidad-sorda`.
-  Estado: instalado y registrado en el MCP; falta autenticar la cuenta de Figma antes de la primera implementación.
-- TODO: AWS Core, Siteimprove Accessibility (confirmar con el equipo si se instalaron).
-### Modos de chat
-- TODO: Spec, Supervised, Bug Fix y Plan: cuándo los usamos.
+#### 4. Ejecutar en modo desarrollo
 
-## Créditos y licencias
-> TODO: LSC-54, LSC50 (CC BY-NC-ND 4.0), LSC70 y las personas sordas que grabaron y validaron las señas.
+En una terminal, levanta el backend local en el puerto `8001`:
+```powershell
+python -m uvicorn backend.main:app --reload --port 8001
+```
+
+En una segunda terminal, ejecuta la interfaz:
+- **En navegador:**
+  ```powershell
+  npm --prefix frontend run dev
+  ```
+- **Como app de escritorio (Windows / Tauri):**
+  ```powershell
+  npm run escritorio
+  ```
+
+#### 5. Compilar el instalador `.exe` autocontenido
+```powershell
+npm run escritorio:compilar
+```
+El instalador NSIS se genera en `src-tauri/target/release/bundle/nsis/`.
+
+#### 6. Configurar claves API (opcional para Loto en la nube)
+Abre **Iris → Ajustes → Claves API** y guarda tus claves para **Gemini**, **Claude**, **OpenAI** o **OpenRouter** (se almacenan únicamente en la caché local de tu equipo). Si prefieres trabajar 100 % local sin claves, instala [Ollama](https://ollama.com/) y selecciona **Ollama** como proveedor en Loto.
+
+---
+
+## Pruebas
+
+```powershell
+# Pruebas de backend
+python -m pytest backend/tests/ -q
+
+# Pruebas unitarias, lint y build de frontend
+npm --prefix frontend test
+npm --prefix frontend run lint
+npm --prefix frontend run build
+```
+
+---
+
+## Estado actual del proyecto
+
+| Área | Estado | Detalle |
+| --- | --- | --- |
+| **Traducción y registro de señas** | Funcional | Detección en vivo con MediaPipe, almacenamiento vectorial en Qdrant y biblioteca editable. |
+| **Modo Videollamada (Cámara + Mic virtual)** | Funcional | Subtítulos sobre cámara virtual y salida de audio hacia dispositivos virtuales (VB-Cable). |
+| **Atajos por gestos y voz offline** | Funcional | Reconocimiento en español con Vosk embebido, filtro de ruido y confirmación flotante. |
+| **Editor visual de Flujos** | Funcional | Bloques de apps, URLs, teclas, APIs HTTP, condicionales, bucles y herramientas MCP. |
+| **Asistente Loto** | Funcional | Multi-modelo (nube + Ollama local), visión de pantalla, píldora flotante nativa, ejecución directa de Flujos y borrado de contexto por voz. |
+| **Instalador de escritorio Windows (.exe)** | Funcional | Empaquetado NSIS con backend Python y modelo Vosk embebidos. |
+| **Vocabulario base ampliado de LSC** | En progreso | Ampliación continua del diccionario preentrenado y calibración de gestos dinámicos. |
+| **Soporte macOS / Linux** | Planificado | Actualmente los módulos de automatización nativa y píldora flotante están orientados a Windows. |
+
+---
+
+## Licencia
+
+Este proyecto se distribuye bajo la licencia **MIT No Comercial (MIT-NC)** — consulta el archivo [`LICENSE`](LICENSE) para el texto completo.
+
+En resumen:
+- **Permitido:** usar, copiar, modificar, estudiar, compartir y distribuir el software de forma gratuita manteniendo la atribución y el aviso de licencia.
+- **No permitido:** vender el software, cobrar por su uso o distribución, o integrarlo en productos o servicios comerciales con fines de lucro sin autorización escrita previa.

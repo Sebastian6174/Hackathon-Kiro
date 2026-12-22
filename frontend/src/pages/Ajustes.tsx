@@ -1,12 +1,24 @@
-// Tarea 11 · spec frontend-app · pantalla de Ajustes: auto-inicio Windows, grabador de hotkeys globales (Voz, Cámara, Ambos) y cámara.
-import { useCallback, useEffect, useState } from "react";
-import { obtenerEstadoCamaraVirtual, type EstadoCamaraVirtualApi } from "../api/client";
+// Pantalla de Ajustes organizada por pestañas + buscador global + Claves API + Conexiones MCP.
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  descubrirHerramientasMcp,
+  ejecutarHerramientaMcp,
+  eliminarServidorMcp,
+  guardarServidorMcp,
+  listarServidoresMcp,
+  obtenerEstadoCamaraVirtual,
+  type EstadoCamaraVirtualApi,
+  type ProveedorAgenteId,
+  type ServidorMcpApi,
+} from "../api/client";
 import { useCamara } from "../camera/CamaraContext";
 import { PRESETS_CAMARA } from "../camera/filtrosCamara";
-import { Icon } from "../components/icons/Icon";
+import { Icon, type NombreIcono } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { Boton } from "../components/ui/Boton";
 import { Interruptor } from "../components/ui/Interruptor";
+import { SelectIris } from "../components/ui/SelectIris";
 import { Selector } from "../components/ui/Selector";
 import {
   listarSalidasAudio,
@@ -14,11 +26,15 @@ import {
   soportaEnrutamientoSalida,
   type DispositivoSalidaAudio,
 } from "../lib/audioSalida";
-import { PERFILES_CAMARA_VIRTUAL, type CalidadCamaraVirtual } from "../lib/camaraVirtual";
+import {
+  PERFILES_CAMARA_VIRTUAL,
+  type CalidadCamaraVirtual,
+} from "../lib/camaraVirtual";
 import {
   configurarAutoinicioWindows,
   esAppEscritorio,
   obtenerAutoinicioWindows,
+  parsearCabecerasApi,
 } from "../lib/escritorio";
 import { combinacionDesdeEvento, type HotkeysGlobales } from "../lib/hotkeys";
 import type { NivelFiltroRuido } from "../lib/voskVoz";
@@ -29,7 +45,69 @@ import {
   type VelocidadVoz,
 } from "../speech/speak";
 import { useAppState } from "../state/AppState";
+import { usePulso } from "../state/PulsoContext";
 import estilos from "./Ajustes.module.css";
+
+type TabAjustesId = "general" | "claves" | "voz" | "camara" | "mcp";
+
+const TABS_AJUSTES: { id: TabAjustesId; nombre: string; icono: NombreIcono }[] =
+  [
+    { id: "general", nombre: "General", icono: "ajustes" },
+    { id: "claves", nombre: "Claves API", icono: "rayo" },
+    { id: "voz", nombre: "Voz y audio", icono: "volumen" },
+    { id: "camara", nombre: "Cámara", icono: "ventana" },
+    { id: "mcp", nombre: "Conexiones MCP", icono: "cuadricula" },
+  ];
+
+const PROVEEDORES_CLAVE: Array<{
+  id: ProveedorAgenteId;
+  nombre: string;
+  descripcion: string;
+  placeholder: string;
+  enlace: string;
+  esLocal?: boolean;
+}> = [
+  {
+    id: "gemini",
+    nombre: "Google Gemini",
+    descripcion:
+      "Modelos Gemini 4 y 3.5 Flash-Lite (visión rápida y herramientas).",
+    placeholder: "AIzaSy…",
+    enlace: "https://aistudio.google.com/apikey",
+  },
+  {
+    id: "claude",
+    nombre: "Anthropic Claude",
+    descripcion: "Modelos Claude Sonnet 5.6, Opus 5.6 y Haiku 5.5.",
+    placeholder: "sk-ant-…",
+    enlace: "https://console.anthropic.com/",
+  },
+  {
+    id: "openai",
+    nombre: "OpenAI",
+    descripcion:
+      "Modelos GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.1 Terra y GPT-6 Luna.",
+    placeholder: "sk-proj-…",
+    enlace: "https://platform.openai.com/api-keys",
+  },
+  {
+    id: "openrouter",
+    nombre: "OpenRouter",
+    descripcion:
+      "Acceso unificado a 200+ modelos (Gemini, Claude, OpenAI, Qwen y modelos :free).",
+    placeholder: "sk-or-v1-…",
+    enlace: "https://openrouter.ai/keys",
+  },
+  {
+    id: "ollama",
+    nombre: "Ollama (Local en tu PC)",
+    descripcion:
+      "No requiere clave API. Indica la dirección local donde corre Ollama.",
+    placeholder: "http://127.0.0.1:11434",
+    enlace: "https://ollama.com/",
+    esLocal: true,
+  },
+];
 
 const VELOCIDADES_VOZ: { id: VelocidadVoz; etiqueta: string }[] = [
   { id: "-15%", etiqueta: "Más lenta" },
@@ -37,31 +115,106 @@ const VELOCIDADES_VOZ: { id: VelocidadVoz; etiqueta: string }[] = [
   { id: "+10%", etiqueta: "Ágil" },
   { id: "+20%", etiqueta: "Rápida" },
 ];
+
 const NIVELES_RUIDO: { id: NivelFiltroRuido; etiqueta: string }[] = [
   { id: "suave", etiqueta: "Suave" },
   { id: "medio", etiqueta: "Medio" },
   { id: "fuerte", etiqueta: "Fuerte" },
 ];
 
-const FILAS_HOTKEY: { campo: keyof HotkeysGlobales; etiqueta: string; descripcion: string }[] = [
+const FILAS_HOTKEY: {
+  campo: keyof HotkeysGlobales;
+  etiqueta: string;
+  descripcion: string;
+}[] = [
   {
     campo: "escucha",
     etiqueta: "Modo escucha (Voz y Cámara)",
-    descripcion: "Activa o pausa ambos a la vez desde cualquier pantalla o app de Windows.",
+    descripcion:
+      "Activa o pausa ambos a la vez desde cualquier app de Windows.",
   },
   {
     campo: "voz",
-    etiqueta: "Micrófono (voz offline)",
-    descripcion: "Activa o pausa solo el reconocimiento de comandos de voz.",
+    etiqueta: "Micrófono (comandos de voz)",
+    descripcion: "Activa o pausa solo los atajos por voz offline.",
   },
   {
     campo: "camara",
     etiqueta: "Cámara (gestos)",
-    descripcion: "Activa o pausa solo el modo escucha por cámara para gestos.",
+    descripcion: "Activa o pausa solo los atajos por cámara.",
   },
 ];
 
+const PLANTILLAS_MCP: Array<{
+  etiqueta: string;
+  nombre: string;
+  transporte: "stdio" | "http";
+  comando: string;
+  argumentos: string;
+  url: string;
+}> = [
+  {
+    etiqueta: "Archivos locales",
+    nombre: "Archivos",
+    transporte: "stdio",
+    comando: "npx",
+    argumentos: "-y @modelcontextprotocol/server-filesystem C:\\Users",
+    url: "",
+  },
+  {
+    etiqueta: "Playwright (navegador)",
+    nombre: "Playwright",
+    transporte: "stdio",
+    comando: "npx",
+    argumentos: "-y @playwright/mcp@latest",
+    url: "",
+  },
+  {
+    etiqueta: "Fetch web",
+    nombre: "Fetch",
+    transporte: "stdio",
+    comando: "uvx",
+    argumentos: "mcp-server-fetch",
+    url: "",
+  },
+  {
+    etiqueta: "Servidor HTTP remoto",
+    nombre: "MCP Remoto",
+    transporte: "http",
+    comando: "",
+    argumentos: "",
+    url: "http://127.0.0.1:3000/mcp",
+  },
+];
+
+function dividirArgumentos(texto: string): string[] {
+  const resultado: string[] = [];
+  const regex = /"([^"]+)"|'([^']+)'|(\S+)/g;
+  let match: RegExpExecArray | null = regex.exec(texto);
+  while (match !== null) {
+    resultado.push(match[1] ?? match[2] ?? match[3] ?? "");
+    match = regex.exec(texto);
+  }
+  return resultado;
+}
+
+function normalizarTextoBusqueda(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+interface BloqueAjuste {
+  id: string;
+  tab: TabAjustesId;
+  tabNombre: string;
+  palabras: string;
+  contenido: ReactNode;
+}
+
 export function Ajustes() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const { dispositivos, dispositivoId, elegir, estado } = useCamara();
   const {
     modoEscucha,
@@ -101,22 +254,89 @@ export function Ajustes() {
     restablecerHotkeys,
     avisar,
   } = useAppState();
+  const {
+    config: configLoto,
+    actualizarConfig: actualizarLoto,
+    proveedores,
+  } = usePulso();
+
+  const tabInicial =
+    (searchParams.get("tab") as TabAjustesId | null) ?? "general";
+  const [tabActiva, setTabActiva] = useState<TabAjustesId>(
+    TABS_AJUSTES.some((t) => t.id === tabInicial) ? tabInicial : "general",
+  );
+  const [busqueda, setBusqueda] = useState("");
+  const [clavesVisibles, setClavesVisibles] = useState<
+    Partial<Record<ProveedorAgenteId, boolean>>
+  >({});
+
   const enEscritorio = esAppEscritorio();
   const soportaSink = soportaEnrutamientoSalida();
   const [probandoVoz, setProbandoVoz] = useState(false);
   const [autoinicio, setAutoinicio] = useState(false);
-  const [grabandoCampo, setGrabandoCampo] = useState<keyof HotkeysGlobales | null>(null);
-  const [salidasAudio, setSalidasAudio] = useState<DispositivoSalidaAudio[]>([]);
+  const [grabandoCampo, setGrabandoCampo] = useState<
+    keyof HotkeysGlobales | "loto" | null
+  >(null);
+  const [salidasAudio, setSalidasAudio] = useState<DispositivoSalidaAudio[]>(
+    [],
+  );
   const [cargandoSalidas, setCargandoSalidas] = useState(false);
   const [probandoVirtual, setProbandoVirtual] = useState(false);
-  const [estadoCamVirtual, setEstadoCamVirtual] = useState<EstadoCamaraVirtualApi | null>(null);
+  const [estadoCamVirtual, setEstadoCamVirtual] =
+    useState<EstadoCamaraVirtualApi | null>(null);
   const [cargandoCamVirtual, setCargandoCamVirtual] = useState(false);
+
+  // Estado Conexiones MCP
+  const [servidoresMcp, setServidoresMcp] = useState<ServidorMcpApi[]>([]);
+  const [cargandoMcp, setCargandoMcp] = useState(false);
+  const [mcpNombre, setMcpNombre] = useState("");
+  const [mcpTransporte, setMcpTransporte] = useState<"stdio" | "http">("stdio");
+  const [mcpComando, setMcpComando] = useState("npx");
+  const [mcpArgs, setMcpArgs] = useState("");
+  const [mcpUrl, setMcpUrl] = useState("");
+  const [mcpCabeceras, setMcpCabeceras] = useState("");
+  const [guardandoMcp, setGuardandoMcp] = useState(false);
+  const [descubriendoId, setDescubriendoId] = useState<string | null>(null);
+  const [pruebaTool, setPruebaTool] = useState<{
+    servidorId: string;
+    herramienta: string;
+  } | null>(null);
+  const [pruebaArgs, setPruebaArgs] = useState("{}");
+  const [pruebaResultado, setPruebaResultado] = useState("");
+  const [probandoTool, setProbandoTool] = useState(false);
+
+  useEffect(() => {
+    const param = searchParams.get("tab") as TabAjustesId | null;
+    if (param && TABS_AJUSTES.some((t) => t.id === param)) {
+      setTabActiva(param);
+    }
+  }, [searchParams]);
+
+  const seleccionarTab = (id: TabAjustesId) => {
+    setTabActiva(id);
+    setBusqueda("");
+    setSearchParams({ tab: id }, { replace: true });
+  };
+
+  const cargarServidoresMcp = useCallback(async () => {
+    setCargandoMcp(true);
+    try {
+      setServidoresMcp(await listarServidoresMcp());
+    } catch {
+      /* backend iniciando */
+    } finally {
+      setCargandoMcp(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void cargarServidoresMcp();
+  }, [cargarServidoresMcp]);
 
   const cargarEstadoCamVirtual = useCallback(async () => {
     setCargandoCamVirtual(true);
     try {
-      const est = await obtenerEstadoCamaraVirtual();
-      setEstadoCamVirtual(est);
+      setEstadoCamVirtual(await obtenerEstadoCamaraVirtual());
     } catch {
       setEstadoCamVirtual(null);
     } finally {
@@ -132,7 +352,9 @@ export function Ajustes() {
     async (pedirPermiso = false) => {
       setCargandoSalidas(true);
       try {
-        const lista = pedirPermiso ? await solicitarPermisoSalidasAudio() : await listarSalidasAudio();
+        const lista = pedirPermiso
+          ? await solicitarPermisoSalidasAudio()
+          : await listarSalidasAudio();
         setSalidasAudio(lista);
         if (!salidaVideollamadaId && lista.length > 0) {
           const preferida = lista.find((d) => d.esCableVirtual) ?? lista[0]!;
@@ -151,37 +373,12 @@ export function Ajustes() {
     void cargarSalidas(false);
   }, [cargarSalidas]);
 
-  const hayCableVirtual = salidasAudio.some((d) => d.esCableVirtual);
-
-  const alternarVideollamada = (activar: boolean) => {
-    if (activar && !salidaVideollamadaId && salidasAudio.length > 0) {
-      const preferida = salidasAudio.find((d) => d.esCableVirtual) ?? salidasAudio[0]!;
-      elegirSalidaVideollamada(preferida.id, preferida.etiqueta);
-    }
-    setModoVideollamada(activar);
-    avisar(activar ? "Modo videollamada activado." : "Modo videollamada desactivado.");
-  };
-
-  const probarMicroVirtual = async () => {
-    const idDestino = salidaVideollamadaId || salidasAudio[0]?.id || "default";
-    setProbandoVirtual(true);
-    try {
-      await probarSalidaVideollamada(idDestino, escucharEnParlantes);
-      const nombre = salidasAudio.find((d) => d.id === idDestino)?.etiqueta ?? "dispositivo elegido";
-      avisar(`Audio de prueba enviado a «${nombre}».`);
-    } catch (e) {
-      avisar(e instanceof Error ? e.message : "No se pudo probar la salida de audio.");
-    } finally {
-      setProbandoVirtual(false);
-    }
-  };
-
   useEffect(() => {
     if (!enEscritorio) return;
     let vigente = true;
     obtenerAutoinicioWindows()
-      .then((activo) => {
-        if (vigente) setAutoinicio(activo);
+      .then((activoWin) => {
+        if (vigente) setAutoinicio(activoWin);
       })
       .catch(() => undefined);
     return () => {
@@ -189,7 +386,7 @@ export function Ajustes() {
     };
   }, [enEscritorio]);
 
-  // Captura en vivo la nueva combinación de teclas cuando el usuario pulsa un botón de atajo.
+  // Grabación en vivo de atajos globales (incluyendo Loto).
   useEffect(() => {
     if (!grabandoCampo) {
       delete document.body.dataset.grabandoHotkey;
@@ -207,17 +404,29 @@ export function Ajustes() {
       const combo = combinacionDesdeEvento(e);
       if (!combo) return;
 
-      const duplicado = (Object.entries(hotkeys) as [keyof HotkeysGlobales, string][]).find(
-        ([k, v]) => k !== grabandoCampo && v.toLowerCase() === combo.toLowerCase(),
+      if (grabandoCampo === "loto") {
+        actualizarLoto({ atajoTecla: combo });
+        setGrabandoCampo(null);
+        avisar(`Tecla de Loto actualizada a «${combo}».`);
+        return;
+      }
+
+      const duplicado = (
+        Object.entries(hotkeys) as [keyof HotkeysGlobales, string][]
+      ).find(
+        ([k, v]) =>
+          k !== grabandoCampo && v.toLowerCase() === combo.toLowerCase(),
       );
       if (duplicado) {
-        avisar(`«${combo}» ya está asignado a otro atajo. Elige una combinación diferente.`);
+        avisar(
+          `«${combo}» ya está asignado a otro atajo. Elige una combinación diferente.`,
+        );
         return;
       }
 
       actualizarHotkey(grabandoCampo, combo);
       setGrabandoCampo(null);
-      avisar(`Atajo actualizado a «${combo}»`);
+      avisar(`Atajo actualizado a «${combo}».`);
     };
 
     window.addEventListener("keydown", alTecla, true);
@@ -225,50 +434,322 @@ export function Ajustes() {
       window.removeEventListener("keydown", alTecla, true);
       delete document.body.dataset.grabandoHotkey;
     };
-  }, [grabandoCampo, hotkeys, actualizarHotkey, avisar]);
+  }, [grabandoCampo, hotkeys, actualizarHotkey, actualizarLoto, avisar]);
 
   const cambiarAutoinicio = (habilitar: boolean) => {
     setAutoinicio(habilitar);
     configurarAutoinicioWindows(habilitar)
       .then((ok) => {
         setAutoinicio(ok);
-        avisar(ok ? "Iris se abrirá al encender tu PC." : "Inicio automático con Windows desactivado.");
+        avisar(
+          ok
+            ? "Iris se abrirá al encender tu PC."
+            : "Inicio automático con Windows desactivado.",
+        );
       })
       .catch((e: unknown) => {
         setAutoinicio(!habilitar);
-        avisar(e instanceof Error ? e.message : "No se pudo cambiar el inicio automático.");
+        avisar(
+          e instanceof Error
+            ? e.message
+            : "No se pudo cambiar el inicio automático.",
+        );
       });
   };
 
-  const etiquetas = dispositivos.map((d) => d.etiqueta);
-  const actual = dispositivos.find((d) => d.id === dispositivoId)?.etiqueta ?? etiquetas[0] ?? "";
+  const hayCableVirtual = salidasAudio.some((d) => d.esCableVirtual);
 
-  return (
-    <div className={estilos.pagina}>
-      <PageHeader rotulo="Preferencias" titulo="Ajustes" />
-      <div className={estilos.lista}>
-        {enEscritorio ? (
-          <section className={estilos.fila}>
-            <div className={estilos.textos}>
-              <h2 className={estilos.nombre}>Abrir al encender Windows</h2>
-              <p className={estilos.detalle}>
-                Inicia Iris automáticamente cuando prendes tu computador, lista para tus gestos y comandos de voz.
-              </p>
+  const alternarVideollamada = (activar: boolean) => {
+    if (activar && !salidaVideollamadaId && salidasAudio.length > 0) {
+      const preferida =
+        salidasAudio.find((d) => d.esCableVirtual) ?? salidasAudio[0]!;
+      elegirSalidaVideollamada(preferida.id, preferida.etiqueta);
+    }
+    setModoVideollamada(activar);
+    avisar(
+      activar
+        ? "Modo videollamada activado."
+        : "Modo videollamada desactivado.",
+    );
+  };
+
+  const probarMicroVirtual = async () => {
+    const idDestino = salidaVideollamadaId || salidasAudio[0]?.id || "default";
+    setProbandoVirtual(true);
+    try {
+      await probarSalidaVideollamada(idDestino, escucharEnParlantes);
+      const nombre =
+        salidasAudio.find((d) => d.id === idDestino)?.etiqueta ??
+        "dispositivo elegido";
+      avisar(`Audio de prueba enviado a «${nombre}».`);
+    } catch (e) {
+      avisar(
+        e instanceof Error
+          ? e.message
+          : "No se pudo probar la salida de audio.",
+      );
+    } finally {
+      setProbandoVirtual(false);
+    }
+  };
+
+  const guardarNuevoMcp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!mcpNombre.trim()) {
+      avisar("Escribe un nombre para la conexión MCP.");
+      return;
+    }
+    if (mcpTransporte === "stdio" && !mcpComando.trim()) {
+      avisar("Indica el comando local (por ejemplo npx o uvx).");
+      return;
+    }
+    if (mcpTransporte === "http" && !mcpUrl.trim()) {
+      avisar("Indica la URL del servidor MCP.");
+      return;
+    }
+    setGuardandoMcp(true);
+    try {
+      const guardado = await guardarServidorMcp({
+        nombre: mcpNombre.trim(),
+        transporte: mcpTransporte,
+        activo: true,
+        comando: mcpTransporte === "stdio" ? mcpComando.trim() : "",
+        argumentos: mcpTransporte === "stdio" ? dividirArgumentos(mcpArgs) : [],
+        url: mcpTransporte === "http" ? mcpUrl.trim() : "",
+        cabeceras:
+          mcpTransporte === "http" ? parsearCabecerasApi(mcpCabeceras) : {},
+      });
+      setServidoresMcp((prev) => [
+        ...prev.filter((s) => s.id !== guardado.id),
+        guardado,
+      ]);
+      setMcpNombre("");
+      setMcpArgs("");
+      setMcpUrl("");
+      setMcpCabeceras("");
+      avisar(
+        `Conexión «${guardado.nombre}» guardada. Pulsa «Descubrir herramientas».`,
+      );
+    } catch (err) {
+      avisar(
+        err instanceof Error
+          ? err.message
+          : "No se pudo guardar la conexión MCP.",
+      );
+    } finally {
+      setGuardandoMcp(false);
+    }
+  };
+
+  const descubrirTools = async (srv: ServidorMcpApi) => {
+    setDescubriendoId(srv.id);
+    try {
+      const tools = await descubrirHerramientasMcp(srv.id);
+      setServidoresMcp((prev) =>
+        prev.map((s) => (s.id === srv.id ? { ...s, herramientas: tools } : s)),
+      );
+      avisar(`«${srv.nombre}»: ${tools.length} herramientas descubiertas.`);
+    } catch (e) {
+      avisar(
+        e instanceof Error
+          ? e.message
+          : `No se pudo conectar con «${srv.nombre}».`,
+      );
+    } finally {
+      setDescubriendoId(null);
+    }
+  };
+
+  const borrarServidor = async (srv: ServidorMcpApi) => {
+    try {
+      await eliminarServidorMcp(srv.id);
+      setServidoresMcp((prev) => prev.filter((s) => s.id !== srv.id));
+      avisar(`Conexión «${srv.nombre}» eliminada.`);
+    } catch (e) {
+      avisar(
+        e instanceof Error ? e.message : "No se pudo eliminar la conexión.",
+      );
+    }
+  };
+
+  const alternarServidorActivo = async (
+    srv: ServidorMcpApi,
+    estadoActivo: boolean,
+  ) => {
+    try {
+      const act = await guardarServidorMcp({ ...srv, activo: estadoActivo });
+      setServidoresMcp((prev) =>
+        prev.map((s) =>
+          s.id === srv.id ? { ...act, herramientas: srv.herramientas } : s,
+        ),
+      );
+    } catch {
+      /* ignorar */
+    }
+  };
+
+  const correrPruebaTool = async () => {
+    if (!pruebaTool) return;
+    setProbandoTool(true);
+    setPruebaResultado("");
+    try {
+      const args = pruebaArgs.trim()
+        ? (JSON.parse(pruebaArgs) as Record<string, unknown>)
+        : {};
+      const res = await ejecutarHerramientaMcp(
+        pruebaTool.servidorId,
+        pruebaTool.herramienta,
+        args,
+      );
+      setPruebaResultado(res.texto);
+    } catch (e) {
+      setPruebaResultado(
+        e instanceof Error ? e.message : "Error probando herramienta.",
+      );
+    } finally {
+      setProbandoTool(false);
+    }
+  };
+
+  const etiquetasCamaras = dispositivos.map((d) => d.etiqueta);
+  const camaraActual =
+    dispositivos.find((d) => d.id === dispositivoId)?.etiqueta ??
+    etiquetasCamaras[0] ??
+    "";
+
+  const bloques: BloqueAjuste[] = [
+      // ───────────── GENERAL ─────────────
+      {
+        id: "arranque",
+        tab: "general",
+        tabNombre: "General",
+        palabras: "inicio arranque encender windows prender pc loto siempre prendido automatico abrir pasos maximo limite",
+        contenido: (
+          <section className={estilos.tarjeta}>
+            <div className={estilos.tarjetaCabecera}>
+              <div>
+                <h2 className={estilos.nombre}>Inicio y disponibilidad</h2>
+                <p className={estilos.detalle}>
+                  Controla cómo arranca Iris y si Loto se enciende solo apenas inicies tu computador.
+                </p>
+              </div>
             </div>
-            <Interruptor
-              activo={autoinicio}
-              onChange={cambiarAutoinicio}
-              etiqueta="Abrir Iris al encender Windows"
-            />
-          </section>
-        ) : null}
 
-        <section className={estilos.bloqueHotkeys}>
-          <div className={estilos.hotkeysCabecera}>
-            <div className={estilos.textos}>
+          <div className={estilos.filasInternas}>
+            {enEscritorio ? (
+              <div className={estilos.filaInterna}>
+                <div className={estilos.hotkeyTextos}>
+                  <span className={estilos.hotkeyEtiqueta}>
+                    Abrir Iris al encender Windows
+                  </span>
+                  <span className={estilos.hotkeyDesc}>
+                    Inicia Iris automáticamente cuando prendes tu computador.
+                  </span>
+                </div>
+                <Interruptor
+                  activo={autoinicio}
+                  onChange={cambiarAutoinicio}
+                  etiqueta="Abrir Iris al encender Windows"
+                />
+              </div>
+            ) : null}
+
+              <div className={estilos.filaInterna}>
+                <div className={estilos.hotkeyTextos}>
+                  <span className={estilos.hotkeyEtiqueta}>
+                    Mantener Loto siempre encendido al abrir Iris
+                  </span>
+                  <span className={estilos.hotkeyDesc}>
+                    Enciende automáticamente el asistente Loto al iniciar la app o encender tu PC (guardado en caché).
+                  </span>
+                </div>
+                <Interruptor
+                  activo={configLoto.iniciarLotoSiempre}
+                  onChange={(v) => {
+                    actualizarLoto({ iniciarLotoSiempre: v });
+                    avisar(
+                      v
+                        ? "Loto se encenderá automáticamente al abrir Iris."
+                        : "Encendido automático de Loto desactivado.",
+                    );
+                  }}
+                  etiqueta="Mantener Loto siempre encendido al abrir Iris"
+                />
+              </div>
+
+              <div className={estilos.filaInterna}>
+                <div className={estilos.hotkeyTextos}>
+                  <span className={estilos.hotkeyEtiqueta}>Límite de pasos por tarea en Loto</span>
+                  <span className={estilos.hotkeyDesc}>
+                    Controla cuántas acciones seguidas puede encadenar Loto antes de detenerse.
+                  </span>
+                </div>
+                <div className={estilos.controlCompacto}>
+                  <SelectIris
+                    compacto
+                    ariaLabel="Límite de pasos por tarea en Loto"
+                    valor={String(configLoto.maxPasos)}
+                    opciones={[4, 6, 8, 12, 16, 20, 30].map((n) => ({
+                      valor: String(n),
+                      etiqueta: n === 8 ? "8 (recomendado)" : `${n} pasos`,
+                    }))}
+                    onChange={(v) =>
+                      actualizarLoto({ maxPasos: Math.max(1, Math.min(30, Number(v) || 8)) })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className={estilos.filaInterna}>
+                <div className={estilos.hotkeyTextos}>
+                  <span className={estilos.hotkeyEtiqueta}>
+                    Escucha de comandos de voz offline
+                  </span>
+                  <span className={estilos.hotkeyDesc}>
+                    Mantiene tus atajos por voz activos en segundo plano mientras Iris esté abierto.
+                  </span>
+                </div>
+                <Interruptor
+                  activo={escuchaVoz}
+                  onChange={alternarEscuchaVoz}
+                  etiqueta="Escucha de comandos de voz"
+                />
+              </div>
+
+            <div className={estilos.filaInterna}>
+              <div className={estilos.hotkeyTextos}>
+                <span className={estilos.hotkeyEtiqueta}>
+                  Escucha de atajos por cámara
+                </span>
+                <span className={estilos.hotkeyDesc}>
+                  Vigila tus gestos en segundo plano para disparar atajos con
+                  señas.
+                </span>
+              </div>
+              <Interruptor
+                activo={modoEscucha}
+                onChange={alternarModoEscucha}
+                etiqueta="Escucha por cámara"
+              />
+            </div>
+          </div>
+        </section>
+      ),
+    },
+    {
+      id: "hotkeys",
+      tab: "general",
+      tabNombre: "General",
+      palabras:
+        "atajos teclas globales teclado combinacion ctrl alt loto microfono camara segundo plano",
+      contenido: (
+        <section className={estilos.tarjeta}>
+          <div className={estilos.tarjetaCabecera}>
+            <div>
               <h2 className={estilos.nombre}>Atajos globales de teclado</h2>
               <p className={estilos.detalle}>
-                Haz clic en cualquier combinación y pulsa tus teclas (ej. Ctrl + Shift + G). Funcionan desde cualquier pantalla o app de Windows.
+                Funcionan desde cualquier página de Iris o desde cualquier
+                programa de Windows mientras la app esté abierta.
               </p>
             </div>
             <button
@@ -277,7 +758,8 @@ export function Ajustes() {
               onClick={() => {
                 setGrabandoCampo(null);
                 restablecerHotkeys();
-                avisar("Combinaciones de teclas restablecidas.");
+                actualizarLoto({ atajoTecla: "Ctrl + Alt + P" });
+                avisar("Atajos de teclado restablecidos.");
               }}
             >
               Restablecer
@@ -285,19 +767,53 @@ export function Ajustes() {
           </div>
 
           <div className={estilos.hotkeysLista}>
+            <div className={estilos.hotkeyFila}>
+              <div className={estilos.hotkeyTextos}>
+                <span className={estilos.hotkeyEtiqueta}>
+                  Activar o pausar Loto
+                </span>
+                <span className={estilos.hotkeyDesc}>
+                  Enciende o apaga Loto desde cualquier página o ventana de
+                  Windows.
+                </span>
+              </div>
+              <button
+                type="button"
+                className={[
+                  estilos.hotkeyTecla,
+                  grabandoCampo === "loto" ? estilos.hotkeyGrabando : "",
+                ].join(" ")}
+                onClick={() =>
+                  setGrabandoCampo(grabandoCampo === "loto" ? null : "loto")
+                }
+              >
+                {grabandoCampo === "loto"
+                  ? "Pulsa teclas… (Esc)"
+                  : configLoto.atajoTecla}
+              </button>
+            </div>
+
             {FILAS_HOTKEY.map((item) => {
               const grabando = grabandoCampo === item.campo;
               return (
                 <div key={item.campo} className={estilos.hotkeyFila}>
                   <div className={estilos.hotkeyTextos}>
-                    <span className={estilos.hotkeyEtiqueta}>{item.etiqueta}</span>
-                    <span className={estilos.hotkeyDesc}>{item.descripcion}</span>
+                    <span className={estilos.hotkeyEtiqueta}>
+                      {item.etiqueta}
+                    </span>
+                    <span className={estilos.hotkeyDesc}>
+                      {item.descripcion}
+                    </span>
                   </div>
                   <button
                     type="button"
-                    className={[estilos.hotkeyTecla, grabando ? estilos.hotkeyGrabando : ""].join(" ")}
-                    onClick={() => setGrabandoCampo(grabando ? null : item.campo)}
-                    title="Haz clic para cambiar esta combinación"
+                    className={[
+                      estilos.hotkeyTecla,
+                      grabando ? estilos.hotkeyGrabando : "",
+                    ].join(" ")}
+                    onClick={() =>
+                      setGrabandoCampo(grabando ? null : item.campo)
+                    }
                   >
                     {grabando ? "Pulsa teclas… (Esc)" : hotkeys[item.campo]}
                   </button>
@@ -306,13 +822,281 @@ export function Ajustes() {
             })}
           </div>
         </section>
+      ),
+    },
 
-        <section className={estilos.bloqueHotkeys} id="videollamada">
-          <div className={estilos.hotkeysCabecera}>
-            <div className={estilos.textos}>
-              <h2 className={estilos.nombre}>Micrófono virtual (Google Meet / Teams / Zoom)</h2>
+    // ───────────── CLAVES API ─────────────
+    {
+      id: "claves-api",
+      tab: "claves",
+      tabNombre: "Claves API",
+      palabras:
+        "api key claves token gemini claude openai openrouter ollama modelo loto cache",
+      contenido: (
+        <section className={estilos.tarjeta}>
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>Claves API por proveedor</h2>
               <p className={estilos.detalle}>
-                Envía la voz traducida de tus señas a un cable de audio virtual (como VB-CABLE) para que otras personas te escuchen en videollamadas.
+                Tus claves se guardan únicamente en la caché local de este PC y
+                se verifican automáticamente al elegir modelo en Loto.
+              </p>
+            </div>
+          </div>
+
+          <div className={estilos.listaClaves}>
+            {PROVEEDORES_CLAVE.map((prov) => {
+              const infoBackend = proveedores.find((p) => p.id === prov.id);
+              const visible = Boolean(clavesVisibles[prov.id]);
+              const valorActual = prov.esLocal
+                ? configLoto.ollamaUrl
+                : (configLoto.apiKeys[prov.id] ?? "");
+
+              return (
+                <div key={prov.id} className={estilos.claveCard}>
+                  <div className={estilos.claveTop}>
+                    <div>
+                      <strong className={estilos.hotkeyEtiqueta}>
+                        {prov.nombre}
+                      </strong>
+                      <p className={estilos.hotkeyDesc}>{prov.descripcion}</p>
+                    </div>
+                    <a
+                      href={prov.enlace}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={estilos.enlaceSutil}
+                    >
+                      {prov.esLocal ? "Descargar Ollama ↗" : "Obtener clave ↗"}
+                    </a>
+                  </div>
+
+                  <div className={estilos.claveInputFila}>
+                    <input
+                      type={prov.esLocal || visible ? "text" : "password"}
+                      className={estilos.claveInput}
+                      value={valorActual}
+                      onChange={(e) => {
+                        if (prov.esLocal) {
+                          actualizarLoto({ ollamaUrl: e.target.value });
+                        } else {
+                          actualizarLoto({
+                            apiKeys: {
+                              ...configLoto.apiKeys,
+                              [prov.id]: e.target.value,
+                            },
+                          });
+                        }
+                      }}
+                      placeholder={
+                        !prov.esLocal && infoBackend?.tiene_clave_env
+                          ? "Clave activa en variables de entorno (opcional sobreescribir)"
+                          : prov.placeholder
+                      }
+                      aria-label={`Clave API de ${prov.nombre}`}
+                    />
+                    {!prov.esLocal ? (
+                      <button
+                        type="button"
+                        className={estilos.restablecerBtn}
+                        onClick={() =>
+                          setClavesVisibles((prev) => ({
+                            ...prev,
+                            [prov.id]: !prev[prov.id],
+                          }))
+                        }
+                      >
+                        {visible ? "Ocultar" : "Mostrar"}
+                      </button>
+                    ) : null}
+                    {!prov.esLocal && valorActual ? (
+                      <button
+                        type="button"
+                        className={estilos.restablecerBtn}
+                        onClick={() => {
+                          actualizarLoto({
+                            apiKeys: { ...configLoto.apiKeys, [prov.id]: "" },
+                          });
+                          avisar(`Clave de ${prov.nombre} eliminada.`);
+                        }}
+                      >
+                        Borrar
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ),
+    },
+
+    // ───────────── VOZ Y AUDIO ─────────────
+    {
+      id: "voz-salida",
+      tab: "voz",
+      tabNombre: "Voz y audio",
+      palabras:
+        "voz salida lectura neural bilingue ingles espanol ava andrew salome gonzalo velocidad probar",
+      contenido: (
+        <section className={estilos.tarjeta}>
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>
+                Voz de lectura (Bilingüe ES+EN y neurales)
+              </h2>
+              <p className={estilos.detalle}>
+                Se usa en Loto, Traducir, Atajos y Videollamadas. Las voces
+                bilingües leen natural tanto español como nombres de apps en
+                inglés.
+              </p>
+            </div>
+          </div>
+
+          <div className={estilos.virtualCuerpo}>
+            <div className={estilos.virtualFilaSelect}>
+              <div className={estilos.virtualSelectCol}>
+                <label
+                  htmlFor="selector-voz-natural"
+                  className={estilos.virtualEtiqueta}
+                >
+                  Voz activa
+                </label>
+                <SelectIris
+                  id="selector-voz-natural"
+                  ariaLabel="Voz activa"
+                  valor={vozSalida}
+                  opciones={VOCES_SALIDA.map((v) => ({
+                    valor: v.id,
+                    etiqueta: v.nombre,
+                    detalle: v.detalle,
+                  }))}
+                  onChange={(v) => setVozSalida(v)}
+                />
+              </div>
+              <Boton
+                variante="contorno"
+                compacto
+                icono="volumen"
+                disabled={probandoVoz}
+                onClick={() => {
+                  setProbandoVoz(true);
+                  void probarVozSalida(vozSalida, velocidadVoz)
+                    .then(() => {
+                      const info = VOCES_SALIDA.find((v) => v.id === vozSalida);
+                      avisar(
+                        `Reproduciendo muestra con «${info?.nombre ?? vozSalida}».`,
+                      );
+                    })
+                    .catch((e: unknown) =>
+                      avisar(
+                        e instanceof Error
+                          ? e.message
+                          : "No se pudo reproducir la voz de prueba.",
+                      ),
+                    )
+                    .finally(() => setProbandoVoz(false));
+                }}
+              >
+                {probandoVoz ? "Sonando…" : "Probar voz"}
+              </Boton>
+            </div>
+
+            <div className={estilos.virtualSelectCol}>
+              <span className={estilos.virtualEtiqueta}>
+                Velocidad de lectura
+              </span>
+              <div
+                className={estilos.nivelesRuido}
+                role="radiogroup"
+                aria-label="Velocidad de lectura"
+              >
+                {VELOCIDADES_VOZ.map((vel) => (
+                  <button
+                    key={vel.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={velocidadVoz === vel.id}
+                    className={[
+                      estilos.nivelBtn,
+                      velocidadVoz === vel.id ? estilos.nivelBtnActivo : "",
+                    ].join(" ")}
+                    onClick={() => setVelocidadVoz(vel.id)}
+                  >
+                    {vel.etiqueta}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      ),
+    },
+    {
+      id: "filtro-ruido",
+      tab: "voz",
+      tabNombre: "Voz y audio",
+      palabras:
+        "ruido externo filtro microfono ambiente ventilador eco suave medio fuerte",
+      contenido: (
+        <section className={estilos.tarjeta}>
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>Quitar ruido externo</h2>
+              <p className={estilos.detalle}>
+                Filtra ruido de fondo, ventiladores y voces lejanas para mejorar
+                el reconocimiento de voz.
+              </p>
+            </div>
+            <Interruptor
+              activo={filtrarRuido}
+              onChange={alternarFiltrarRuido}
+              etiqueta="Quitar ruido externo"
+            />
+          </div>
+          {filtrarRuido ? (
+            <div
+              className={estilos.nivelesRuido}
+              role="radiogroup"
+              aria-label="Intensidad del filtro de ruido"
+            >
+              {NIVELES_RUIDO.map((n) => (
+                <button
+                  key={n.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={nivelFiltroRuido === n.id}
+                  className={[
+                    estilos.nivelBtn,
+                    nivelFiltroRuido === n.id ? estilos.nivelBtnActivo : "",
+                  ].join(" ")}
+                  onClick={() => setNivelFiltroRuido(n.id)}
+                >
+                  {n.etiqueta}
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ),
+    },
+    {
+      id: "micro-virtual",
+      tab: "voz",
+      tabNombre: "Voz y audio",
+      palabras:
+        "microfono virtual videollamada google meet teams zoom vb-cable cable audio parlantes",
+      contenido: (
+        <section className={estilos.tarjeta} id="videollamada">
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>
+                Micrófono virtual (Meet / Teams / Zoom)
+              </h2>
+              <p className={estilos.detalle}>
+                Envía la voz traducida de tus señas a un cable de audio virtual
+                (VB-CABLE) para que te escuchen en videollamadas.
               </p>
             </div>
             <Interruptor
@@ -324,34 +1108,47 @@ export function Ajustes() {
 
           {!soportaSink ? (
             <p className={estilos.avisoVirtual}>
-              Este navegador no permite elegir una salida de audio específica (setSinkId). Usa la app de escritorio o Edge/Chrome.
+              Este navegador no permite elegir una salida de audio específica.
+              Usa la app de escritorio o Edge/Chrome.
             </p>
           ) : (
             <div className={estilos.virtualCuerpo}>
               <div className={estilos.virtualFilaSelect}>
                 <div className={estilos.virtualSelectCol}>
-                  <label htmlFor="salida-videollamada" className={estilos.virtualEtiqueta}>
-                    Dispositivo de salida para videollamadas
-                  </label>
-                  <select
-                    id="salida-videollamada"
-                    className={estilos.virtualSelect}
-                    value={salidaVideollamadaId}
-                    onChange={(e) => {
-                      const elegido = salidasAudio.find((d) => d.id === e.target.value);
-                      if (elegido) elegirSalidaVideollamada(elegido.id, elegido.etiqueta);
-                    }}
+                  <label
+                    htmlFor="salida-videollamada"
+                    className={estilos.virtualEtiqueta}
                   >
-                    {salidasAudio.length === 0 ? (
-                      <option value="">Sin dispositivos detectados — pulsa Recargar</option>
-                    ) : (
-                      salidasAudio.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.esCableVirtual ? `★ ${d.etiqueta} (Cable virtual)` : d.etiqueta}
-                        </option>
-                      ))
-                    )}
-                  </select>
+                    Dispositivo de salida
+                  </label>
+                  <SelectIris
+                    id="salida-videollamada"
+                    ariaLabel="Dispositivo de salida de videollamada"
+                    valor={salidaVideollamadaId}
+                    opciones={
+                      salidasAudio.length === 0
+                        ? [
+                            {
+                              valor: "",
+                              etiqueta:
+                                "Sin dispositivos detectados — pulsa Recargar",
+                            },
+                          ]
+                        : salidasAudio.map((d) => ({
+                            valor: d.id,
+                            etiqueta: d.esCableVirtual
+                              ? `${d.etiqueta} (Cable virtual)`
+                              : d.etiqueta,
+                          }))
+                    }
+                    onChange={(idElegido) => {
+                      const elegido = salidasAudio.find(
+                        (d) => d.id === idElegido,
+                      );
+                      if (elegido)
+                        elegirSalidaVideollamada(elegido.id, elegido.etiqueta);
+                    }}
+                  />
                 </div>
                 <button
                   type="button"
@@ -367,14 +1164,14 @@ export function Ajustes() {
                 <div className={estilos.virtualEstadoOk}>
                   <Icon nombre="volumen" tamano={15} />
                   <span>
-                    Cable virtual detectado. Elige <strong>CABLE Input</strong> aquí y selecciona{" "}
-                    <strong>CABLE Output</strong> como micrófono en Google Meet o Teams.
+                    Cable virtual detectado. Elige <strong>CABLE Input</strong>{" "}
+                    aquí y <strong>CABLE Output</strong> en Google Meet o Teams.
                   </span>
                 </div>
               ) : (
                 <div className={estilos.virtualGuia}>
                   <p>
-                    <strong>¿No ves CABLE Input?</strong> Instala el driver gratuito{" "}
+                    Instala{" "}
                     <a
                       href="https://vb-audio.com/Cable/"
                       target="_blank"
@@ -382,41 +1179,41 @@ export function Ajustes() {
                       className={estilos.virtualEnlace}
                     >
                       VB-CABLE (vb-audio.com)
-                    </a>
-                    , pulsa <strong>Recargar</strong> y selecciona:
+                    </a>{" "}
+                    y pulsa <strong>Recargar</strong>.
                   </p>
-                  <ol className={estilos.virtualPasos}>
-                    <li>En Iris (arriba): <code>CABLE Input (VB-Audio Virtual Cable)</code></li>
-                    <li>En Google Meet / Teams / Zoom (Micrófono): <code>CABLE Output (VB-Audio Virtual Cable)</code></li>
-                  </ol>
                 </div>
               )}
 
-              <div className={estilos.virtualOpciones}>
-                <div className={estilos.virtualOpcion}>
+              <div className={estilos.filasInternas}>
+                <div className={estilos.filaInterna}>
                   <div className={estilos.hotkeyTextos}>
-                    <span className={estilos.hotkeyEtiqueta}>Escuchar también en mis parlantes</span>
+                    <span className={estilos.hotkeyEtiqueta}>
+                      Escuchar también en mis parlantes
+                    </span>
                     <span className={estilos.hotkeyDesc}>
-                      Reproduce una copia local para confirmar lo que están escuchando en la llamada.
+                      Reproduce copia local mientras hablas en la llamada.
                     </span>
                   </div>
                   <Interruptor
                     activo={escucharEnParlantes}
                     onChange={setEscucharEnParlantes}
-                    etiqueta="Escuchar también en mis parlantes"
+                    etiqueta="Escuchar en parlantes"
                   />
                 </div>
-                <div className={estilos.virtualOpcion}>
+                <div className={estilos.filaInterna}>
                   <div className={estilos.hotkeyTextos}>
-                    <span className={estilos.hotkeyEtiqueta}>Hablar automáticamente al traducir</span>
+                    <span className={estilos.hotkeyEtiqueta}>
+                      Hablar automáticamente al traducir
+                    </span>
                     <span className={estilos.hotkeyDesc}>
-                      En la pantalla Traducir, lee en voz alta cada frase nueva sin tener que pulsar el botón.
+                      Lee cada frase traducida sin pulsar el botón.
                     </span>
                   </div>
                   <Interruptor
                     activo={autoHablarVideollamada}
                     onChange={setAutoHablarVideollamada}
-                    etiqueta="Hablar automáticamente al traducir"
+                    etiqueta="Hablar automáticamente"
                   />
                 </div>
               </div>
@@ -429,28 +1226,81 @@ export function Ajustes() {
                   disabled={probandoVirtual || salidasAudio.length === 0}
                   onClick={() => void probarMicroVirtual()}
                 >
-                  {probandoVirtual ? "Enviando audio…" : "Probar micrófono virtual"}
+                  {probandoVirtual ? "Enviando…" : "Probar micrófono virtual"}
                 </Boton>
               </div>
             </div>
           )}
         </section>
+      ),
+    },
 
-        <section className={estilos.bloqueHotkeys} id="camara-virtual">
-          <div className={estilos.hotkeysCabecera}>
-            <div className={estilos.textos}>
-              <h2 className={estilos.nombre}>Cámara virtual con subtítulos en vivo</h2>
+    // ───────────── CÁMARA ─────────────
+    {
+      id: "camara-fisica",
+      tab: "camara",
+      tabNombre: "Cámara",
+      palabras: "camara webcam dispositivo video manos seleccion",
+      contenido: (
+        <section className={estilos.tarjeta}>
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>Cámara principal</h2>
               <p className={estilos.detalle}>
-                Comparte tu cámara desde Traducir hacia Google Meet, Teams o Zoom con subtítulos grandes de tus señas en tiempo real (sin bloquear tu webcam).
+                {etiquetasCamaras.length > 0
+                  ? "Cámara utilizada para reconocer señas. El video nunca se guarda."
+                  : estado === "negada"
+                    ? "Permiso de cámara bloqueado. Actívalo y abre Traducir."
+                    : "Abre Traducir o Registrar seña una vez para detectar tus cámaras."}
+              </p>
+            </div>
+            {etiquetasCamaras.length > 0 ? (
+              <div className={estilos.control}>
+                <Selector
+                  etiqueta="Cámara"
+                  caja
+                  opciones={etiquetasCamaras}
+                  valor={camaraActual}
+                  onChange={(valor) => {
+                    const encontrada = dispositivos.find(
+                      (d) => d.etiqueta === valor,
+                    );
+                    if (encontrada) elegir(encontrada.id);
+                  }}
+                />
+              </div>
+            ) : null}
+          </div>
+        </section>
+      ),
+    },
+    {
+      id: "camara-virtual",
+      tab: "camara",
+      tabNombre: "Cámara",
+      palabras:
+        "camara virtual obs subtitulos videollamada meet teams zoom fluidez resolucion puntos",
+      contenido: (
+        <section className={estilos.tarjeta} id="camara-virtual">
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>Cámara virtual con subtítulos</h2>
+              <p className={estilos.detalle}>
+                Comparte tu cámara hacia Google Meet, Teams o Zoom con
+                subtítulos en tiempo real.
               </p>
             </div>
             <Interruptor
               activo={camaraVirtualActiva}
               onChange={(v) => {
                 setCamaraVirtualActiva(v);
-                avisar(v ? "Cámara virtual lista al abrir Traducir." : "Cámara virtual desactivada.");
+                avisar(
+                  v
+                    ? "Cámara virtual lista al abrir Traducir."
+                    : "Cámara virtual desactivada.",
+                );
               }}
-              etiqueta="Activar cámara virtual con subtítulos"
+              etiqueta="Activar cámara virtual"
             />
           </div>
 
@@ -459,169 +1309,118 @@ export function Ajustes() {
               <div className={estilos.virtualEstadoOk}>
                 <Icon nombre="ventana" tamano={15} />
                 <span>
-                  Driver detectado: <strong>{estadoCamVirtual.driver_detectado || estadoCamVirtual.dispositivo}</strong>.
-                  {" "}En Google Meet o Teams elige esa cámara y activa <strong>Cámara virtual</strong> en la pantalla Traducir.
+                  Driver listo:{" "}
+                  <strong>
+                    {estadoCamVirtual.driver_detectado ||
+                      estadoCamVirtual.dispositivo}
+                  </strong>
+                  .
                 </span>
               </div>
             ) : (
               <div className={estilos.virtualGuia}>
                 <p>
-                  <strong>{estadoCamVirtual ? estadoCamVirtual.mensaje : "Comprobando driver de cámara virtual…"}</strong>
+                  Instala{" "}
+                  <a
+                    href="https://obsproject.com/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={estilos.virtualEnlace}
+                  >
+                    OBS Studio
+                  </a>{" "}
+                  para registrar <code>OBS Virtual Camera</code> y pulsa{" "}
+                  <strong>Recargar</strong>.
                 </p>
-                <ol className={estilos.virtualPasos}>
-                  <li>
-                    Instala{" "}
-                    <a
-                      href="https://obsproject.com/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={estilos.virtualEnlace}
-                    >
-                      OBS Studio
-                    </a>{" "}
-                    (no necesitas dejarlo abierto, solo registra el driver <code>OBS Virtual Camera</code>)
-                  </li>
-                  <li>Pulsa <strong>Recargar estado</strong> aquí y selecciona <code>OBS Virtual Camera</code> en Google Meet o Teams</li>
-                </ol>
               </div>
             )}
 
-            <div className={estilos.virtualOpciones}>
-              <div className={estilos.virtualOpcion}>
+            <div className={estilos.filasInternas}>
+              <div className={estilos.filaInterna}>
                 <div className={estilos.hotkeyTextos}>
-                  <span className={estilos.hotkeyEtiqueta}>Mostrar subtítulos en el video</span>
+                  <span className={estilos.hotkeyEtiqueta}>
+                    Mostrar subtítulos en el video
+                  </span>
                   <span className={estilos.hotkeyDesc}>
-                    Dibuja una barra inferior legible con la frase traducida y las glosas LSC en vivo.
+                    Frase traducida y señas visibles en la parte inferior.
                   </span>
                 </div>
                 <Interruptor
                   activo={camaraVirtualSubtitulos}
                   onChange={setCamaraVirtualSubtitulos}
-                  etiqueta="Mostrar subtítulos en el video"
+                  etiqueta="Subtítulos"
                 />
               </div>
-              <div className={estilos.virtualOpcion}>
+              <div className={estilos.filaInterna}>
                 <div className={estilos.hotkeyTextos}>
-                  <span className={estilos.hotkeyEtiqueta}>Mostrar puntos de seguimiento de manos</span>
+                  <span className={estilos.hotkeyEtiqueta}>
+                    Mostrar puntos en las manos
+                  </span>
                   <span className={estilos.hotkeyDesc}>
-                    Superpone el esqueleto verde sobre tus manos en la cámara virtual (útil para demostraciones).
+                    Superpone el seguimiento verde sobre tus manos.
                   </span>
                 </div>
                 <Interruptor
                   activo={camaraVirtualPuntos}
                   onChange={setCamaraVirtualPuntos}
-                  etiqueta="Mostrar puntos de seguimiento de manos"
+                  etiqueta="Puntos"
                 />
               </div>
-              <div className={estilos.virtualSelectCol}>
-                <span className={estilos.virtualEtiqueta}>Fluidez / resolución en videollamada</span>
-                <div className={estilos.nivelesRuido} role="radiogroup" aria-label="Fluidez de la cámara virtual">
-                  {(["fluida", "balanceada", "hd"] as CalidadCamaraVirtual[]).map((id) => (
+            </div>
+
+            <div className={estilos.virtualFilaSelect}>
+              <div
+                className={estilos.nivelesRuido}
+                role="radiogroup"
+                aria-label="Fluidez"
+              >
+                {(["fluida", "balanceada", "hd"] as CalidadCamaraVirtual[]).map(
+                  (id) => (
                     <button
                       key={id}
                       type="button"
                       role="radio"
                       aria-checked={camaraVirtualCalidad === id}
-                      className={[estilos.nivelBtn, camaraVirtualCalidad === id ? estilos.nivelBtnActivo : ""].join(" ")}
+                      className={[
+                        estilos.nivelBtn,
+                        camaraVirtualCalidad === id
+                          ? estilos.nivelBtnActivo
+                          : "",
+                      ].join(" ")}
                       onClick={() => setCamaraVirtualCalidad(id)}
                     >
                       {PERFILES_CAMARA_VIRTUAL[id].nombre}
                     </button>
-                  ))}
-                </div>
+                  ),
+                )}
               </div>
-            </div>
-
-            <div className={estilos.virtualAcciones}>
               <button
                 type="button"
                 className={estilos.restablecerBtn}
                 disabled={cargandoCamVirtual}
                 onClick={() => void cargarEstadoCamVirtual()}
               >
-                {cargandoCamVirtual ? "Comprobando…" : "Recargar estado"}
+                {cargandoCamVirtual ? "Comprobando…" : "Recargar"}
               </button>
             </div>
           </div>
         </section>
-
-        <section className={estilos.fila}>
-          <div className={estilos.textos}>
-            <h2 className={estilos.nombre}>Escucha por voz offline (Vosk)</h2>
-            <p className={estilos.detalle}>
-              Mantiene el micrófono escuchando tus comandos de voz en segundo plano mientras la app esté abierta.
-            </p>
-          </div>
-          <Interruptor activo={escuchaVoz} onChange={alternarEscuchaVoz} etiqueta="Escucha por voz offline" />
-        </section>
-
-        <section className={estilos.fila}>
-          <div className={estilos.textos}>
-            <h2 className={estilos.nombre}>Quitar ruido externo</h2>
-            <p className={estilos.detalle}>
-              Aplica filtro de banda de voz (110–3800 Hz), cancelación de eco y puerta de ruido para ignorar ventiladores, voces lejanas y sonido ambiente.
-            </p>
-            {filtrarRuido ? (
-              <div className={estilos.nivelesRuido} role="radiogroup" aria-label="Intensidad del filtro de ruido">
-                {NIVELES_RUIDO.map((n) => (
-                  <button
-                    key={n.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={nivelFiltroRuido === n.id}
-                    className={[estilos.nivelBtn, nivelFiltroRuido === n.id ? estilos.nivelBtnActivo : ""].join(" ")}
-                    onClick={() => setNivelFiltroRuido(n.id)}
-                  >
-                    {n.etiqueta}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-          <Interruptor activo={filtrarRuido} onChange={alternarFiltrarRuido} etiqueta="Quitar ruido externo" />
-        </section>
-
-        <section className={estilos.fila}>
-          <div className={estilos.textos}>
-            <h2 className={estilos.nombre}>Modo escucha por cámara</h2>
-            <p className={estilos.detalle}>Vigila la cámara para activar tus atajos con gestos.</p>
-          </div>
-          <Interruptor activo={modoEscucha} onChange={alternarModoEscucha} etiqueta="Modo escucha por cámara" />
-        </section>
-
-        <section className={estilos.fila}>
-          <div className={estilos.textos}>
-            <h2 className={estilos.nombre}>Cámara</h2>
-            <p className={estilos.detalle}>
-              {etiquetas.length > 0
-                ? "La cámara que se usa para captar tus señas. El video nunca se guarda ni se envía."
-                : estado === "negada"
-                  ? "No hay permiso para usar la cámara. Actívalo en el navegador y abre Traducir."
-                  : "Abre Traducir o Registrar seña para dar permiso y ver las cámaras disponibles."}
-            </p>
-          </div>
-          <div className={estilos.control}>
-            {etiquetas.length > 0 ? (
-              <Selector
-                etiqueta="Cámara"
-                caja
-                opciones={etiquetas}
-                valor={actual}
-                onChange={(valor) => {
-                  const encontrada = dispositivos.find((d) => d.etiqueta === valor);
-                  if (encontrada) elegir(encontrada.id);
-                }}
-              />
-            ) : null}
-          </div>
-        </section>
-
-        <section className={estilos.bloqueHotkeys} id="filtros-camara">
-          <div className={estilos.hotkeysCabecera}>
-            <div className={estilos.textos}>
-              <h2 className={estilos.nombre}>Filtros de cámara e iluminación</h2>
+      ),
+    },
+    {
+      id: "filtros-camara",
+      tab: "camara",
+      tabNombre: "Cámara",
+      palabras:
+        "filtros camara iluminacion brillo contraste saturacion poca luz estudio natural",
+      contenido: (
+        <section className={estilos.tarjeta} id="filtros-camara">
+          <div className={estilos.tarjetaCabecera}>
+            <div>
+              <h2 className={estilos.nombre}>Filtros de iluminación y color</h2>
               <p className={estilos.detalle}>
-                Mejora el brillo, contraste y color en tiempo real tanto en tu vista como en los píxeles que analiza MediaPipe para detectar mejor las manos y en la Cámara virtual.
+                Mejora la detección de manos en habitaciones oscuras o con
+                contraluz.
               </p>
             </div>
             <button
@@ -629,37 +1428,45 @@ export function Ajustes() {
               className={estilos.restablecerBtn}
               onClick={() => {
                 restablecerFiltrosCamara();
-                avisar("Filtros de cámara restablecidos a Natural.");
+                avisar("Filtros restablecidos a Natural.");
               }}
             >
               Restablecer
             </button>
           </div>
 
-          <div className={estilos.presetsGrid} role="radiogroup" aria-label="Preset de iluminación de cámara">
-            {PRESETS_CAMARA.map((p) => {
-              const activo = filtrosCamara.preset === p.id;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={activo}
-                  className={[estilos.presetTarjeta, activo ? estilos.presetTarjetaActiva : ""].join(" ")}
-                  onClick={() => aplicarPresetCamara(p.id)}
-                >
-                  <span className={estilos.presetNombre}>{p.nombre}</span>
-                  <span className={estilos.presetDesc}>{p.descripcion}</span>
-                </button>
-              );
-            })}
+          <div
+            className={estilos.presetsGrid}
+            role="radiogroup"
+            aria-label="Preset de iluminación"
+          >
+            {PRESETS_CAMARA.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                role="radio"
+                aria-checked={filtrosCamara.preset === p.id}
+                className={[
+                  estilos.presetTarjeta,
+                  filtrosCamara.preset === p.id
+                    ? estilos.presetTarjetaActiva
+                    : "",
+                ].join(" ")}
+                onClick={() => aplicarPresetCamara(p.id)}
+              >
+                <span className={estilos.presetNombre}>{p.nombre}</span>
+                <span className={estilos.presetDesc}>{p.descripcion}</span>
+              </button>
+            ))}
           </div>
 
           <div className={estilos.slidersCamara}>
             <label className={estilos.sliderFila}>
               <span className={estilos.sliderCabecera}>
-                <span>Brillo / iluminación</span>
-                <span className={estilos.sliderValor}>{filtrosCamara.brillo}%</span>
+                <span>Brillo</span>
+                <span className={estilos.sliderValor}>
+                  {filtrosCamara.brillo}%
+                </span>
               </span>
               <input
                 type="range"
@@ -668,13 +1475,17 @@ export function Ajustes() {
                 step={2}
                 className={estilos.sliderInput}
                 value={filtrosCamara.brillo}
-                onChange={(e) => actualizarFiltroCamara("brillo", Number(e.target.value))}
+                onChange={(e) =>
+                  actualizarFiltroCamara("brillo", Number(e.target.value))
+                }
               />
             </label>
             <label className={estilos.sliderFila}>
               <span className={estilos.sliderCabecera}>
-                <span>Contraste (nitidez de manos)</span>
-                <span className={estilos.sliderValor}>{filtrosCamara.contraste}%</span>
+                <span>Contraste</span>
+                <span className={estilos.sliderValor}>
+                  {filtrosCamara.contraste}%
+                </span>
               </span>
               <input
                 type="range"
@@ -683,13 +1494,17 @@ export function Ajustes() {
                 step={2}
                 className={estilos.sliderInput}
                 value={filtrosCamara.contraste}
-                onChange={(e) => actualizarFiltroCamara("contraste", Number(e.target.value))}
+                onChange={(e) =>
+                  actualizarFiltroCamara("contraste", Number(e.target.value))
+                }
               />
             </label>
             <label className={estilos.sliderFila}>
               <span className={estilos.sliderCabecera}>
-                <span>Saturación de color</span>
-                <span className={estilos.sliderValor}>{filtrosCamara.saturacion}%</span>
+                <span>Saturación</span>
+                <span className={estilos.sliderValor}>
+                  {filtrosCamara.saturacion}%
+                </span>
               </span>
               <input
                 type="range"
@@ -698,82 +1513,336 @@ export function Ajustes() {
                 step={2}
                 className={estilos.sliderInput}
                 value={filtrosCamara.saturacion}
-                onChange={(e) => actualizarFiltroCamara("saturacion", Number(e.target.value))}
+                onChange={(e) =>
+                  actualizarFiltroCamara("saturacion", Number(e.target.value))
+                }
               />
             </label>
           </div>
         </section>
+      ),
+    },
 
-        <section className={estilos.bloqueHotkeys} id="voz-salida">
-          <div className={estilos.hotkeysCabecera}>
-            <div className={estilos.textos}>
-              <h2 className={estilos.nombre}>Voz de salida (modelos neurales gratuitos)</h2>
-              <p className={estilos.detalle}>
-                Elige una voz neural natural sin API key (Colombia, México, Argentina o España) o la voz offline de Windows. Se usa en Traducir, Atajos y Videollamadas.
-              </p>
-            </div>
-          </div>
-
-          <div className={estilos.virtualCuerpo}>
-            <div className={estilos.virtualFilaSelect}>
-              <div className={estilos.virtualSelectCol}>
-                <label htmlFor="selector-voz-natural" className={estilos.virtualEtiqueta}>
-                  Voz activa
-                </label>
-                <select
-                  id="selector-voz-natural"
-                  className={estilos.virtualSelect}
-                  value={vozSalida}
-                  onChange={(e) => setVozSalida(e.target.value)}
-                >
-                  {VOCES_SALIDA.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.nombre} — {v.detalle}
-                    </option>
-                  ))}
-                </select>
+    // ───────────── CONEXIONES MCP ─────────────
+    {
+      id: "servidores-mcp",
+      tab: "mcp",
+      tabNombre: "Conexiones MCP",
+      palabras:
+        "mcp servidores herramientas externas playwright archivos fetch http stdio conectar",
+      contenido: (
+        <div className={estilos.mcpColumna}>
+          <form
+            className={estilos.tarjeta}
+            onSubmit={(e) => void guardarNuevoMcp(e)}
+          >
+            <div className={estilos.tarjetaCabecera}>
+              <div>
+                <h2 className={estilos.nombre}>Conectar servidor MCP</h2>
+                <p className={estilos.detalle}>
+                  Añade herramientas externas para que Loto y tus Flujos puedan
+                  usarlas automáticamente.
+                </p>
               </div>
+            </div>
+
+            <div className={estilos.chipsMcp}>
+              {PLANTILLAS_MCP.map((pl) => (
+                <button
+                  key={pl.etiqueta}
+                  type="button"
+                  className={estilos.restablecerBtn}
+                  onClick={() => {
+                    setMcpNombre(pl.nombre);
+                    setMcpTransporte(pl.transporte);
+                    setMcpComando(pl.comando);
+                    setMcpArgs(pl.argumentos);
+                    setMcpUrl(pl.url);
+                  }}
+                >
+                  + {pl.etiqueta}
+                </button>
+              ))}
+            </div>
+
+            <div className={estilos.gridMcp}>
+              <label className={estilos.mcpCampo}>
+                <span className={estilos.virtualEtiqueta}>Nombre</span>
+                <input
+                  className={estilos.mcpInput}
+                  value={mcpNombre}
+                  onChange={(e) => setMcpNombre(e.target.value)}
+                  placeholder="Ej.: Archivos, Playwright…"
+                />
+              </label>
+              <div className={estilos.mcpCampo}>
+                <span className={estilos.virtualEtiqueta}>
+                  Tipo de conexión
+                </span>
+                <SelectIris
+                  ariaLabel="Tipo de conexión MCP"
+                  valor={mcpTransporte}
+                  opciones={[
+                    { valor: "stdio", etiqueta: "Local (npx / uvx / python)" },
+                    { valor: "http", etiqueta: "Remoto (HTTP / SSE)" },
+                  ]}
+                  onChange={(v) => setMcpTransporte(v as "stdio" | "http")}
+                />
+              </div>
+              {mcpTransporte === "stdio" ? (
+                <>
+                  <label className={estilos.mcpCampo}>
+                    <span className={estilos.virtualEtiqueta}>Comando</span>
+                    <input
+                      className={estilos.mcpInput}
+                      value={mcpComando}
+                      onChange={(e) => setMcpComando(e.target.value)}
+                      placeholder="npx, uvx…"
+                    />
+                  </label>
+                  <label className={estilos.mcpCampo}>
+                    <span className={estilos.virtualEtiqueta}>Argumentos</span>
+                    <input
+                      className={estilos.mcpInput}
+                      value={mcpArgs}
+                      onChange={(e) => setMcpArgs(e.target.value)}
+                      placeholder="-y @playwright/mcp@latest"
+                    />
+                  </label>
+                </>
+              ) : (
+                <>
+                  <label className={estilos.mcpCampo}>
+                    <span className={estilos.virtualEtiqueta}>URL</span>
+                    <input
+                      className={estilos.mcpInput}
+                      value={mcpUrl}
+                      onChange={(e) => setMcpUrl(e.target.value)}
+                      placeholder="https://mi-servidor.com/mcp"
+                    />
+                  </label>
+                  <label className={estilos.mcpCampo}>
+                    <span className={estilos.virtualEtiqueta}>
+                      Cabeceras (opcional)
+                    </span>
+                    <input
+                      className={estilos.mcpInput}
+                      value={mcpCabeceras}
+                      onChange={(e) => setMcpCabeceras(e.target.value)}
+                      placeholder="Authorization: Bearer …"
+                    />
+                  </label>
+                </>
+              )}
+            </div>
+
+            <div className={estilos.mcpPieForm}>
               <Boton
-                variante="contorno"
+                variante="acento"
                 compacto
-                icono="volumen"
-                disabled={probandoVoz}
-                onClick={() => {
-                  setProbandoVoz(true);
-                  void probarVozSalida(vozSalida, velocidadVoz)
-                    .then(() => {
-                      const info = VOCES_SALIDA.find((v) => v.id === vozSalida);
-                      avisar(`Reproduciendo muestra con «${info?.nombre ?? vozSalida}».`);
-                    })
-                    .catch((e: unknown) =>
-                      avisar(e instanceof Error ? e.message : "No se pudo reproducir la voz de prueba."),
-                    )
-                    .finally(() => setProbandoVoz(false));
-                }}
+                type="submit"
+                disabled={guardandoMcp}
               >
-                {probandoVoz ? "Sonando…" : "Probar voz"}
+                {guardandoMcp ? "Guardando…" : "Guardar conexión"}
               </Boton>
             </div>
+          </form>
 
-            <div className={estilos.virtualSelectCol}>
-              <span className={estilos.virtualEtiqueta}>Velocidad de lectura</span>
-              <div className={estilos.nivelesRuido} role="radiogroup" aria-label="Velocidad de lectura de la voz">
-                {VELOCIDADES_VOZ.map((vel) => (
-                  <button
-                    key={vel.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={velocidadVoz === vel.id}
-                    className={[estilos.nivelBtn, velocidadVoz === vel.id ? estilos.nivelBtnActivo : ""].join(" ")}
-                    onClick={() => setVelocidadVoz(vel.id)}
-                  >
-                    {vel.etiqueta}
-                  </button>
-                ))}
+          {cargandoMcp && servidoresMcp.length === 0 ? (
+            <p className={estilos.detalle}>Cargando conexiones…</p>
+          ) : servidoresMcp.length === 0 ? (
+            <section className={estilos.tarjeta}>
+              <p className={estilos.detalle}>
+                Todavía no hay servidores MCP guardados. Usa una plantilla
+                arriba para agregar el primero.
+              </p>
+            </section>
+          ) : (
+            servidoresMcp.map((srv) => (
+              <section key={srv.id} className={estilos.tarjeta}>
+                <div className={estilos.tarjetaCabecera}>
+                  <div>
+                    <h3 className={estilos.nombre}>{srv.nombre}</h3>
+                    <p className={estilos.detalle}>
+                      {srv.transporte === "stdio"
+                        ? `${srv.comando} ${srv.argumentos.join(" ")}`
+                        : srv.url}
+                    </p>
+                  </div>
+                  <div className={estilos.accionesMcp}>
+                    <Interruptor
+                      activo={srv.activo}
+                      onChange={(v) => void alternarServidorActivo(srv, v)}
+                      etiqueta={`Activar ${srv.nombre}`}
+                    />
+                    <Boton
+                      variante="contorno"
+                      compacto
+                      onClick={() => void descubrirTools(srv)}
+                      disabled={descubriendoId === srv.id}
+                    >
+                      {descubriendoId === srv.id ? "Conectando…" : "Descubrir"}
+                    </Boton>
+                    <Boton
+                      variante="fantasma"
+                      compacto
+                      onClick={() => void borrarServidor(srv)}
+                    >
+                      Eliminar
+                    </Boton>
+                  </div>
+                </div>
+                {srv.herramientas.length > 0 ? (
+                  <div className={estilos.chipsMcp}>
+                    {srv.herramientas.map((t) => (
+                      <button
+                        key={t.nombre}
+                        type="button"
+                        className={estilos.restablecerBtn}
+                        title={t.descripcion || t.nombre}
+                        onClick={() => {
+                          setPruebaTool({
+                            servidorId: srv.id,
+                            herramienta: t.nombre,
+                          });
+                          setPruebaArgs("{}");
+                          setPruebaResultado("");
+                        }}
+                      >
+                        {t.nombre}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </section>
+            ))
+          )}
+
+          {pruebaTool ? (
+            <section className={estilos.tarjeta}>
+              <div className={estilos.tarjetaCabecera}>
+                <h3 className={estilos.nombre}>
+                  Probar herramienta: {pruebaTool.herramienta}
+                </h3>
+                <Boton
+                  variante="fantasma"
+                  compacto
+                  onClick={() => setPruebaTool(null)}
+                >
+                  Cerrar
+                </Boton>
               </div>
+              <textarea
+                className={estilos.areaMcp}
+                rows={3}
+                spellCheck={false}
+                value={pruebaArgs}
+                onChange={(e) => setPruebaArgs(e.target.value)}
+              />
+              <div className={estilos.virtualAcciones}>
+                <Boton
+                  variante="acento"
+                  compacto
+                  onClick={() => void correrPruebaTool()}
+                  disabled={probandoTool}
+                >
+                  {probandoTool ? "Ejecutando…" : "Ejecutar prueba"}
+                </Boton>
+              </div>
+              {pruebaResultado ? (
+                <pre className={estilos.preMcp}>{pruebaResultado}</pre>
+              ) : null}
+            </section>
+          ) : null}
+        </div>
+      ),
+    },
+  ];
+
+  const consultaNorm = normalizarTextoBusqueda(busqueda.trim());
+  const bloquesVisibles = consultaNorm
+    ? bloques.filter((b) =>
+        normalizarTextoBusqueda(`${b.tabNombre} ${b.palabras}`).includes(
+          consultaNorm,
+        ),
+      )
+    : bloques.filter((b) => b.tab === tabActiva);
+
+  return (
+    <div className={estilos.pagina}>
+      <PageHeader
+        rotulo="Preferencias de Iris"
+        titulo="Ajustes"
+        acciones={
+          <label className={estilos.buscadorGlobal}>
+            <Icon nombre="buscar" tamano={15} />
+            <input
+              type="search"
+              className={estilos.buscadorInput}
+              value={busqueda}
+              onChange={(e) => setBusqueda(e.target.value)}
+              placeholder="Buscar ajustes (claves API, voz, cámara, teclas, Loto…)"
+              aria-label="Buscar ajustes"
+            />
+            {busqueda ? (
+              <button
+                type="button"
+                className={estilos.buscadorLimpiar}
+                onClick={() => setBusqueda("")}
+                aria-label="Limpiar búsqueda"
+              >
+                ×
+              </button>
+            ) : null}
+          </label>
+        }
+      />
+
+      {/* ---------- Barra de pestañas ---------- */}
+      <div
+        className={estilos.tabsBarra}
+        role="tablist"
+        aria-label="Secciones de ajustes"
+      >
+        {TABS_AJUSTES.map((t) => {
+          const activa = !consultaNorm && tabActiva === t.id;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activa}
+              className={[
+                estilos.tabBtn,
+                activa ? estilos.tabBtnActiva : "",
+              ].join(" ")}
+              onClick={() => seleccionarTab(t.id)}
+            >
+              <Icon nombre={t.icono} tamano={15} />
+              <span>{t.nombre}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* ---------- Contenido filtrado o de la pestaña activa ---------- */}
+      <div className={estilos.contenidoAjustes}>
+        {bloquesVisibles.length === 0 ? (
+          <section className={estilos.tarjeta}>
+            <p className={estilos.detalle}>
+              No encontré ningún ajuste que coincida con «{busqueda}».
+            </p>
+          </section>
+        ) : (
+          bloquesVisibles.map((b) => (
+            <div key={b.id} className={estilos.bloqueWrapper}>
+              {consultaNorm ? (
+                <span className={estilos.etiquetaSeccion}>{b.tabNombre}</span>
+              ) : null}
+              {b.contenido}
             </div>
-          </div>
-        </section>
+          ))
+        )}
       </div>
     </div>
   );

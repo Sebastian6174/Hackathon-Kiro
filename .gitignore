@@ -42,3 +42,4 @@ entrega_modelos
 src-tauri/binaries/
 build/
 src-tauri/resources/
+.kiro/

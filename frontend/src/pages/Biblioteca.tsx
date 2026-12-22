@@ -1,6 +1,5 @@
-// Tareas 8 y 15 · spec frontend-app · pantalla "3 · Biblioteca": señas reales del backend y gestos de atajo locales,
-// con pestañas y búsqueda. Sin datos de ejemplo: si el backend no responde se muestra el error con «Reintentar».
-import { useCallback, useEffect, useMemo, useState } from "react";
+// Pantalla «Biblioteca»: señas reales del backend, gestos de atajo y comandos de voz locales, con pestañas y búsqueda.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { eliminarSena, listarSenas, obtenerReferencia } from "../api/client";
 import type { Secuencia, Sena } from "../api/types";
@@ -12,25 +11,48 @@ import { EstadoVacio } from "../components/ui/EstadoVacio";
 import { Pestanas } from "../components/ui/Pestanas";
 import { CATEGORIAS } from "../data/mock";
 import { filtrarMosaicos, PESTANAS, resumenBiblioteca, textoResumen } from "../lib/biblioteca";
+import {
+  eliminarComandoVoz,
+  listarComandosVoz,
+  reproducirComandoVoz,
+  type ComandoVoz,
+} from "../lib/comandosVoz";
 import { combinarMosaicos, esFalloDeConexion, mensajeDeError } from "../lib/senas";
+import { normalizar } from "../lib/texto";
 import { useAppState } from "../state/AppState";
 import type { PestanaBiblioteca } from "../types";
 import estilos from "./Biblioteca.module.css";
 
 type Carga = { estado: "cargando" } | { estado: "listo"; senas: Sena[] } | { estado: "error"; mensaje: string; conexion: boolean };
+type PestanaVista = PestanaBiblioteca | "voces";
+
+const PESTANAS_VISTA: { id: PestanaVista; nombre: string }[] = [
+  ...PESTANAS,
+  { id: "voces", nombre: "Voces" },
+];
 
 export function Biblioteca() {
   const navegar = useNavigate();
   const { mosaicos: locales, avisar } = useAppState();
   const [carga, setCarga] = useState<Carga>({ estado: "cargando" });
-  const [pestana, setPestana] = useState<PestanaBiblioteca>("todas");
+  const [comandosVoz, setComandosVoz] = useState<ComandoVoz[]>(() => listarComandosVoz());
+  const [pestana, setPestana] = useState<PestanaVista>("todas");
   const [consulta, setConsulta] = useState("");
   const [seleccionado, setSeleccionado] = useState<string | null>(null);
+  const [reproduciendoVozId, setReproduciendoVozId] = useState<string | null>(null);
   const [confirmandoBorrado, setConfirmandoBorrado] = useState<string | null>(null);
   const [borrandoId, setBorrandoId] = useState<string | null>(null);
   const [referenciaSena, setReferenciaSena] = useState<Secuencia | null>(null);
   const [cargandoRef, setCargandoRef] = useState(false);
   const [errorRef, setErrorRef] = useState<string | null>(null);
+  const detenerAudioRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      detenerAudioRef.current?.();
+      detenerAudioRef.current = null;
+    };
+  }, []);
 
   const borrarSena = async (id: string, glosa: string) => {
     setBorrandoId(id);
@@ -49,6 +71,33 @@ export function Biblioteca() {
     }
   };
 
+  const borrarVoz = (cmd: ComandoVoz) => {
+    if (reproduciendoVozId === cmd.id) {
+      detenerAudioRef.current?.();
+      detenerAudioRef.current = null;
+      setReproduciendoVozId(null);
+    }
+    eliminarComandoVoz(cmd.id);
+    setComandosVoz((prev) => prev.filter((c) => c.id !== cmd.id));
+    setConfirmandoBorrado(null);
+    avisar(`Comando de voz «${cmd.nombre}» eliminado.`);
+  };
+
+  const alternarOirVoz = (cmd: ComandoVoz) => {
+    if (reproduciendoVozId === cmd.id) {
+      detenerAudioRef.current?.();
+      detenerAudioRef.current = null;
+      setReproduciendoVozId(null);
+      return;
+    }
+    detenerAudioRef.current?.();
+    setReproduciendoVozId(cmd.id);
+    detenerAudioRef.current = reproducirComandoVoz(cmd, () => {
+      detenerAudioRef.current = null;
+      setReproduciendoVozId(null);
+    });
+  };
+
   const cargar = useCallback(async (): Promise<void> => {
     setCarga({ estado: "cargando" });
     try {
@@ -61,6 +110,7 @@ export function Biblioteca() {
 
   useEffect(() => {
     let vigente = true;
+    setComandosVoz(listarComandosVoz());
     listarSenas().then(
       (senas) => {
         if (vigente) setCarga({ estado: "listo", senas });
@@ -76,7 +126,19 @@ export function Biblioteca() {
 
   const senas = carga.estado === "listo" ? carga.senas : null;
   const mosaicos = useMemo(() => combinarMosaicos(senas ?? [], locales, CATEGORIAS), [senas, locales]);
-  const visibles = useMemo(() => filtrarMosaicos(mosaicos, pestana, consulta), [mosaicos, pestana, consulta]);
+  const visiblesMosaicos = useMemo(
+    () => (pestana === "voces" ? [] : filtrarMosaicos(mosaicos, pestana, consulta)),
+    [mosaicos, pestana, consulta],
+  );
+  const visiblesVoces = useMemo(() => {
+    if (pestana !== "todas" && pestana !== "voces") return [];
+    const buscado = normalizar(consulta);
+    if (!buscado) return comandosVoz;
+    return comandosVoz.filter(
+      (c) => normalizar(c.nombre).includes(buscado) || normalizar(c.frase).includes(buscado),
+    );
+  }, [comandosVoz, pestana, consulta]);
+
   const resumen = useMemo(() => resumenBiblioteca(mosaicos), [mosaicos]);
   const mosaicoActivo = useMemo(() => mosaicos.find((m) => m.id === seleccionado) ?? null, [mosaicos, seleccionado]);
 
@@ -109,12 +171,20 @@ export function Biblioteca() {
 
   const botonNueva = (
     <Boton variante="acento" onClick={() => navegar("/registrar")}>
-      + Nueva seña
+      + Nueva seña o voz
     </Boton>
   );
 
-  const rotulo =
-    carga.estado === "listo" ? textoResumen(resumen) : carga.estado === "cargando" ? "Cargando señas…" : "No se pudo cargar";
+  const rotulo = (() => {
+    if (carga.estado === "cargando") return "Cargando señas…";
+    if (carga.estado === "error") return "No se pudo cargar";
+    const base = textoResumen(resumen);
+    if (comandosVoz.length === 0) return base;
+    return `${base} · ${comandosVoz.length} ${comandosVoz.length === 1 ? "voz" : "voces"}`;
+  })();
+
+  const hayElementosTotales = mosaicos.length > 0 || comandosVoz.length > 0;
+  const hayVisibles = visiblesMosaicos.length > 0 || visiblesVoces.length > 0;
 
   return (
     <div className={estilos.pagina}>
@@ -133,28 +203,37 @@ export function Biblioteca() {
             Reintentar
           </Boton>
         </EstadoVacio>
-      ) : mosaicos.length === 0 ? (
-        <EstadoVacio icono="mano" titulo="Aún no hay señas ni gestos" texto="Graba la primera seña con 5 muestras. Desde que la guardas, la app ya puede reconocerla.">
+      ) : !hayElementosTotales ? (
+        <EstadoVacio
+          icono="mano"
+          titulo="Aún no hay señas, gestos ni voces"
+          texto="Graba tu primera seña o comando de voz en Registrar seña para empezar a usarlos."
+        >
           {botonNueva}
         </EstadoVacio>
       ) : (
         <>
           <div className={estilos.filtros}>
-            <Pestanas pestanas={PESTANAS} activa={pestana} onChange={setPestana} etiquetaGrupo="Filtrar la biblioteca" />
+            <Pestanas
+              pestanas={PESTANAS_VISTA}
+              activa={pestana}
+              onChange={setPestana}
+              etiquetaGrupo="Filtrar la biblioteca"
+            />
             <label className={estilos.buscar}>
               <Icon nombre="buscar" tamano={18} />
               <input
                 className={estilos.buscarEntrada}
                 type="search"
                 value={consulta}
-                placeholder="Buscar glosa o significado"
-                aria-label="Buscar glosa o significado"
+                placeholder="Buscar seña, gesto o voz"
+                aria-label="Buscar seña, gesto o voz"
                 onChange={(e) => setConsulta(e.target.value)}
               />
             </label>
           </div>
 
-          {mosaicoActivo && mosaicoActivo.tipo !== "atajo" ? (
+          {mosaicoActivo && mosaicoActivo.tipo !== "atajo" && pestana !== "voces" ? (
             <div className={estilos.poseCaja}>
               <div className={estilos.poseCabecera}>
                 <p className="rotulo">Pose en maniquí · {mosaicoActivo.glosa}</p>
@@ -191,15 +270,15 @@ export function Biblioteca() {
             </div>
           ) : null}
 
-          {visibles.length === 0 ? (
+          {!hayVisibles ? (
             <EstadoVacio
               icono="buscar"
               titulo="No hay resultados"
-              texto={consulta ? "Ninguna seña coincide con tu búsqueda en este filtro." : "No hay nada en este filtro todavía."}
+              texto={consulta ? "Ningún elemento coincide con tu búsqueda en este filtro." : "No hay nada en este filtro todavía."}
             />
           ) : (
             <div className={estilos.cuadricula}>
-              {visibles.map((m) => {
+              {visiblesMosaicos.map((m) => {
                 const activo = m.id === seleccionado;
                 const clases = [estilos.mosaico, activo ? estilos.mosaicoActivo : ""].join(" ");
                 const esSena = m.tipo !== "atajo";
@@ -249,6 +328,58 @@ export function Biblioteca() {
                         </button>
                       )
                     ) : null}
+                  </div>
+                );
+              })}
+
+              {visiblesVoces.map((cmd) => {
+                const sonando = reproduciendoVozId === cmd.id;
+                const pidiendoBorrado = confirmandoBorrado === cmd.id;
+                return (
+                  <div key={cmd.id} className={estilos.tarjeta}>
+                    <button
+                      type="button"
+                      className={[estilos.mosaico, sonando ? estilos.mosaicoActivo : ""].join(" ")}
+                      aria-pressed={sonando}
+                      onClick={() => alternarOirVoz(cmd)}
+                      title={sonando ? "Detener reproducción" : "Clic para oír el comando de voz"}
+                    >
+                      <Icon nombre="microfono" tamano={38} />
+                      <span className={estilos.mosaicoTexto}>
+                        <span className={estilos.glosa}>{cmd.nombre}</span>
+                        <span className={estilos.subtitulo}>
+                          {sonando ? "Reproduciendo…" : `«${cmd.frase}»`}
+                        </span>
+                      </span>
+                    </button>
+                    {pidiendoBorrado ? (
+                      <div className={estilos.confirmarTarjeta}>
+                        <button
+                          type="button"
+                          className={estilos.borrarConfirmar}
+                          onClick={() => borrarVoz(cmd)}
+                        >
+                          Sí, eliminar
+                        </button>
+                        <button
+                          type="button"
+                          className={estilos.borrarCancelar}
+                          onClick={() => setConfirmandoBorrado(null)}
+                        >
+                          No
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className={[estilos.borrarTarjeta, sonando ? estilos.borrarTarjetaActivo : ""].join(" ")}
+                        aria-label={`Eliminar comando de voz ${cmd.nombre}`}
+                        title="Eliminar comando de voz"
+                        onClick={() => setConfirmandoBorrado(cmd.id)}
+                      >
+                        <Icon nombre="cerrar" tamano={14} />
+                      </button>
+                    )}
                   </div>
                 );
               })}

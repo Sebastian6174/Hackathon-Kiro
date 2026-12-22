@@ -39,6 +39,12 @@ class TurnoHistorial(BaseModel):
     texto: str = Field(..., max_length=1200)
 
 
+class FlujoDisponible(BaseModel):
+    id: str
+    nombre: str
+    pasos: int = 0
+
+
 class PeticionAgente(BaseModel):
     objetivo: str = Field(..., min_length=1, max_length=2000)
     proveedor: ProveedorId = "gemini"
@@ -50,6 +56,7 @@ class PeticionAgente(BaseModel):
     confirmar_acciones: bool = False
     max_pasos: int = Field(default=8, ge=1, le=30)
     historial: list[TurnoHistorial] = Field(default_factory=list)
+    flujos_disponibles: list[FlujoDisponible] = Field(default_factory=list)
 
 
 class PasoAgenteResumen(BaseModel):
@@ -379,7 +386,7 @@ HERRAMIENTAS_SENSIBLES = {
 }
 
 
-def _prompt_sistema(modo_skydive: bool, num_mcp: int) -> str:
+def _prompt_sistema(modo_skydive: bool, num_mcp: int, nombres_flujos: list[str] | None = None) -> str:
     extra_skydive = (
         "- Tienes control visual activo: puedes ver capturas de pantalla y controlar mouse, teclado, arrastre, dibujo y scroll en Windows.\n"
         "- Todas las coordenadas visuales (x, y) van normalizadas de 0 a 1000: (0, 0) esquina superior izquierda, (500, 500) centro, (1000, 1000) inferior derecha.\n"
@@ -396,12 +403,19 @@ def _prompt_sistema(modo_skydive: bool, num_mcp: int) -> str:
         if num_mcp > 0
         else ""
     )
+    extra_flujos = (
+        f"- El usuario tiene estos flujos ya configurados en Iris: {', '.join(nombres_flujos)}. "
+        "Si pide ejecutar alguno (aunque no tenga gesto ni comando asociado), llama directamente a `ejecutar_flujo_guardado`.\n"
+        if nombres_flujos
+        else ""
+    )
     return (
         "Eres Loto, el asistente de escritorio de Iris en Windows (accesible por voz, señas y texto).\n"
         "Reglas:\n"
-        "- Responde siempre en español claro, directo y muy breve (1 o 2 frases).\n"
+        "- Responde siempre en español claro, directo y muy breve (1 o 2 frases), sin mencionar nombres técnicos internos de herramientas.\n"
         "- Usa herramientas reales para cumplir lo que pide el usuario; no finjas haber ejecutado algo si no llamaste a la herramienta.\n"
         f"{extra_skydive}"
+        f"{extra_flujos}"
         f"{extra_mcp}"
     )
 
@@ -670,6 +684,7 @@ async def ejecutar_agente(
     *,
     emitir: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
     pedir_confirmacion: Callable[[str, dict[str, Any]], Awaitable[bool]] | None = None,
+    ejecutar_flujo_local: Callable[[str, str], Awaitable[str]] | None = None,
     esta_cancelado: Callable[[], bool] | None = None,
 ) -> RespuestaAgente:
     """Ejecuta el bucle del Agente Multi-Modelo (Skydive + MCP) hasta completar el objetivo o cancelar."""
@@ -697,7 +712,31 @@ async def ejecutar_agente(
         defs_mcp, mapa_mcp = mcp_cliente.herramientas_activas_para_agente()
         herramientas.extend(defs_mcp)
 
-    sistema = _prompt_sistema(peticion.modo_skydive, len(mapa_mcp))
+    flujos_lista = peticion.flujos_disponibles
+    if flujos_lista and ejecutar_flujo_local is not None:
+        lista_nombres = ", ".join(f"«{f.nombre}» (id: {f.id})" for f in flujos_lista[:25])
+        herramientas.append(
+            {
+                "name": "ejecutar_flujo_guardado",
+                "description": f"Ejecuta uno de los flujos ya configurados por el usuario en Iris sin necesidad de atajo ni gesto. Disponibles: {lista_nombres}.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {
+                        "nombre_o_id": {
+                            "type": "string",
+                            "description": "Nombre o ID exacto del flujo a ejecutar",
+                        }
+                    },
+                    "required": ["nombre_o_id"],
+                },
+            }
+        )
+
+    sistema = _prompt_sistema(
+        peticion.modo_skydive,
+        len(mapa_mcp),
+        [f.nombre for f in flujos_lista[:25]] if (flujos_lista and ejecutar_flujo_local is not None) else None,
+    )
     pasos_resumen: list[PasoAgenteResumen] = []
 
     ancho_cap = 512 if peticion.proveedor == "ollama" else 768
@@ -837,6 +876,27 @@ async def ejecutar_agente(
             if not aprobada:
                 resultado_txt = "Acción cancelada por el usuario."
                 imagen_res = None
+            elif llamada.nombre == "ejecutar_flujo_guardado" and ejecutar_flujo_local is not None:
+                objetivo_flujo = str(llamada.argumentos.get("nombre_o_id") or "").strip()
+                elegido = next(
+                    (
+                        f
+                        for f in flujos_lista
+                        if f.id.lower() == objetivo_flujo.lower()
+                        or f.nombre.lower() == objetivo_flujo.lower()
+                        or objetivo_flujo.lower() in f.nombre.lower()
+                    ),
+                    None,
+                )
+                if elegido is None:
+                    resultado_txt = f"No encontré un flujo llamado «{objetivo_flujo}»."
+                    imagen_res = None
+                else:
+                    try:
+                        resultado_txt = await ejecutar_flujo_local(elegido.id, elegido.nombre)
+                    except Exception as exc:  # noqa: BLE001
+                        resultado_txt = f"No se pudo completar el flujo «{elegido.nombre}»: {exc}"
+                    imagen_res = None
             else:
                 try:
                     resultado_txt, imagen_res = await _ejecutar_herramienta_interna(

@@ -77,7 +77,15 @@
 .interruptorActivo:hover {
   background: #e0ff6b;
 }
+.interruptorSobrioActivo {
+  background: #132033;
+  box-shadow: inset 0 0 0 1px #253b5c;
+}
+.interruptorSobrioActivo:hover {
+  background: #192a42;
+}
 .interruptorActivo.alineadoDerecha,
+.interruptorSobrioActivo.alineadoDerecha,
 .alineadoDerecha {
   justify-content: flex-end;
 }
@@ -89,6 +97,9 @@
 }
 .interruptorActivo .perilla {
   background: var(--color-on-accent);
+}
+.interruptorSobrioActivo .perilla {
+  background: #dbe8ff;
 }
 
 /* ---------- Casilla ---------- */

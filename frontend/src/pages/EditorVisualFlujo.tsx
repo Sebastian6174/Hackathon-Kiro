@@ -254,7 +254,7 @@ function configInicialPara(plantillaId: string): { titulo: string; config: Confi
       };
     case "agente-ia":
       return {
-        titulo: "Agente Skydive",
+        titulo: "Loto",
         config: {
           agenteObjetivo: "Mira mi pantalla y dime qué tengo abierto.",
           agenteModoSkydive: true,
@@ -2053,7 +2053,7 @@ export function EditorVisualFlujo() {
                                 config: { mcpHerramienta: v },
                               })
                             }
-                            placeholder="Conecta un servidor en Loto · MCP"
+                            placeholder="Conecta un servidor en Ajustes → Conexiones MCP"
                           />
                         )}
                       </div>

@@ -298,3 +298,64 @@ def test_agente_recibe_ventana_de_contexto_conversacional(
     )
     assert r.status_code == 200
     assert "calculadora.py" in r.json()["respuesta"]
+
+
+@pytest.mark.anyio
+async def test_agente_ejecuta_flujo_guardado_sin_asociar_comando(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turno = {"n": 0}
+    flujo_llamado: dict[str, str] = {}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        turno["n"] += 1
+        body = json.loads(req.content)
+        herramientas = [d["name"] for d in body["tools"][0]["functionDeclarations"]]
+        assert "ejecutar_flujo_guardado" in herramientas
+        if turno["n"] == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {
+                                        "functionCall": {
+                                            "name": "ejecutar_flujo_guardado",
+                                            "args": {"nombre_o_id": "Modo Estudio"},
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "Listo, ejecuté tu flujo Modo Estudio."}]}}]},
+        )
+
+    async def ejecutar_flujo_falso(flujo_id: str, nombre: str) -> str:
+        flujo_llamado["id"] = flujo_id
+        flujo_llamado["nombre"] = nombre
+        return "Flujo «Modo Estudio» completado (3 pasos)."
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler))
+    monkeypatch.setattr(pantalla_windows, "tecla_escape_presionada", lambda: False)
+
+    peticion = motor.PeticionAgente(
+        objetivo="Ejecuta mi flujo modo estudio",
+        proveedor="gemini",
+        modelo="gemini-4-hydrogen",
+        api_key="clave-test",
+        modo_skydive=False,
+        usar_mcp=False,
+        flujos_disponibles=[motor.FlujoDisponible(id="flujo-123", nombre="Modo Estudio", pasos=3)],
+    )
+    res = await motor.ejecutar_agente(peticion, ejecutar_flujo_local=ejecutar_flujo_falso)
+    assert res.ok is True
+    assert flujo_llamado == {"id": "flujo-123", "nombre": "Modo Estudio"}
+    assert "Modo Estudio" in res.respuesta
+

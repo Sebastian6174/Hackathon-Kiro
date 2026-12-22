@@ -15,9 +15,8 @@ interface ItemMenu {
 
 const GRUPOS: { rotulo: string; items: ItemMenu[] }[] = [
   {
-    rotulo: "Traducción",
+    rotulo: "Señas",
     items: [
-      { ruta: "/traducir", nombre: "Traducir", icono: "traducir" },
       { ruta: "/registrar", nombre: "Registrar seña", icono: "registrar" },
       { ruta: "/biblioteca", nombre: "Biblioteca", icono: "biblioteca" },
     ],
@@ -25,10 +24,14 @@ const GRUPOS: { rotulo: string; items: ItemMenu[] }[] = [
   {
     rotulo: "Automatización",
     items: [
+      { ruta: "/agente", nombre: "Loto", icono: "loto" },
       { ruta: "/atajos", nombre: "Atajos con gestos", icono: "rayo" },
       { ruta: "/flujos", nombre: "Flujos", icono: "flujos" },
-      { ruta: "/agente", nombre: "Loto · MCP", icono: "cuadricula" },
     ],
+  },
+  {
+    rotulo: "Comunicación",
+    items: [{ ruta: "/traducir", nombre: "Traducir", icono: "traducir" }],
   },
 ];
 
@@ -81,11 +84,15 @@ function EstadoCamaraMenu() {
 export const MenuLateral = memo(function MenuLateral() {
   return (
     <nav className={estilos.menu} aria-label="Menú principal">
-      <div className={estilos.marca}>
+      <NavLink to="/inicio" className={estilos.marca} style={{ textDecoration: "none" }}>
         <span style={{ display: "flex" }}>
           <LogoIris tamano={28} />
         </span>
         <span className={estilos.marcaTexto}>Iris</span>
+      </NavLink>
+
+      <div className={estilos.grupo}>
+        <EnlaceMenu item={{ ruta: "/inicio", nombre: "Inicio", icono: "inicio" }} />
       </div>
 
       {GRUPOS.map((grupo) => (
