@@ -6,12 +6,46 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 from typing import Any
 
 from backend.core.config import obtener_config
 
 log = logging.getLogger(__name__)
+
+# Normalización fonética ES → EN para apps y términos en inglés dictados al modelo Vosk en español.
+_REEMPLAZOS_BILINGUES: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\b(?:maicrosoft|microsof|microsoft)\s+(?:ech|etch|eds|es|ex|edge)\b", re.I), "Microsoft Edge"),
+    (re.compile(r"\b(?:gugol|gugel|gugul|google)\s+(?:mit|mid|met|meet)\b", re.I), "Google Meet"),
+    (re.compile(r"\b(?:gugol|gugel|gugul|google)\s+(?:crom|cron|crome|chrome)\b", re.I), "Google Chrome"),
+    (re.compile(r"\b(?:visual|bisual)\s+(?:estudio|studio)\s+(?:coud|cod|code)\b", re.I), "Visual Studio Code"),
+    (re.compile(r"\b(?:pauer|power)\s*(?:poin|point)\b", re.I), "PowerPoint"),
+    (re.compile(r"\b(?:chat)\s*(?:ge\s*pe\s*te|gepete|je\s*pe\s*te|gpt)\b", re.I), "ChatGPT"),
+    (re.compile(r"\b(?:yutub|yutube|yu\s*tub|youtube)\b", re.I), "YouTube"),
+    (re.compile(r"\b(?:guatsap|wasap|uatsap|whatsapp)\b", re.I), "WhatsApp"),
+    (re.compile(r"\b(?:espotifai|espotifi|spotifai|spotify)\b", re.I), "Spotify"),
+    (re.compile(r"\b(?:discor|discord)\b", re.I), "Discord"),
+    (re.compile(r"\b(?:peint|pein|paint)\b", re.I), "Paint"),
+    (re.compile(r"\b(?:guor|uord|word)\b", re.I), "Word"),
+    (re.compile(r"\b(?:ecsel|excel)\b", re.I), "Excel"),
+    (re.compile(r"\b(?:paiton|piton|python)\b", re.I), "Python"),
+    (re.compile(r"\b(?:guit\s*jab|git\s*jab|guitjab|github)\b", re.I), "GitHub"),
+    (re.compile(r"\b(?:tims|teams)\b", re.I), "Teams"),
+    (re.compile(r"\b(?:crom|crome|chrome)\b", re.I), "Chrome"),
+    (re.compile(r"\b(?:maincraf|maincraft|minecraft)\b", re.I), "Minecraft"),
+    (re.compile(r"\b(?:o\s*be\s*ese|obs)\b", re.I), "OBS"),
+    (re.compile(r"\b(?:ge\s*mail|yimail|gmail)\b", re.I), "Gmail"),
+    (re.compile(r"\b(?:nouchon|noshon|notion)\b", re.I), "Notion"),
+)
+
+
+def normalizar_terminos_ingles(texto: str) -> str:
+    """Corrige transcripciones fonéticas del modelo español hacia nombres reales de apps/herramientas en inglés."""
+    salida = texto
+    for patron, reemplazo in _REEMPLAZOS_BILINGUES:
+        salida = patron.sub(reemplazo, salida)
+    return salida
 
 _modelo: Any | None = None
 _candado = threading.Lock()
@@ -53,6 +87,6 @@ def extraer_texto(json_crudo: str, clave: str) -> str:
     try:
         datos = json.loads(json_crudo)
         valor = datos.get(clave, "")
-        return str(valor).strip() if isinstance(valor, str) else ""
+        return normalizar_terminos_ingles(str(valor).strip()) if isinstance(valor, str) else ""
     except Exception:  # noqa: BLE001
         return ""

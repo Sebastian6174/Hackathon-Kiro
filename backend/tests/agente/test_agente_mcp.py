@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.agente import llm_proveedores, mcp_cliente, motor, pantalla_windows
+from backend.agente import herramientas_pro, llm_proveedores, mcp_cliente, pantalla_windows, motor
 from backend.core.config import obtener_config
 
 
@@ -229,3 +229,72 @@ def test_catalogo_vigente_y_descubrimiento_modelos_en_vivo(
     assert "gemini-4-hydrogen" in ids
     assert "gemini-4-ultra-preview" in ids
     assert "gemini-embedding-001" not in ids
+
+
+def test_herramientas_pro_archivos_y_dibujo(tmp_path: Path) -> None:
+    arch = tmp_path / "demo.py"
+    herramientas_pro.escribir_archivo(str(arch), "def saludo():\n    return 'hola'\n")
+    leido = herramientas_pro.leer_archivo(str(arch))
+    assert "def saludo()" in leido
+
+    herramientas_pro.editar_archivo(str(arch), "'hola'", "'hola mundo'")
+    assert "hola mundo" in arch.read_text(encoding="utf-8")
+
+    busq = herramientas_pro.buscar_en_archivos(str(tmp_path), "hola mundo", ".py")
+    assert "demo.py:2" in busq
+
+    pts = herramientas_pro.generar_puntos_figura({"tipo": "circulo", "cx": 500, "cy": 500, "radio": 100})
+    assert len(pts) >= 25
+
+    img_out = tmp_path / "carita.png"
+    res = herramientas_pro.crear_dibujo_imagen(
+        str(img_out),
+        ancho=400,
+        alto=400,
+        fondo="#FFFFFF",
+        elementos=[
+            {"tipo": "circulo", "cx": 200, "cy": 200, "radio": 120, "relleno": "#FFD93D", "borde": "#111111", "grosor": 4},
+            {"tipo": "arco", "cx": 200, "cy": 210, "radio": 65, "angulo_inicio": 20, "angulo_fin": 160, "borde": "#111111", "grosor": 5},
+        ],
+        abrir_en_paint=False,
+    )
+    assert "Dibujo PNG creado" in res
+    assert img_out.is_file() and img_out.stat().st_size > 500
+
+
+def test_agente_recibe_ventana_de_contexto_conversacional(
+    cliente: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def handler(req: httpx.Request) -> httpx.Response:
+        body = json.loads(req.content)
+        contents = body["contents"]
+        # Debe incluir los turnos previos del historial antes del nuevo objetivo
+        assert len(contents) == 3
+        assert "calculadora.py" in contents[0]["parts"][0]["text"]
+        assert "multiplicación" in contents[2]["parts"][0]["text"]
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "Listo, agregué multiplicación a calculadora.py."}]}}]},
+        )
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler))
+    monkeypatch.setattr(pantalla_windows, "tecla_escape_presionada", lambda: False)
+
+    r = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Ahora agrégale multiplicación",
+            "proveedor": "gemini",
+            "modelo": "gemini-4-hydrogen",
+            "api_key": "clave-test",
+            "modo_skydive": False,
+            "usar_mcp": False,
+            "historial": [
+                {"rol": "user", "texto": "Crea calculadora.py en el Escritorio"},
+                {"rol": "assistant", "texto": "Creé calculadora.py con suma y resta."},
+            ],
+        },
+    )
+    assert r.status_code == 200
+    assert "calculadora.py" in r.json()["respuesta"]

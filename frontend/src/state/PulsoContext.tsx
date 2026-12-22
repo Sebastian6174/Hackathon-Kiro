@@ -15,7 +15,7 @@ import {
   configurarAtajoPulsoWindows,
   confirmarFlotanteEscritorio,
   esAppEscritorio,
-  leerAtajosGlobalesWindows,
+  leerEventosPulsoWindows,
   mostrarTextoFlotanteEscritorio,
 } from "../lib/escritorio";
 import { iniciarEscuchaVosk, type SesionVosk } from "../lib/voskVoz";
@@ -70,6 +70,20 @@ export interface ConfirmacionPulso {
   argumentos: Record<string, unknown>;
 }
 
+export interface TurnoConversacion {
+  id: string;
+  rol: "user" | "assistant";
+  texto: string;
+  hora: string;
+}
+
+const MAX_MENSAJES_CONTEXTO = 12; // 6 tareas (usuario + Loto)
+
+function horaActualCorta(): string {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
 interface PulsoContextValor {
   config: ConfigAgenteLocal;
   actualizarConfig: (parcial: Partial<ConfigAgenteLocal>) => void;
@@ -79,6 +93,8 @@ interface PulsoContextValor {
   textoUsuario: string;
   ejecutando: boolean;
   eventos: EventoPulso[];
+  conversacion: TurnoConversacion[];
+  limpiarConversacion: () => void;
   confirmacion: ConfirmacionPulso | null;
   ultimoError: string | null;
   limpiarError: () => void;
@@ -119,6 +135,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   const [detalleFase, setDetalleFase] = useState("");
   const [textoUsuario, setTextoUsuario] = useState("");
   const [eventos, setEventos] = useState<EventoPulso[]>([]);
+  const [conversacion, setConversacion] = useState<TurnoConversacion[]>([]);
   const [confirmacion, setConfirmacion] = useState<ConfirmacionPulso | null>(null);
   const [ultimoError, setUltimoError] = useState<string | null>(null);
 
@@ -127,6 +144,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   const activoRef = useRef(activo);
   const ejecutandoRef = useRef(ejecutando);
   const configRef = useRef(config);
+  const conversacionRef = useRef(conversacion);
 
   useEffect(() => {
     activoRef.current = activo;
@@ -137,6 +155,9 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     configRef.current = config;
   }, [config]);
+  useEffect(() => {
+    conversacionRef.current = conversacion;
+  }, [conversacion]);
 
   const actualizarConfig = useCallback((parcial: Partial<ConfigAgenteLocal>) => {
     setConfig((prev) => {
@@ -172,6 +193,19 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       if (!texto || ejecutandoRef.current) return;
 
       const cfg = configRef.current;
+      const historialPrevio = conversacionRef.current
+        .slice(-MAX_MENSAJES_CONTEXTO)
+        .map((t) => ({ rol: t.rol, texto: t.texto }));
+
+      setConversacion((prev) => [
+        ...prev.slice(-(MAX_MENSAJES_CONTEXTO - 1)),
+        {
+          id: `${Date.now()}-u`,
+          rol: "user",
+          texto,
+          hora: horaActualCorta(),
+        },
+      ]);
       setConfirmacion(null);
       setUltimoError(null);
       setTextoUsuario(texto);
@@ -196,6 +230,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
             usar_mcp: cfg.usarMcp,
             confirmar_acciones: cfg.confirmarAcciones,
             max_pasos: cfg.maxPasos,
+            historial: historialPrevio,
           }),
         );
       };
@@ -277,8 +312,19 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
               imagenB64: typeof msg.imagen_b64 === "string" ? msg.imagen_b64 : null,
             });
           } else if (tipo === "respuesta_final") {
-            const respFinal = String(msg.texto ?? "");
+            const respFinal = String(msg.texto ?? "").trim();
             agregarEvento({ tipo: "respuesta", titulo: "Loto respondió", texto: respFinal });
+            if (respFinal) {
+              setConversacion((prev) => [
+                ...prev.slice(-(MAX_MENSAJES_CONTEXTO - 1)),
+                {
+                  id: `${Date.now()}-a`,
+                  rol: "assistant",
+                  texto: respFinal,
+                  hora: horaActualCorta(),
+                },
+              ]);
+            }
             const textoVoz = limpiarTextoParaVoz(respFinal);
             if (configRef.current.hablarRespuesta && textoVoz) {
               esperandoFinVoz = true;
@@ -388,7 +434,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     }
   }, [activarPulso, desactivarPulso]);
 
-  // Escucha de voz offline (Vosk) mientras Pulso y Lectura de voz estén activos.
+  // Escucha de voz offline (Vosk) con ventana amplia: acumula frases con pausas breves y envía tras 2.3 s de silencio.
   useEffect(() => {
     if (!activo || !config.lecturaVoz) {
       sesionVoskRef.current?.detener();
@@ -396,21 +442,55 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const PAUSA_ENVIO_VOZ_MS = 2300;
     let cancelado = false;
+    let acumulado = "";
+    let temporizadorEnvio: number | null = null;
+
+    const limpiarTemporizador = () => {
+      if (temporizadorEnvio !== null) {
+        window.clearTimeout(temporizadorEnvio);
+        temporizadorEnvio = null;
+      }
+    };
+
+    const programarEnvio = () => {
+      limpiarTemporizador();
+      temporizadorEnvio = window.setTimeout(() => {
+        temporizadorEnvio = null;
+        if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
+        const completo = acumulado.trim();
+        acumulado = "";
+        if (completo.length >= 3) {
+          enviarOrden(completo);
+        } else {
+          setTextoUsuario("");
+        }
+      }, PAUSA_ENVIO_VOZ_MS);
+    };
+
     void iniciarEscuchaVosk({
       filtrarRuido,
       nivelFiltroRuido,
       estaPausado: estaHablandoSistema,
       onParcial: (texto: string) => {
-        if (!cancelado && !ejecutandoRef.current && !estaHablandoSistema() && texto.trim()) {
-          setTextoUsuario(texto.trim());
-        }
+        if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
+        const p = texto.trim();
+        if (!p) return;
+        // El usuario sigue hablando: reinicia el tiempo de espera para no cortar la frase.
+        limpiarTemporizador();
+        const visible = acumulado ? `${acumulado} ${p}` : p;
+        setTextoUsuario(visible);
+        setDetalleFase("Escuchando…");
       },
       onFinal: (texto: string) => {
         if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
         const limpio = texto.trim();
-        if (limpio.length < 3) return;
-        enviarOrden(limpio);
+        if (limpio.length < 2) return;
+        acumulado = acumulado ? `${acumulado} ${limpio}` : limpio;
+        setTextoUsuario(acumulado);
+        setDetalleFase("Escuchando…");
+        programarEnvio();
       },
       onError: (msg: string) => {
         if (!cancelado) avisar(msg);
@@ -425,6 +505,8 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelado = true;
+      limpiarTemporizador();
+      acumulado = "";
       sesionVoskRef.current?.detener();
       sesionVoskRef.current = null;
     };
@@ -448,12 +530,15 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     let intervalo: number | undefined;
     if (esAppEscritorio()) {
       intervalo = window.setInterval(() => {
-        void leerAtajosGlobalesWindows().then((eventosHk) => {
+        void leerEventosPulsoWindows().then((eventosHk) => {
           if (eventosHk.includes("alternar_pulso")) {
             alternarPulso();
           }
+          if (eventosHk.includes("parar_loto") && ejecutandoRef.current) {
+            void pararEjecucion();
+          }
         });
-      }, 220);
+      }, 140);
     }
 
     return () => {
@@ -472,6 +557,10 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
 
   const limpiarEventos = useCallback(() => setEventos([]), []);
   const limpiarError = useCallback(() => setUltimoError(null), []);
+  const limpiarConversacion = useCallback(() => {
+    setConversacion([]);
+    avisar("Contexto de conversación reiniciado.");
+  }, [avisar]);
 
   return (
     <PulsoContext.Provider
@@ -484,6 +573,8 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
         textoUsuario,
         ejecutando,
         eventos,
+        conversacion,
+        limpiarConversacion,
         confirmacion,
         ultimoError,
         limpiarError,

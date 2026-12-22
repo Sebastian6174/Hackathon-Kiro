@@ -1,7 +1,7 @@
 // Pantalla «Pulso · MCP»:
 // - Pestaña 1 (Pulso): activación limpia de lectura de pantalla + lectura de voz + atajo global de tecla + modelo vigente.
 // - Pestaña 2 (Servidores MCP): conexión de servidores locales (stdio) y remotos (HTTP) + prueba en vivo.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   descubrirHerramientasMcp,
   descubrirModelosAgente,
@@ -97,6 +97,8 @@ export function Agente() {
     detalleFase,
     textoUsuario,
     ejecutando,
+    conversacion,
+    limpiarConversacion,
     confirmacion,
     ultimoError,
     limpiarError,
@@ -114,6 +116,11 @@ export function Agente() {
   const [servidores, setServidores] = useState<ServidorMcpApi[]>([]);
   const [cargandoMcp, setCargandoMcp] = useState(false);
   const [ordenManual, setOrdenManual] = useState("");
+  const finContextoRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    finContextoRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [conversacion.length, ejecutando]);
 
   // Estado formulario nuevo servidor MCP
   const [mcpNombre, setMcpNombre] = useState("");
@@ -429,6 +436,54 @@ export function Agente() {
                 Enviar
               </Boton>
             </form>
+
+            {/* ---------- Ventana compacta de contexto conversacional ---------- */}
+            <div className={estilos.ventanaContexto}>
+              <div className={estilos.contextoCabecera}>
+                <span className="rotulo">
+                  Contexto de conversación · {Math.ceil(conversacion.length / 2)}/6 tareas
+                </span>
+                {conversacion.length > 0 ? (
+                  <button
+                    type="button"
+                    className={estilos.botonRefrescar}
+                    onClick={limpiarConversacion}
+                    title="Olvidar tareas anteriores y empezar un tema nuevo"
+                  >
+                    Nuevo contexto
+                  </button>
+                ) : null}
+              </div>
+              {conversacion.length === 0 ? (
+                <p className={estilos.contextoVacio}>
+                  Loto recuerda tus últimas 6 tareas aquí para que puedas pedir cambios seguidos (ej.: «ahora agrégale otro botón» o «cámbiale el color»).
+                </p>
+              ) : (
+                <div className={estilos.contextoLista}>
+                  {conversacion.map((t) => (
+                    <div
+                      key={t.id}
+                      className={[
+                        estilos.burbuja,
+                        t.rol === "user" ? estilos.burbujaUsuario : estilos.burbujaLoto,
+                      ].join(" ")}
+                    >
+                      <span className={estilos.burbujaMeta}>
+                        {t.rol === "user" ? "Tú" : "Loto"} · {t.hora}
+                      </span>
+                      <p className={estilos.burbujaTexto}>{t.texto}</p>
+                    </div>
+                  ))}
+                  {ejecutando ? (
+                    <div className={[estilos.burbuja, estilos.burbujaLoto, estilos.burbujaPensando].join(" ")}>
+                      <span className={estilos.burbujaMeta}>Loto</span>
+                      <p className={estilos.burbujaTexto}>{detalleFase || "Pensando…"}</p>
+                    </div>
+                  ) : null}
+                  <div ref={finContextoRef} />
+                </div>
+              )}
+            </div>
           </section>
 
           {/* ---------- Error del modelo visible en pantalla ---------- */}
@@ -602,6 +657,21 @@ export function Agente() {
                   etiqueta="Usar herramientas MCP"
                 />
                 <span>Usar herramientas MCP</span>
+              </label>
+              <label className={estilos.pasosControl}>
+                <span>Máx. pasos</span>
+                <select
+                  className={estilos.selectPasos}
+                  value={config.maxPasos}
+                  onChange={(e) => actualizarConfig({ maxPasos: Math.max(1, Math.min(30, Number(e.target.value) || 8)) })}
+                  aria-label="Número máximo de pasos por tarea"
+                >
+                  {[4, 6, 8, 12, 16, 20, 30].map((n) => (
+                    <option key={n} value={n}>
+                      {n === 8 ? "8 (recomendado)" : `${n} pasos`}
+                    </option>
+                  ))}
+                </select>
               </label>
             </div>
           </section>

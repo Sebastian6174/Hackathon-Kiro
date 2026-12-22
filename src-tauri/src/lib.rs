@@ -1475,6 +1475,7 @@ mod hotkeys_windows {
         fn UnregisterHotKey(hwnd: isize, id: i32) -> i32;
         fn GetMessageW(lp_msg: *mut Msg, hwnd: isize, w_msg_filter_min: u32, w_msg_filter_max: u32) -> i32;
         fn PostThreadMessageW(id_thread: u32, msg: u32, wparam: usize, lparam: isize) -> i32;
+        fn GetAsyncKeyState(v_key: i32) -> i16;
     }
 
     #[link(name = "kernel32")]
@@ -1483,11 +1484,17 @@ mod hotkeys_windows {
     }
 
     static COLA: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
+    static COLA_PULSO: OnceLock<Mutex<VecDeque<String>>> = OnceLock::new();
     static CONFIG: OnceLock<Mutex<ConfigHotkeys>> = OnceLock::new();
     static HILO_ID: AtomicU32 = AtomicU32::new(0);
+    static ESC_ANTERIOR: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
     fn cola() -> &'static Mutex<VecDeque<String>> {
         COLA.get_or_init(|| Mutex::new(VecDeque::new()))
+    }
+
+    fn cola_pulso() -> &'static Mutex<VecDeque<String>> {
+        COLA_PULSO.get_or_init(|| Mutex::new(VecDeque::new()))
     }
 
     fn config() -> &'static Mutex<ConfigHotkeys> {
@@ -1578,18 +1585,26 @@ mod hotkeys_windows {
                 if msg.message == WM_APP_RECARGAR {
                     registrar_todos();
                 } else if msg.message == WM_HOTKEY {
-                    let accion = match msg.wparam {
-                        1 => Some("alternar_escucha"),
-                        2 => Some("alternar_voz"),
-                        3 => Some("alternar_camara"),
-                        4 => Some("alternar_pulso"),
-                        _ => None,
-                    };
-                    if let Some(a) = accion {
-                        if let Ok(mut guard) = cola().lock() {
-                            guard.push_back(a.to_string());
+                    if msg.wparam == 4 {
+                        if let Ok(mut guard) = cola_pulso().lock() {
+                            guard.push_back("alternar_pulso".to_string());
                             while guard.len() > 16 {
                                 guard.pop_front();
+                            }
+                        }
+                    } else {
+                        let accion = match msg.wparam {
+                            1 => Some("alternar_escucha"),
+                            2 => Some("alternar_voz"),
+                            3 => Some("alternar_camara"),
+                            _ => None,
+                        };
+                        if let Some(a) = accion {
+                            if let Ok(mut guard) = cola().lock() {
+                                guard.push_back(a.to_string());
+                                while guard.len() > 16 {
+                                    guard.pop_front();
+                                }
                             }
                         }
                     }
@@ -1635,6 +1650,21 @@ mod hotkeys_windows {
         } else {
             Vec::new()
         }
+    }
+
+    pub fn drenar_eventos_pulso() -> Vec<String> {
+        let mut salida: Vec<String> = if let Ok(mut guard) = cola_pulso().lock() {
+            guard.drain(..).collect()
+        } else {
+            Vec::new()
+        };
+        // Detección global no intrusiva de Esc (0x1B) desde cualquier app de Windows sin bloquear Esc en otras ventanas.
+        let esc_ahora = unsafe { (GetAsyncKeyState(0x1B) as u16 & 0x8000) != 0 };
+        let esc_antes = ESC_ANTERIOR.swap(esc_ahora, Ordering::SeqCst);
+        if esc_ahora && !esc_antes {
+            salida.push("parar_loto".to_string());
+        }
+        salida
     }
 }
 
@@ -1721,8 +1751,8 @@ public class LotoPillForm : Form {
         using (Graphics g = this.CreateGraphics()) {
             this.escala = Math.Max(1.0f, g.DpiX / 96.0f);
         }
-        int w = (int)Math.Round(346 * this.escala);
-        int h = (int)Math.Round(52 * this.escala);
+        int w = (int)Math.Round(496 * this.escala);
+        int h = (int)Math.Round(58 * this.escala);
         this.ClientSize = new Size(w, h);
         Rectangle area = Screen.PrimaryScreen.WorkingArea;
         this.Location = new Point(area.Left + (area.Width - w) / 2, area.Top + (int)Math.Round(12 * this.escala));
@@ -1781,6 +1811,22 @@ public class LotoPillForm : Form {
         this.Invalidate();
     }
 
+    private static string RecortarInicioConPuntos(Graphics g, Font f, string texto, float maxW) {
+        string completo = "\u00ab" + texto + "\u00bb";
+        if (g.MeasureString(completo, f).Width <= maxW) {
+            return completo;
+        }
+        int ini = 0;
+        while (ini < texto.Length - 1) {
+            ini++;
+            string cand = "\u00ab... " + texto.Substring(ini).TrimStart() + "\u00bb";
+            if (g.MeasureString(cand, f).Width <= maxW) {
+                return cand;
+            }
+        }
+        return "\u00ab... " + texto.Substring(Math.Max(0, texto.Length - 12)) + "\u00bb";
+    }
+
     protected override void OnPaint(PaintEventArgs e) {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
@@ -1834,27 +1880,28 @@ public class LotoPillForm : Form {
         sf.Trimming = StringTrimming.EllipsisCharacter;
         sf.FormatFlags = StringFormatFlags.NoWrap;
 
-        using (Font fTit = new Font("Segoe UI", 9.4f, FontStyle.Bold))
-        using (Font fDet = new Font("Segoe UI", 9.1f, FontStyle.Regular))
-        using (Font fUsr = new Font("Segoe UI", 8.2f, FontStyle.Regular))
+        using (Font fTit = new Font("Segoe UI", 9.6f, FontStyle.Bold))
+        using (Font fDet = new Font("Segoe UI", 9.3f, FontStyle.Regular))
+        using (Font fUsr = new Font("Segoe UI", 8.8f, FontStyle.Regular))
         using (SolidBrush bBlanco = new SolidBrush(Color.White))
         using (SolidBrush bAcento = new SolidBrush(acento))
         using (SolidBrush bSuave = new SolidBrush(Color.FromArgb(218, 226, 234)))
-        using (SolidBrush bSub = new SolidBrush(Color.FromArgb(165, 178, 192))) {
+        using (SolidBrush bSub = new SolidBrush(Color.FromArgb(198, 210, 224))) {
             string prefijo = "Loto · ";
             SizeF sz = g.MeasureString(prefijo, fTit);
             float ty1 = tieneUsuario ? (8.5f * this.escala) : ((h - sz.Height) / 2.0f);
             g.DrawString(prefijo, fTit, bBlanco, tx, ty1);
 
             float dx = tx + sz.Width - 3 * this.escala;
-            RectangleF rectDet = new RectangleF(dx, ty1, Math.Max(20, w - dx - 16 * this.escala), sz.Height + 2);
+            RectangleF rectDet = new RectangleF(dx, ty1, Math.Max(20, w - dx - 18 * this.escala), sz.Height + 2);
             Brush brushDet = (this.Estado == "procesando") ? bAcento : bSuave;
             g.DrawString(this.Detalle, fDet, brushDet, rectDet, sf);
 
             if (tieneUsuario) {
-                float ty2 = ty1 + sz.Height + 1.0f * this.escala;
-                RectangleF rectUsr = new RectangleF(tx, ty2, maxW, 18 * this.escala);
-                g.DrawString("\u00ab" + this.TextoUsuario + "\u00bb", fUsr, bSub, rectUsr, sf);
+                float ty2 = ty1 + sz.Height + 1.5f * this.escala;
+                string textoScroll = RecortarInicioConPuntos(g, fUsr, this.TextoUsuario, maxW);
+                RectangleF rectUsr = new RectangleF(tx, ty2, maxW, 20 * this.escala);
+                g.DrawString(textoScroll, fUsr, bSub, rectUsr, sf);
             }
         }
     }
@@ -1979,6 +2026,18 @@ fn leer_atajos_globales_windows() -> Result<Vec<String>, String> {
 }
 
 #[tauri::command]
+fn leer_eventos_pulso_windows() -> Result<Vec<String>, String> {
+    #[cfg(target_os = "windows")]
+    {
+        Ok(hotkeys_windows::drenar_eventos_pulso())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        Ok(Vec::new())
+    }
+}
+
+#[tauri::command]
 fn obtener_autoinicio_windows() -> Result<bool, String> {
     #[cfg(target_os = "windows")]
     {
@@ -2085,6 +2144,7 @@ pub fn run() {
             mostrar_texto_flotante_windows,
             confirmar_flotante_windows,
             leer_atajos_globales_windows,
+            leer_eventos_pulso_windows,
             configurar_atajos_globales_windows,
             configurar_atajo_pulso_windows,
             actualizar_pildora_pulso_windows,

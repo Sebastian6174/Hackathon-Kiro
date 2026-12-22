@@ -17,6 +17,10 @@ export interface OpcionVozSalida {
 }
 
 export const VOCES_SALIDA: readonly OpcionVozSalida[] = [
+  { id: "en-US-AvaMultilingualNeural", nombre: "Ava · Bilingüe ES + EN (Neural)", detalle: "Pronuncia español e inglés natural (Edge, Meet, Code) · gratis" },
+  { id: "en-US-AndrewMultilingualNeural", nombre: "Andrew · Bilingüe ES + EN (Neural)", detalle: "Voz masculina bilingüe español e inglés natural · gratis" },
+  { id: "en-US-EmmaMultilingualNeural", nombre: "Emma · Bilingüe ES + EN (Neural)", detalle: "Voz femenina cálida bilingüe español e inglés · gratis" },
+  { id: "en-US-BrianMultilingualNeural", nombre: "Brian · Bilingüe ES + EN (Neural)", detalle: "Voz masculina clara bilingüe español e inglés · gratis" },
   { id: "es-CO-SalomeNeural", nombre: "Salomé · Colombia (Neural)", detalle: "Voz femenina natural de Colombia · gratis" },
   { id: "es-CO-GonzaloNeural", nombre: "Gonzalo · Colombia (Neural)", detalle: "Voz masculina natural de Colombia · gratis" },
   { id: "es-MX-DaliaNeural", nombre: "Dalia · México (Neural)", detalle: "Voz femenina latinoamericana · gratis" },

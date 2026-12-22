@@ -323,6 +323,12 @@ export async function leerAtajosGlobalesWindows(): Promise<string[]> {
   return invoke<string[]>("leer_atajos_globales_windows").catch(() => []);
 }
 
+export async function leerEventosPulsoWindows(): Promise<string[]> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return [];
+  return invoke<string[]>("leer_eventos_pulso_windows").catch(() => []);
+}
+
 export async function configurarAtajosGlobalesWindows(hotkeys: {
   escucha: string;
   voz: string;

@@ -126,7 +126,7 @@ export function leerConfigAgente(): ConfigAgenteLocal {
           : false,
       confirmarConfigurada: p.confirmarConfigurada === true,
       hablarRespuesta: typeof p.hablarRespuesta === "boolean" ? p.hablarRespuesta : true,
-      maxPasos: typeof p.maxPasos === "number" ? Math.max(1, Math.min(15, p.maxPasos)) : 8,
+      maxPasos: typeof p.maxPasos === "number" ? Math.max(1, Math.min(30, p.maxPasos)) : 8,
     };
   } catch {
     return { ...CONFIG_AGENTE_DEFECTO, apiKeys: {} };

@@ -259,6 +259,82 @@ def mover_y_clic(x_norm: float, y_norm: float, boton: str = "izquierdo", doble: 
     return f"{tipo} ({btn}) en ({round(x_norm)}, {round(y_norm)}) → píxel ({px}, {py})."
 
 
+def arrastrar_mouse(
+    x1_norm: float,
+    y1_norm: float,
+    x2_norm: float,
+    y2_norm: float,
+    pasos: int = 16,
+) -> str:
+    if sys.platform != "win32":
+        raise RuntimeError("El arrastre de mouse solo está disponible en Windows.")
+    _asegurar_dpi_windows()
+    p1x, p1y = normalizada_a_pixeles(x1_norm, y1_norm)
+    p2x, p2y = normalizada_a_pixeles(x2_norm, y2_norm)
+    n = max(4, min(60, int(pasos)))
+
+    ctypes.windll.user32.SetCursorPos(p1x, p1y)
+    time.sleep(0.03)
+    _enviar_inputs([_INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=_MOUSEEVENTF_LEFTDOWN)))])
+    try:
+        for i in range(1, n + 1):
+            if tecla_escape_presionada():
+                break
+            t = i / n
+            ix = round(p1x + (p2x - p1x) * t)
+            iy = round(p1y + (p2y - p1y) * t)
+            ctypes.windll.user32.SetCursorPos(ix, iy)
+            time.sleep(0.008)
+    finally:
+        _enviar_inputs([_INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=_MOUSEEVENTF_LEFTUP)))])
+
+    return f"Arrastre de ({round(x1_norm)}, {round(y1_norm)}) a ({round(x2_norm)}, {round(y2_norm)})."
+
+
+def dibujar_trazos(trazos: list[list[list[float]]]) -> str:
+    """Dibuja múltiples trazos continuos con el lápiz/pincel activo en una sola operación (coordenadas 0..1000)."""
+    if sys.platform != "win32":
+        raise RuntimeError("El dibujo nativo solo está disponible en Windows.")
+    if not trazos:
+        raise ValueError("Debes indicar al menos un trazo con puntos [[x, y], ...].")
+    _asegurar_dpi_windows()
+
+    completados = 0
+    for trazo in trazos[:24]:
+        if tecla_escape_presionada():
+            break
+        puntos_validos: list[tuple[int, int]] = []
+        for pt in trazo[:120]:
+            if isinstance(pt, (list, tuple)) and len(pt) >= 2:
+                puntos_validos.append(normalizada_a_pixeles(float(pt[0]), float(pt[1])))
+        if not puntos_validos:
+            continue
+
+        x0, y0 = puntos_validos[0]
+        ctypes.windll.user32.SetCursorPos(x0, y0)
+        time.sleep(0.025)
+        _enviar_inputs([_INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=_MOUSEEVENTF_LEFTDOWN)))])
+        try:
+            if len(puntos_validos) == 1:
+                time.sleep(0.03)
+            else:
+                for (ax, ay), (bx, by) in zip(puntos_validos, puntos_validos[1:]):
+                    if tecla_escape_presionada():
+                        break
+                    dist = max(abs(bx - ax), abs(by - ay))
+                    sub = max(2, min(18, dist // 12))
+                    for k in range(1, sub + 1):
+                        t = k / sub
+                        ctypes.windll.user32.SetCursorPos(round(ax + (bx - ax) * t), round(ay + (by - ay) * t))
+                        time.sleep(0.005)
+        finally:
+            _enviar_inputs([_INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=_MOUSEEVENTF_LEFTUP)))])
+        time.sleep(0.025)
+        completados += 1
+
+    return f"Se dibujaron {completados} trazo(s) continuos en el lienzo."
+
+
 def desplazar_rueda(direccion: str = "abajo", pasos: int = 4) -> str:
     if sys.platform != "win32":
         raise RuntimeError("El desplazamiento nativo solo está disponible en Windows.")
@@ -362,15 +438,39 @@ def ejecutar_comando_powershell(comando: str) -> str:
     if not limpio:
         raise ValueError("El comando está vacío.")
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    res = subprocess.run(
+    proc = subprocess.Popen(
         ["powershell", "-NoProfile", "-NonInteractive", "-Command", limpio],
-        capture_output=True,
-        timeout=20,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         creationflags=creationflags,
-        check=False,
     )
-    salida = res.stdout.decode("utf-8", errors="ignore").strip()
-    err = res.stderr.decode("utf-8", errors="ignore").strip()
-    if res.returncode != 0:
-        return f"Código {res.returncode}: {(err or salida)[:1500]}"
+    try:
+        out_b, err_b = proc.communicate(timeout=18)
+    except subprocess.TimeoutExpired:
+        if sys.platform == "win32":
+            try:
+                subprocess.run(
+                    ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=5,
+                    creationflags=creationflags,
+                    check=False,
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            proc.kill()
+        except OSError:
+            pass
+        return (
+            "El comando superó 18 s y fue detenido (puede estar esperando entrada por teclado o una ventana abierta). "
+            "Para mostrarlo en una terminal interactiva usa `abrir_terminal_con_comando`."
+        )
+    salida = out_b.decode("utf-8", errors="ignore").strip()
+    err = err_b.decode("utf-8", errors="ignore").strip()
+    if proc.returncode != 0:
+        return f"Código {proc.returncode}: {(err or salida)[:1500]}"
     return (salida or "Comando ejecutado correctamente.")[:1500]

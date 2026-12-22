@@ -43,6 +43,10 @@ class PeticionVozNatural(BaseModel):
 
 
 VOCES_DISPONIBLES: tuple[InfoVoz, ...] = (
+    InfoVoz(id="en-US-AvaMultilingualNeural", nombre="Ava · Bilingüe ES + EN (Neural)", pais="ES/EN", genero="Mujer", motor="edge-tts"),
+    InfoVoz(id="en-US-AndrewMultilingualNeural", nombre="Andrew · Bilingüe ES + EN (Neural)", pais="ES/EN", genero="Hombre", motor="edge-tts"),
+    InfoVoz(id="en-US-EmmaMultilingualNeural", nombre="Emma · Bilingüe ES + EN (Neural)", pais="ES/EN", genero="Mujer", motor="edge-tts"),
+    InfoVoz(id="en-US-BrianMultilingualNeural", nombre="Brian · Bilingüe ES + EN (Neural)", pais="ES/EN", genero="Hombre", motor="edge-tts"),
     InfoVoz(id="es-CO-SalomeNeural", nombre="Salomé · Colombia (Neural)", pais="CO", genero="Mujer", motor="edge-tts"),
     InfoVoz(id="es-CO-GonzaloNeural", nombre="Gonzalo · Colombia (Neural)", pais="CO", genero="Hombre", motor="edge-tts"),
     InfoVoz(id="es-MX-DaliaNeural", nombre="Dalia · México (Neural)", pais="MX", genero="Mujer", motor="edge-tts"),

@@ -25,7 +25,9 @@ export function PulsoPildora({
   const texto =
     detalle.trim() ||
     (esProcesando ? "Pensando…" : esConfirmar ? "Confirmar acción" : "Escuchando voz…");
-  const dicho = textoUsuario.trim();
+  const dichoRaw = textoUsuario.trim();
+  const dicho =
+    dichoRaw.length > 56 ? `… ${dichoRaw.slice(-54).trimStart()}` : dichoRaw;
 
   return (
     <button

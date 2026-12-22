@@ -183,6 +183,71 @@
   border-color: var(--color-accent);
 }
 
+.ventanaContexto {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.contextoCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.contextoVacio {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--color-text-2);
+  line-height: 1.4;
+}
+.contextoLista {
+  max-height: 185px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+.burbuja {
+  max-width: 84%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.burbujaUsuario {
+  align-self: flex-end;
+  background: rgba(215, 255, 63, 0.12);
+  border: 1px solid rgba(215, 255, 63, 0.35);
+}
+.burbujaLoto {
+  align-self: flex-start;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.burbujaPensando {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+.burbujaMeta {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--color-text-2);
+}
+.burbujaTexto {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
 .actividadCabecera {
   display: flex;
   align-items: center;
@@ -341,6 +406,71 @@
   border-color: var(--color-accent);
 }
 
+.ventanaContexto {
+  padding: 12px 14px;
+  border-radius: 13px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.contextoCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.contextoVacio {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--color-text-2);
+  line-height: 1.4;
+}
+.contextoLista {
+  max-height: 185px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 4px;
+}
+.burbuja {
+  max-width: 84%;
+  padding: 8px 12px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.burbujaUsuario {
+  align-self: flex-end;
+  background: rgba(215, 255, 63, 0.12);
+  border: 1px solid rgba(215, 255, 63, 0.35);
+}
+.burbujaLoto {
+  align-self: flex-start;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.burbujaPensando {
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
+}
+.burbujaMeta {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--color-text-2);
+}
+.burbujaTexto {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.42;
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+
 .actividadCabecera {
   display: flex;
   align-items: center;
@@ -487,6 +617,28 @@
   font-size: 12px;
   color: var(--color-text-soft);
   cursor: pointer;
+}
+.pasosControl {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.selectPasos {
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.selectPasos:focus {
+  outline: none;
+  border-color: var(--color-accent);
 }
 
 .areaOrden {
