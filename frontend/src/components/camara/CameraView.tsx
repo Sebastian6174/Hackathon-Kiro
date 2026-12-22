@@ -4,6 +4,8 @@ import { motion } from "framer-motion";
 import { useEffect, useRef, type ReactNode, type RefObject } from "react";
 import type { Cuadro } from "../../api/types";
 import { useCamara } from "../../camera/CamaraContext";
+import { construirCssFilter } from "../../camera/filtrosCamara";
+import { useAppState } from "../../state/AppState";
 import { Boton } from "../ui/Boton";
 import { EsqueletoSvg } from "./EsqueletoSvg";
 import { PuntosOverlay } from "./PuntosOverlay";
@@ -37,6 +39,8 @@ function rotuloManos(manosDetectadas: 0 | 1 | 2 | undefined, cuadro: Cuadro | nu
 
 export function CameraView({ variante, rotuloExtra, children, cuadroRef, cuadro, manosDetectadas, videoRef, cargandoModelo }: CameraViewProps) {
   const { estado, stream, mensaje, usar, reintentar } = useCamara();
+  const { filtrosCamara } = useAppState();
+  const filtroVideo = construirCssFilter(filtrosCamara);
   const propio = useRef<HTMLVideoElement>(null);
   const video = videoRef ?? propio;
 
@@ -54,7 +58,17 @@ export function CameraView({ variante, rotuloExtra, children, cuadroRef, cuadro,
 
   return (
     <div className={estilos.camara}>
-      {activa ? <video ref={video} className={estilos.video} muted playsInline autoPlay aria-label="Vista de tu cámara" /> : null}
+      {activa ? (
+        <video
+          ref={video}
+          className={estilos.video}
+          style={filtroVideo !== "none" ? { filter: filtroVideo } : undefined}
+          muted
+          playsInline
+          autoPlay
+          aria-label="Vista de tu cámara"
+        />
+      ) : null}
       {activa ? <div className={estilos.velo} /> : <EsqueletoSvg variante={variante} />}
       {activa && (cuadroRef || cuadro) ? <PuntosOverlay cuadroRef={cuadroRef} cuadro={cuadro} videoRef={video} /> : null}
 

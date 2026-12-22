@@ -4,15 +4,23 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import type { Cuadro, Secuencia } from "../api/types";
 import { useCamara } from "./CamaraContext";
+import { obtenerFuenteFiltrada, type FiltrosCamara } from "./filtrosCamara";
 import { cargarDetector, type Detector } from "./holistic";
 import { crearSegmentador, tieneManos, type ModoSegmentacion, type MotivoDescarte, type Segmentador } from "./segmenter";
 
 export interface OpcionesCaptura {
   modo?: ModoSegmentacion;
+  /** Cuando es false, MediaPipe sigue dibujando los puntos pero el segmentador no acumula ni descarta señas. */
+  activo?: boolean;
+  /** Filtros de iluminación/contraste aplicados antes de pasar el cuadro a MediaPipe. */
+  filtros?: FiltrosCamara;
+  /** Límite opcional de FPS para MediaPipe (ej. 16 durante Cámara Virtual para no saturar GPU/CPU). */
+  maxFpsDeteccion?: number;
   pausaMs?: number;
   pausaQuietudMs?: number;
   maxDuracionMs?: number;
   maxCuadrosSalida?: number;
+  minCuadrosParaDescarte?: number;
 }
 
 export interface CapturaSenas {
@@ -37,6 +45,8 @@ export interface CapturaSenas {
   terminar: () => void;
   /** Cierra de inmediato el segmento en curso para reconocer sin esperar pausa. */
   reconocerAhora: () => void;
+  /** Limpia cualquier segmento parcial abierto sin emitir señal ni descarte. */
+  reiniciar: () => void;
   /** Registra un receptor de segmentos válidos. Devuelve la función para quitarlo. */
   onSegmento: (cb: (secuencia: Secuencia) => void) => () => void;
   /** Registra un receptor de segmentos descartados por cortos. Devuelve la función para quitarlo. */
@@ -61,11 +71,20 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
   const receptores = useRef(new Set<(s: Secuencia) => void>());
   const descartes = useRef(new Set<(m: MotivoDescarte) => void>());
   const modoInicial = useRef(modo);
+  const activoSegmentador = opciones.activo ?? true;
+  const activoSegmentadorRef = useRef(activoSegmentador);
+  activoSegmentadorRef.current = activoSegmentador;
+  const filtrosRef = useRef<FiltrosCamara | undefined>(opciones.filtros);
+  filtrosRef.current = opciones.filtros;
+  const maxFpsRef = useRef<number>(opciones.maxFpsDeteccion ?? 0);
+  maxFpsRef.current = opciones.maxFpsDeteccion ?? 0;
+  const canvasFiltroRef = useRef<HTMLCanvasElement | null>(null);
   const opcionesSeg = useRef({
     pausaMs: opciones.pausaMs,
     pausaQuietudMs: opciones.pausaQuietudMs,
     maxDuracionMs: opciones.maxDuracionMs,
     maxCuadrosSalida: opciones.maxCuadrosSalida,
+    minCuadrosParaDescarte: opciones.minCuadrosParaDescarte,
   });
 
   const activa = estado === "activa" && stream !== null;
@@ -79,6 +98,7 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
         pausaQuietudMs: opcionesSeg.current.pausaQuietudMs,
         maxDuracionMs: opcionesSeg.current.maxDuracionMs,
         maxCuadrosSalida: opcionesSeg.current.maxCuadrosSalida,
+        minCuadrosParaDescarte: opcionesSeg.current.minCuadrosParaDescarte,
       },
       (secuencia) => {
         receptores.current.forEach((cb) => cb(secuencia));
@@ -119,19 +139,34 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     if (!activa || !detector || !video) return;
     let vivo = true;
     let tiempoVisto = -1;
+    let ultimaDeteccionMs = 0;
     let rafId = 0;
     let vfcId = 0;
 
     const paso = () => {
       if (!vivo) return;
-      if (video.readyState >= 2 && video.videoWidth > 0 && video.currentTime !== tiempoVisto) {
+      const ahora = performance.now();
+      const intervaloMin = maxFpsRef.current > 0 ? 1000 / maxFpsRef.current : 0;
+      if (
+        video.readyState >= 2 &&
+        video.videoWidth > 0 &&
+        video.currentTime !== tiempoVisto &&
+        (intervaloMin === 0 || ahora - ultimaDeteccionMs >= intervaloMin)
+      ) {
         tiempoVisto = video.currentTime;
+        ultimaDeteccionMs = ahora;
         try {
-          const cuadro = detector.detectar(video, performance.now());
-          segmentador.current?.procesar(cuadro);
+          if (!canvasFiltroRef.current && typeof document !== "undefined") {
+            canvasFiltroRef.current = document.createElement("canvas");
+          }
+          const fuente = obtenerFuenteFiltrada(video, canvasFiltroRef.current, filtrosRef.current);
+          const cuadro = detector.detectar(fuente, ahora);
+          if (activoSegmentadorRef.current) {
+            segmentador.current?.procesar(cuadro);
+          }
           cuadroRef.current = cuadro;
           setManosDetectadas(contarManos(cuadro));
-          setGrabando(segmentador.current?.grabando ?? false);
+          setGrabando(activoSegmentadorRef.current && (segmentador.current?.grabando ?? false));
         } catch {
           vivo = false;
           setError("La detección de manos se detuvo. Recarga la página para intentar de nuevo.");
@@ -153,13 +188,17 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     };
   }, [activa, detector]);
 
-  // Si la cámara se apaga, cualquier segmento a medias se abandona.
+  // Si la cámara se apaga o se pausa la captura, cualquier segmento a medias se limpia sin emitir falsos errores.
   useEffect(() => {
-    if (activa) return;
-    cuadroRef.current = null;
-    setManosDetectadas(0);
-    segmentador.current?.reiniciar();
-  }, [activa]);
+    if (!activa) {
+      cuadroRef.current = null;
+      setManosDetectadas(0);
+    }
+    if (!activa || !activoSegmentador) {
+      segmentador.current?.reiniciar();
+      setGrabando(false);
+    }
+  }, [activa, activoSegmentador]);
 
   const cambiarModo = useCallback((nuevo: ModoSegmentacion) => {
     segmentador.current?.cambiarModo(nuevo);
@@ -180,6 +219,11 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
   const reconocerAhora = useCallback(() => {
     segmentador.current?.forzarCierre();
     setGrabando(segmentador.current?.grabando ?? false);
+  }, []);
+
+  const reiniciar = useCallback(() => {
+    segmentador.current?.reiniciar();
+    setGrabando(false);
   }, []);
 
   const onSegmento = useCallback((cb: (secuencia: Secuencia) => void) => {
@@ -211,6 +255,7 @@ export function useSignCapture(opciones: OpcionesCaptura = {}): CapturaSenas {
     iniciar,
     terminar,
     reconocerAhora,
+    reiniciar,
     onSegmento,
     onDescarte,
   };

@@ -183,6 +183,32 @@ export async function sintetizarVoz(peticion: PeticionVoz): Promise<Blob> {
   return respuesta.blob();
 }
 
+/** Síntesis WAV 100 % offline desde Windows SAPI5 para enrutar audio real a un micrófono virtual (VB-CABLE). */
+export async function sintetizarVozLocal(peticion: PeticionVoz): Promise<Blob> {
+  if (MODO_DEMO) throw new ErrorApi("voz_local_no_disponible", "La voz local no está disponible en modo demo.", 503);
+  const respuesta = await pedir("/voz/local", { metodo: "POST", cuerpo: peticion, tiempoMaximoMs: TIEMPO_MAXIMO_MS });
+  return respuesta.blob();
+}
+
+/** Síntesis con voces neurales gratuitas (edge-tts: Salomé/Gonzalo CO, Dalia/Jorge MX, Elena AR, Elvira ES) o respaldo offline. */
+export async function sintetizarVozNatural(peticion: {
+  texto: string;
+  voz?: string;
+  velocidad?: string;
+}): Promise<Blob> {
+  if (MODO_DEMO) throw new ErrorApi("voz_no_disponible", "La voz natural no está disponible en modo demo.", 503);
+  const respuesta = await pedir("/voz/natural", {
+    metodo: "POST",
+    cuerpo: {
+      texto: peticion.texto,
+      voz: peticion.voz ?? "es-CO-SalomeNeural",
+      velocidad: peticion.velocidad ?? "+0%",
+    },
+    tiempoMaximoMs: TIEMPO_MAXIMO_MS,
+  });
+  return respuesta.blob();
+}
+
 // ───────────── Playground (gestos y acciones) ─────────────
 export async function listarGestos(usuarioId: string): Promise<Gesto[]> {
   return pedirJson<Gesto[]>("/gestos", { usuarioId });
@@ -255,4 +281,22 @@ export async function ejecutarPeticionApi(peticion: PeticionApiRequest): Promise
     },
     tiempoMaximoMs: TIEMPO_LARGO_MS,
   });
+}
+
+// ───────────── Cámara virtual con subtítulos en vivo (pyvirtualcam) ─────────────
+export interface EstadoCamaraVirtualApi {
+  disponible: boolean;
+  pyvirtualcam_instalado: boolean;
+  driver_detectado: string | null;
+  activa: boolean;
+  dispositivo: string;
+  ancho: number;
+  alto: number;
+  fps: number;
+  cuadros_enviados: number;
+  mensaje: string;
+}
+
+export async function obtenerEstadoCamaraVirtual(): Promise<EstadoCamaraVirtualApi> {
+  return pedirJson<EstadoCamaraVirtualApi>("/camara-virtual/estado");
 }

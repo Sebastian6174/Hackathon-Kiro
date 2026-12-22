@@ -64,7 +64,7 @@ def test_tiempo_agotado_usa_respaldo_sin_cachear(
     peticiones = _simular(monkeypatch, agota)
     for _ in range(2):
         r = cliente.post("/frase", json={"glosas": ["YO", "DOLOR"]})
-        assert r.json() == {"frase": "yo dolor", "origen": "respaldo"}
+        assert r.json() == {"frase": "Tengo dolor.", "origen": "respaldo"}
     assert len(peticiones) == 2  # el respaldo no se guarda en caché
 
 
@@ -88,10 +88,21 @@ def test_sin_clave_usa_respaldo_sin_red(monkeypatch: pytest.MonkeyPatch) -> None
     obtener_config.cache_clear()
     peticiones = _simular(monkeypatch, _ok("No debería llamarse."))
     assert frase_llm.formar_frase(["YO", "FIEBRE"]).model_dump() == {
-        "frase": "yo fiebre",
+        "frase": "Tengo fiebre.",
         "origen": "respaldo",
     }
     assert peticiones == []
+
+
+def test_respaldo_offline_forma_frases_naturales_sin_guiones_bajos(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENROUTER_API_KEY", "")
+    obtener_config.cache_clear()
+    assert frase_llm.formar_frase(["HOLA", "COMO_ESTAS"]).frase == "Hola, ¿cómo estás?"
+    assert frase_llm.formar_frase(["YO", "DOLOR", "CABEZA"]).frase == "Me duele la cabeza."
+    assert frase_llm.formar_frase(["BUENOS_DIAS", "YO", "BIEN", "GRACIAS"]).frase == "Buenos días, estoy bien, gracias."
+    assert "_" not in frase_llm.formar_frase(["HOLA", "COMO_ESTAS"]).frase
 
 
 def test_peticion_usa_url_modelo_y_parametros(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,7 +144,7 @@ def test_la_clave_no_aparece_en_la_respuesta_de_error_ni_de_respaldo(
     with caplog.at_level("DEBUG"):
         r = cliente.post("/frase", json={"glosas": ["YO", "DOLOR"]})
     assert r.status_code == 200
-    assert r.json() == {"frase": "yo dolor", "origen": "respaldo"}
+    assert r.json() == {"frase": "Tengo dolor.", "origen": "respaldo"}
     assert "clave-de-prueba" not in r.text
     assert "clave-de-prueba" not in caplog.text
     assert peticiones[0].headers["Authorization"] == "Bearer clave-de-prueba"

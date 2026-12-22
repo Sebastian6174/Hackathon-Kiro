@@ -69,6 +69,7 @@ export function Atajos() {
     alternarFiltrarRuido,
     nivelFiltroRuido,
     setNivelFiltroRuido,
+    filtrosCamara,
     nivelMicro,
     parcialVoz,
     ultimaVoz,
@@ -342,13 +343,16 @@ export function Atajos() {
     }
   };
 
-  // Modo escucha por cámara: aplica la seguridad configurada en cada atajo.
+  // Modo escucha por cámara: aplica la seguridad configurada en cada atajo y los filtros de iluminación.
   const captura = useSignCapture({
     modo: "pausa",
-    pausaMs: 350,
-    pausaQuietudMs: 420,
-    maxDuracionMs: 3200,
+    activo: modoEscucha,
+    filtros: filtrosCamara,
+    pausaMs: 450,
+    pausaQuietudMs: 900,
+    maxDuracionMs: 3600,
     maxCuadrosSalida: 48,
+    minCuadrosParaDescarte: 5,
   });
   const { onSegmento } = captura;
   const ajustes = useRef({

@@ -1,18 +1,76 @@
 // Persona 1 · Frontend · spec frontend-app
 // Tareas 6 y 15. Lectura en voz alta: primero el audio de POST /voz (Polly) y, si el backend responde 503,
 // no responde o el navegador no deja reproducirlo, la voz del navegador (es-CO) con speechSynthesis.
-import { ErrorApi, sintetizarVoz } from "../api/client";
+import { ErrorApi, sintetizarVoz, sintetizarVozLocal, sintetizarVozNatural } from "../api/client";
 
 /** Máximo de caracteres que acepta POST /voz según el contrato. */
 export const MAX_TEXTO_VOZ = 300;
-const PAUSA_SERVIDOR_MS = 60_000;
+const PAUSA_SERVIDOR_MS = 15 * 60_000;
+const MAX_CACHE_AUDIO = 64;
 
-export type OrigenVoz = "servidor" | "navegador" | "ninguna";
+export type OrigenVoz = "servidor" | "videollamada" | "navegador" | "ninguna";
+
+export interface OpcionVozSalida {
+  id: string;
+  nombre: string;
+  detalle: string;
+}
+
+export const VOCES_SALIDA: readonly OpcionVozSalida[] = [
+  { id: "es-CO-SalomeNeural", nombre: "Salomé · Colombia (Neural)", detalle: "Voz femenina natural de Colombia · gratis" },
+  { id: "es-CO-GonzaloNeural", nombre: "Gonzalo · Colombia (Neural)", detalle: "Voz masculina natural de Colombia · gratis" },
+  { id: "es-MX-DaliaNeural", nombre: "Dalia · México (Neural)", detalle: "Voz femenina latinoamericana · gratis" },
+  { id: "es-MX-JorgeNeural", nombre: "Jorge · México (Neural)", detalle: "Voz masculina latinoamericana · gratis" },
+  { id: "es-AR-ElenaNeural", nombre: "Elena · Argentina (Neural)", detalle: "Voz femenina natural de Argentina · gratis" },
+  { id: "es-ES-ElviraNeural", nombre: "Elvira · España (Neural)", detalle: "Voz femenina natural de España · gratis" },
+  { id: "local-sapi", nombre: "Windows Offline (Sin internet)", detalle: "Voz local SAPI5 · 100 % sin conexión" },
+];
+
+export type VelocidadVoz = "-15%" | "-10%" | "+0%" | "+10%" | "+20%";
+
+export interface ConfigVozSalida {
+  voz: string;
+  velocidad: VelocidadVoz;
+}
+
+export interface ConfigSalidaVideollamada {
+  activa: boolean;
+  dispositivoId: string;
+  escucharEnParlantes: boolean;
+}
+
+type AudioConSink = HTMLAudioElement & {
+  setSinkId?: (sinkId: string) => Promise<void>;
+};
 
 let ticket = 0;
 let audioActual: HTMLAudioElement | null = null;
+let audioMonitorActual: HTMLAudioElement | null = null;
 let urlActual: string | null = null;
 let servidorNoDisponibleHasta = 0;
+const cacheAudioCliente = new Map<string, Blob>();
+const enVueloAudio = new Map<string, Promise<Blob | null>>();
+let configVoz: ConfigVozSalida = {
+  voz: "es-CO-SalomeNeural",
+  velocidad: "+0%",
+};
+let configVideollamada: ConfigSalidaVideollamada = {
+  activa: false,
+  dispositivoId: "",
+  escucharEnParlantes: true,
+};
+
+export function configurarVozSalida(cfg: ConfigVozSalida): void {
+  configVoz = { ...cfg };
+}
+
+export function configurarSalidaVideollamada(cfg: ConfigSalidaVideollamada): void {
+  configVideollamada = { ...cfg };
+}
+
+export function obtenerSalidaVideollamada(): ConfigSalidaVideollamada {
+  return { ...configVideollamada };
+}
 let hablandoActivo = false;
 let silencioPostHablaHasta = 0;
 let temporizadorSeguridadHabla: ReturnType<typeof setTimeout> | null = null;
@@ -77,6 +135,10 @@ export function reiniciarVozServidor(): void {
   servidorNoDisponibleHasta = 0;
   hablandoActivo = false;
   silencioPostHablaHasta = 0;
+  cacheAudioCliente.clear();
+  enVueloAudio.clear();
+  configVoz = { voz: "es-CO-SalomeNeural", velocidad: "+0%" };
+  configVideollamada = { activa: false, dispositivoId: "", escucharEnParlantes: true };
   if (temporizadorSeguridadHabla !== null) {
     globalThis.clearTimeout(temporizadorSeguridadHabla);
     temporizadorSeguridadHabla = null;
@@ -93,6 +155,12 @@ function liberarAudio(): void {
     audioActual.onerror = null;
     audioActual.pause();
     audioActual = null;
+  }
+  if (audioMonitorActual) {
+    audioMonitorActual.onended = null;
+    audioMonitorActual.onerror = null;
+    audioMonitorActual.pause();
+    audioMonitorActual = null;
   }
   if (urlActual) {
     URL.revokeObjectURL(urlActual);
@@ -121,12 +189,29 @@ function hablarConNavegador(texto: string, alTerminar?: () => void): boolean {
   return true;
 }
 
-async function reproducir(blob: Blob, duracionEstimadaMs: number, alTerminar?: () => void): Promise<void> {
+async function reproducir(
+  blob: Blob,
+  duracionEstimadaMs: number,
+  alTerminar?: () => void,
+  opciones?: { sinkId?: string; escucharEnParlantes?: boolean },
+): Promise<void> {
   liberarAudio();
   const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
+  const audio = new Audio(url) as AudioConSink;
   urlActual = url;
   audioActual = audio;
+
+  const sink = opciones?.sinkId?.trim() ?? "";
+  if (sink && typeof audio.setSinkId === "function") {
+    await audio.setSinkId(sink);
+  }
+
+  let monitor: HTMLAudioElement | null = null;
+  if (sink && sink !== "default" && opciones?.escucharEnParlantes) {
+    monitor = new Audio(url);
+    audioMonitorActual = monitor;
+  }
+
   let finalizado = false;
   const concluir = () => {
     if (finalizado) return;
@@ -139,11 +224,113 @@ async function reproducir(blob: Blob, duracionEstimadaMs: number, alTerminar?: (
   audio.onerror = concluir;
   iniciarProteccionEco(duracionEstimadaMs);
   await audio.play();
+  if (monitor) {
+    void monitor.play().catch(() => undefined);
+  }
+}
+
+function claveCacheVoz(texto: string): string {
+  return `${configVoz.voz}|${configVoz.velocidad}|${texto}`;
+}
+
+function guardarEnCacheAudio(clave: string, blob: Blob): void {
+  if (cacheAudioCliente.has(clave)) cacheAudioCliente.delete(clave);
+  cacheAudioCliente.set(clave, blob);
+  if (cacheAudioCliente.size > MAX_CACHE_AUDIO) {
+    const primera = cacheAudioCliente.keys().next().value;
+    if (primera !== undefined) cacheAudioCliente.delete(primera);
+  }
+}
+
+async function obtenerBlobAudio(texto: string, forzarLocalSiFalla: boolean): Promise<Blob | null> {
+  if (texto.length > MAX_TEXTO_VOZ) return null;
+  const clave = claveCacheVoz(texto);
+  const enCache = cacheAudioCliente.get(clave);
+  if (enCache) return enCache;
+
+  const existente = enVueloAudio.get(clave);
+  if (existente) return existente;
+
+  const tarea = (async (): Promise<Blob | null> => {
+    // 1) Intenta Polly (/voz) solo si no está pausado por falta de credenciales y no se pidió modo offline puro.
+    if (configVoz.voz !== "local-sapi" && Date.now() >= servidorNoDisponibleHasta) {
+      try {
+        const blob = await sintetizarVoz({ texto });
+        guardarEnCacheAudio(clave, blob);
+        return blob;
+      } catch (e) {
+        if (e instanceof ErrorApi && e.codigo === "voz_no_disponible") {
+          servidorNoDisponibleHasta = Date.now() + PAUSA_SERVIDOR_MS;
+        }
+      }
+    }
+
+    // 2) Voces neurales gratuitas (edge-tts: Salomé/Gonzalo CO, etc.) con respaldo automático a Windows SAPI5 offline.
+    try {
+      const blob = await sintetizarVozNatural({
+        texto,
+        voz: configVoz.voz,
+        velocidad: configVoz.velocidad,
+      });
+      guardarEnCacheAudio(clave, blob);
+      return blob;
+    } catch {
+      // Si /voz/natural falló, intenta /voz/local en modo videollamada.
+    }
+
+    if (forzarLocalSiFalla) {
+      try {
+        const blob = await sintetizarVozLocal({ texto });
+        guardarEnCacheAudio(clave, blob);
+        return blob;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  })();
+
+  enVueloAudio.set(clave, tarea);
+  try {
+    return await tarea;
+  } finally {
+    enVueloAudio.delete(clave);
+  }
+}
+
+/** Pre-descarga el audio en segundo plano apenas aparece la frase para que suene al instante (0 ms de espera). */
+export function precargarVoz(texto: string): void {
+  const limpio = texto.trim();
+  if (!limpio || limpio.length > MAX_TEXTO_VOZ) return;
+  const clave = claveCacheVoz(limpio);
+  if (cacheAudioCliente.has(clave) || enVueloAudio.has(clave)) return;
+  void obtenerBlobAudio(limpio, true).catch(() => undefined);
+}
+
+/** Prueba la voz neural elegida reproduciendo una frase natural en los parlantes (o en el micrófono virtual si está activo). */
+export async function probarVozSalida(
+  voz: string,
+  velocidad: VelocidadVoz,
+  texto = "Hola, ¿cómo estás? Así suena tu voz seleccionada en Señas Vivas.",
+): Promise<void> {
+  const blob = await sintetizarVozNatural({ texto, voz, velocidad });
+  const usarSink = configVideollamada.activa && configVideollamada.dispositivoId.trim() !== "";
+  await reproducir(
+    blob,
+    Math.max(5000, texto.length * 110),
+    undefined,
+    usarSink
+      ? {
+          sinkId: configVideollamada.dispositivoId,
+          escucharEnParlantes: true,
+        }
+      : undefined,
+  );
 }
 
 /**
- * Lee el texto en voz alta. El texto siempre debe seguir visible en pantalla: nada llega solo por audio.
- * Devuelve quién habló. `alTerminar` se llama una sola vez cuando termina, falla o no hay voz disponible.
+ * Lee el texto en voz alta. Si «Modo videollamada» está activo con una salida virtual (ej. VB-CABLE),
+ * sintetiza audio real (Polly o Windows SAPI offline) y lo envía por setSinkId directo a Meet/Teams/Zoom.
  */
 export async function hablar(texto: string, alTerminar?: () => void): Promise<OrigenVoz> {
   const limpio = texto.trim();
@@ -152,26 +339,50 @@ export async function hablar(texto: string, alTerminar?: () => void): Promise<Or
     return "ninguna";
   }
   const mio = ++ticket;
-  const intentarServidor = limpio.length <= MAX_TEXTO_VOZ && Date.now() >= servidorNoDisponibleHasta;
-  if (intentarServidor) {
+  const usarVideollamada = configVideollamada.activa && configVideollamada.dispositivoId.trim() !== "";
+  const blob = await obtenerBlobAudio(limpio, usarVideollamada);
+  if (mio !== ticket) return "ninguna";
+
+  if (blob) {
     try {
-      const audio = await sintetizarVoz({ texto: limpio });
-      if (mio !== ticket) return "ninguna"; // alguien detuvo o pidió otra lectura mientras llegaba el audio
-      await reproducir(audio, Math.max(5000, limpio.length * 110), alTerminar);
-      return "servidor";
-    } catch (e) {
+      await reproducir(
+        blob,
+        Math.max(5000, limpio.length * 110),
+        alTerminar,
+        usarVideollamada
+          ? {
+              sinkId: configVideollamada.dispositivoId,
+              escucharEnParlantes: configVideollamada.escucharEnParlantes,
+            }
+          : undefined,
+      );
+      return usarVideollamada ? "videollamada" : "servidor";
+    } catch {
       if (mio !== ticket) return "ninguna";
-      if (e instanceof ErrorApi && e.codigo === "voz_no_disponible") {
-        servidorNoDisponibleHasta = Date.now() + PAUSA_SERVIDOR_MS;
-      }
       liberarAudio();
       finalizarProteccionEco();
-      // 503 (voz_no_disponible), sin conexión o autoplay bloqueado: se usa la voz del navegador.
     }
   }
+
   if (hablarConNavegador(limpio, alTerminar)) return "navegador";
   alTerminar?.();
   return "ninguna";
+}
+
+/** Envía una frase de prueba directamente al dispositivo de salida elegido (ej. CABLE Input). */
+export async function probarSalidaVideollamada(
+  dispositivoId: string,
+  escucharEnParlantes: boolean,
+  texto = "Hola, esta es una prueba del micrófono virtual de Señas Vivas.",
+): Promise<void> {
+  const blob = await obtenerBlobAudio(texto, true);
+  if (!blob) {
+    throw new Error("No se pudo generar el audio local. Revisa que el servidor esté encendido.");
+  }
+  await reproducir(blob, Math.max(5000, texto.length * 110), undefined, {
+    sinkId: dispositivoId,
+    escucharEnParlantes,
+  });
 }
 
 export function detenerVoz(): void {

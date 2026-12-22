@@ -1,6 +1,12 @@
 // Tarea 15 · spec frontend-app · /voz primero y speechSynthesis como respaldo.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { detenerVoz, estaHablandoSistema, hablar, reiniciarVozServidor } from "./speak";
+import {
+  configurarSalidaVideollamada,
+  detenerVoz,
+  estaHablandoSistema,
+  hablar,
+  reiniciarVozServidor,
+} from "./speak";
 
 class Utterance {
   lang = "";
@@ -73,5 +79,43 @@ describe("hablar", () => {
     detenerVoz();
     // Mantiene la ventana anti-eco posterior tras terminar de hablar.
     expect(estaHablandoSistema()).toBe(true);
+  });
+
+  it("enruta el audio offline (/voz/local) hacia setSinkId cuando Modo videollamada está activo", async () => {
+    const sinks: string[] = [];
+    class AudioFalso {
+      onended: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      async setSinkId(id: string) {
+        sinks.push(id);
+      }
+      async play() {
+        return undefined;
+      }
+      pause() {
+        return undefined;
+      }
+    }
+    vi.stubGlobal("Audio", AudioFalso);
+    vi.stubGlobal("URL", {
+      createObjectURL: () => "blob:prueba",
+      revokeObjectURL: () => undefined,
+    });
+    vi.stubGlobal("fetch", async (url: string) => {
+      llamadas.push(String(url));
+      if (String(url).endsWith("/voz")) return respuestaError(503);
+      return new Response(new Blob(["RIFFtest"], { type: "audio/wav" }), { status: 200 });
+    });
+
+    configurarSalidaVideollamada({
+      activa: true,
+      dispositivoId: "cable-input-123",
+      escucharEnParlantes: false,
+    });
+
+    const origen = await hablar("Hola a todos en la reunión");
+    expect(origen).toBe("videollamada");
+    expect(llamadas.some((u) => u.endsWith("/voz/natural"))).toBe(true);
+    expect(sinks).toEqual(["cable-input-123"]);
   });
 });

@@ -2,6 +2,7 @@
 # Tareas 5 a 11. Endpoints de LSC según contracts/openapi.yaml. Solo traduce HTTP ↔ funciones de dominio.
 from __future__ import annotations
 
+import asyncio
 from typing import Annotated
 from uuid import UUID
 
@@ -24,6 +25,7 @@ from backend.core.schemas import (
 )
 from backend.lsc import (
     api_http,
+    camara_virtual,
     deletrear,
     ensenar,
     frase_llm,
@@ -32,6 +34,7 @@ from backend.lsc import (
     repositorio,
     stt_vosk,
     voz,
+    voz_local,
 )
 
 router = APIRouter(tags=["lsc"])
@@ -60,6 +63,22 @@ def post_frase(peticion: PeticionFrase) -> Frase:
 @router.post("/voz", response_class=Response, responses={200: {"content": {"audio/mpeg": {}}}})
 def post_voz(peticion: PeticionVoz) -> Response:
     return Response(content=voz.sintetizar(peticion.texto), media_type="audio/mpeg")
+
+
+@router.post("/voz/local", response_class=Response, responses={200: {"content": {"audio/wav": {}}}})
+def post_voz_local(peticion: PeticionVoz) -> Response:
+    return Response(content=voz_local.sintetizar_local(peticion.texto), media_type="audio/wav")
+
+
+@router.get("/voz/voces", response_model=list[voz_local.InfoVoz])
+def get_voces_disponibles() -> list[voz_local.InfoVoz]:
+    return voz_local.listar_voces()
+
+
+@router.post("/voz/natural", response_class=Response)
+async def post_voz_natural(peticion: voz_local.PeticionVozNatural) -> Response:
+    audio, tipo = await voz_local.sintetizar_natural_async(peticion.texto, peticion.voz, peticion.velocidad)
+    return Response(content=audio, media_type=tipo)
 
 
 @router.post("/senas", response_model=SenaCreada, status_code=status.HTTP_201_CREATED)
@@ -108,6 +127,54 @@ def get_referencia(id: UUID) -> Secuencia:
 @router.post("/api/peticion", response_model=api_http.RespuestaApi)
 def post_api_peticion(peticion: api_http.PeticionApi) -> api_http.RespuestaApi:
     return api_http.ejecutar_peticion_api(peticion)
+
+
+@router.get("/camara-virtual/estado", response_model=camara_virtual.EstadoCamaraVirtual)
+def get_estado_camara_virtual() -> camara_virtual.EstadoCamaraVirtual:
+    return camara_virtual.obtener_estado()
+
+
+@router.websocket("/camara-virtual/stream")
+async def ws_camara_virtual(
+    websocket: WebSocket,
+    ancho: int = camara_virtual.ANCHO_DEFECTO,
+    alto: int = camara_virtual.ALTO_DEFECTO,
+    fps: int = camara_virtual.FPS_DEFECTO,
+) -> None:
+    """Recibe cuadros JPEG compuestos (webcam + subtítulos en vivo) y los publica en la cámara virtual de Windows."""
+    await websocket.accept()
+    sesion = camara_virtual.SesionCamaraVirtual(ancho=ancho, alto=alto, fps=fps)
+    try:
+        dispositivo = await asyncio.to_thread(sesion.abrir)
+    except Exception as exc:  # noqa: BLE001
+        await websocket.send_json({"tipo": "error", "mensaje": str(exc)})
+        await websocket.close()
+        return
+
+    await websocket.send_json(
+        {
+            "tipo": "listo",
+            "dispositivo": dispositivo,
+            "ancho": sesion.ancho,
+            "alto": sesion.alto,
+            "fps": sesion.fps,
+        }
+    )
+    try:
+        while True:
+            mensaje = await websocket.receive()
+            if mensaje.get("type") == "websocket.disconnect":
+                break
+            datos = mensaje.get("bytes")
+            if datos:
+                # No bloquea el receptor: siempre entrega el cuadro más reciente y descarta atrasados.
+                sesion.encolar_jpeg(datos)
+    except WebSocketDisconnect:
+        pass
+    except Exception:  # noqa: BLE001
+        pass
+    finally:
+        await asyncio.to_thread(sesion.cerrar)
 
 
 @router.websocket("/voz/escuchar")

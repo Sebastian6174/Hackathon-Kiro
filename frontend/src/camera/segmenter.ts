@@ -20,6 +20,8 @@ const PUNTOS_CONTROL_MANO = [0, 4, 8, 12, 16, 20] as const;
 export interface OpcionesSegmentador {
   modo: ModoSegmentacion;
   minCuadrosConManos?: number;
+  /** Mínimo de cuadros con manos para notificar `alDescartar("corto")`; por debajo se ignora como parpadeo accidental. */
+  minCuadrosParaDescarte?: number;
   pausaMs?: number;
   /** Si se define, también cierra la seña cuando las manos permanecen quietas este tiempo dentro del cuadro. */
   pausaQuietudMs?: number;
@@ -93,6 +95,7 @@ export function crearSegmentador(
   alDescartar?: (motivo: MotivoDescarte) => void,
 ): Segmentador {
   const minManos = opciones.minCuadrosConManos ?? MIN_CUADROS_CON_MANOS;
+  const minParaDescarte = opciones.minCuadrosParaDescarte ?? 1;
   const pausaMs = opciones.pausaMs ?? PAUSA_MS;
   const pausaQuietudMs = opciones.pausaQuietudMs;
   const umbralQuietud = opciones.umbralQuietud ?? UMBRAL_QUIETUD_DEFECTO;
@@ -126,8 +129,9 @@ export function crearSegmentador(
       while (fin > 0 && !tieneManos(finales[fin - 1] as Cuadro)) fin -= 1;
       finales = finales.slice(0, fin);
     }
-    if (contarCuadrosConManos(finales) < minManos) {
-      alDescartar?.("corto");
+    const manosValidas = contarCuadrosConManos(finales);
+    if (manosValidas < minManos) {
+      if (manosValidas >= minParaDescarte) alDescartar?.("corto");
       return;
     }
     if (maxCuadrosSalida && finales.length > maxCuadrosSalida) {

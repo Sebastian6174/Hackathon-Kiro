@@ -25,7 +25,7 @@ interface PuntoMediaPipe {
 }
 
 export interface Detector {
-  detectar: (video: HTMLVideoElement, t_ms: number) => Cuadro;
+  detectar: (fuente: HTMLVideoElement | HTMLCanvasElement, t_ms: number) => Cuadro;
   cerrar: () => void;
   /** Modelo en uso, para mostrarlo en diagnóstico. */
   nombre: "holistic" | "mano+pose";
@@ -164,8 +164,8 @@ export function cargarDetector(): Promise<Detector> {
   return promesa;
 }
 
-/** Detecta pose y manos del fotograma actual del video. */
-export async function detectar(video: HTMLVideoElement, t_ms: number): Promise<Cuadro> {
+/** Detecta pose y manos del fotograma actual del video o canvas filtrado. */
+export async function detectar(fuente: HTMLVideoElement | HTMLCanvasElement, t_ms: number): Promise<Cuadro> {
   const detector = await cargarDetector();
-  return detector.detectar(video, t_ms);
+  return detector.detectar(fuente, t_ms);
 }

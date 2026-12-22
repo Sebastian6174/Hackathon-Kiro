@@ -34,8 +34,8 @@ type Uso = "palabra" | "gesto" | "voz";
 
 export function RegistrarSena() {
   const navegar = useNavigate();
-  const { avisar } = useAppState();
-  const captura = useSignCapture({ modo: "boton" });
+  const { avisar, filtrosCamara } = useAppState();
+  const captura = useSignCapture({ modo: "boton", filtros: filtrosCamara });
   const { onSegmento, onDescarte, grabando } = captura;
   const [uso, setUso] = useState<Uso>("palabra");
   const [glosa, setGlosa] = useState("");

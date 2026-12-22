@@ -150,3 +150,186 @@
   border-color: var(--color-accent);
   color: var(--color-on-accent);
 }
+
+/* ---------- Micrófono virtual (Google Meet / Teams / Zoom) ---------- */
+.virtualCuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.virtualFilaSelect {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.virtualSelectCol {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.virtualEtiqueta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+}
+.virtualSelect {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.virtualSelect:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+.virtualEstadoOk {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-accent-soft);
+  border: 1px solid rgba(215, 255, 63, 0.35);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text);
+}
+.virtualEstadoOk svg {
+  color: var(--color-accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.virtualGuia {
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-text-2);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.virtualGuia strong {
+  color: var(--color-text);
+}
+.virtualEnlace {
+  color: var(--color-accent);
+  text-decoration: underline;
+  font-weight: 600;
+}
+.virtualPasos {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.virtualPasos code {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+}
+.virtualOpciones {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.virtualOpcion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.virtualAcciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.avisoVirtual {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-3);
+}
+
+/* ---------- Filtros de cámara e iluminación ---------- */
+.presetsGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.presetTarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 60ms ease, background-color 60ms ease;
+}
+.presetTarjeta:hover {
+  border-color: var(--color-line-strong);
+  background: var(--color-surface-2);
+}
+.presetTarjetaActiva {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+}
+.presetNombre {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.presetDesc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--color-text-3);
+}
+.slidersCamara {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.sliderFila {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sliderCabecera {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--color-text-soft);
+}
+.sliderValor {
+  font-weight: 700;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+.sliderInput {
+  width: 100%;
+  accent-color: var(--color-accent);
+  cursor: pointer;
+}

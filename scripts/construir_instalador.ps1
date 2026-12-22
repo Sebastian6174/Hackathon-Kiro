@@ -32,7 +32,13 @@ python -m PyInstaller `
     --add-data "$(Join-Path $raiz 'ml\modelos\vosk-model-small-es-0.42');ml\modelos\vosk-model-small-es-0.42" `
     --add-data "$(Join-Path $raiz 'backend\lsc\prompts\glosas_a_frase.md');backend\lsc\prompts" `
     --collect-binaries "vosk" `
+    --collect-binaries "pyvirtualcam" `
     --hidden-import "vosk" `
+    --hidden-import "edge_tts" `
+    --hidden-import "pyvirtualcam" `
+    --hidden-import "PIL.Image" `
+    --hidden-import "win32com.client" `
+    --hidden-import "pythoncom" `
     --hidden-import "backend.main" `
     --hidden-import "backend.playground.router" `
     --hidden-import "ml.modelo" `
@@ -79,10 +85,11 @@ python -m PyInstaller `
     --exclude-module "pytest" `
     --exclude-module "mypy" `
     --exclude-module "ruff" `
+    --exclude-module "django" `
+    --exclude-module "lxml" `
     --exclude-module "cv2" `
     --exclude-module "torchvision" `
     --exclude-module "torchaudio" `
-    --exclude-module "PIL" `
     backend\sidecar_entry.py
 
 if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del sidecar Python." }

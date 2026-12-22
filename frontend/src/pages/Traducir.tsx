@@ -1,18 +1,21 @@
 // Tareas 6 y 15 · spec frontend-app · pantalla "1 · Traducir": cámara real, reconocimiento de señas con el backend,
 // frase en español (LLM) y lectura en voz alta. Sin datos de ejemplo: si el backend no responde se muestra el error.
 import { AnimatePresence, motion } from "framer-motion";
-import { Fragment, useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { ErrorApi, formarFrase, reconocer } from "../api/client";
 import type { ResultadoReconocer, Secuencia } from "../api/types";
+import { construirCssFilter, esFiltroCamaraActivo, PRESETS_CAMARA } from "../camera/filtrosCamara";
 import { useSignCapture } from "../camera/useSignCapture";
 import { CameraView } from "../components/camara/CameraView";
+import { Icon } from "../components/icons/Icon";
 import { PageHeader } from "../components/layout/PageHeader";
 import { BarraValor } from "../components/ui/BarraValor";
 import { Boton } from "../components/ui/Boton";
+import { iniciarCamaraVirtual, type SesionCamaraVirtualWeb } from "../lib/camaraVirtual";
 import { agregarGlosa, esFalloDeConexion, mejorCandidato, mensajeDeError } from "../lib/senas";
 import { formatearDecimal } from "../lib/texto";
-import { detenerVoz, hablar } from "../speech/speak";
+import { detenerVoz, hablar, precargarVoz } from "../speech/speak";
 import { useAppState } from "../state/AppState";
 import estilos from "./Traducir.module.css";
 
@@ -25,17 +28,39 @@ interface Fallo {
 const MENSAJE_CORTA = "La seña fue muy corta, repítela.";
 
 export function Traducir() {
-  const { historial, agregarHistorial, avisar } = useAppState();
+  const navegar = useNavigate();
+  const {
+    historial,
+    agregarHistorial,
+    avisar,
+    modoVideollamada,
+    setModoVideollamada,
+    salidaVideollamadaId,
+    salidaVideollamadaNombre,
+    autoHablarVideollamada,
+    camaraVirtualActiva,
+    setCamaraVirtualActiva,
+    camaraVirtualSubtitulos,
+    camaraVirtualPuntos,
+    camaraVirtualCalidad,
+    filtrosCamara,
+    aplicarPresetCamara,
+  } = useAppState();
+  const [capturando, setCapturando] = useState(false);
   const captura = useSignCapture({
     modo: "pausa",
-    pausaMs: 350,
-    pausaQuietudMs: 420,
-    maxDuracionMs: 3200,
+    activo: capturando,
+    filtros: filtrosCamara,
+    // Durante Cámara Virtual limita MediaPipe a 16 FPS para dejar la GPU libre para Google Meet a 30 FPS.
+    maxFpsDeteccion: camaraVirtualActiva ? 16 : 0,
+    pausaMs: 550,
+    pausaQuietudMs: 1100,
+    maxDuracionMs: 4500,
     maxCuadrosSalida: 48,
+    minCuadrosParaDescarte: 5,
   });
   const { onSegmento, onDescarte } = captura;
 
-  const [capturando, setCapturando] = useState(false);
   const [glosas, setGlosas] = useState<string[]>([]);
   const [ultimo, setUltimo] = useState<ResultadoReconocer | null>(null);
   const [reconociendo, setReconociendo] = useState(false);
@@ -44,11 +69,120 @@ export function Traducir() {
   const [leyendo, setLeyendo] = useState(false);
   const [copiado, setCopiado] = useState(false);
   const [fallo, setFallo] = useState<Fallo | null>(null);
+  const [dispositivoCamVirtual, setDispositivoCamVirtual] = useState<string>("");
 
   const capturandoRef = useRef(false);
+  const ignorarDescarteHastaRef = useRef(0);
   const glosasRef = useRef<string[]>([]);
   const cola = useRef<Promise<void>>(Promise.resolve());
   const montado = useRef(true);
+  const ultimaAutoHabladaRef = useRef("");
+  const ultimaHistorialRef = useRef("");
+  const sesionCamVirtualRef = useRef<SesionCamaraVirtualWeb | null>(null);
+  const datosSubtitulosRef = useRef({
+    frase,
+    glosas,
+    mostrarPuntos: camaraVirtualPuntos,
+    mostrarSubtitulos: camaraVirtualSubtitulos,
+    filtroCss: construirCssFilter(filtrosCamara),
+  });
+  datosSubtitulosRef.current = {
+    frase,
+    glosas,
+    mostrarPuntos: camaraVirtualPuntos,
+    mostrarSubtitulos: camaraVirtualSubtitulos,
+    filtroCss: construirCssFilter(filtrosCamara),
+  };
+
+  // Transmite el video de la webcam + subtítulos LSC en vivo hacia la Cámara Virtual (OBS Virtual Camera).
+  useEffect(() => {
+    if (!camaraVirtualActiva) {
+      sesionCamVirtualRef.current?.detener();
+      sesionCamVirtualRef.current = null;
+      setDispositivoCamVirtual("");
+      return;
+    }
+
+    const sesion = iniciarCamaraVirtual({
+      videoEl: () => captura.videoRef.current,
+      cuadroEl: () => captura.cuadroRef.current,
+      obtenerDatos: () => datosSubtitulosRef.current,
+      calidad: camaraVirtualCalidad,
+      onListo: ({ dispositivo }) => {
+        if (!montado.current) return;
+        setDispositivoCamVirtual(dispositivo);
+        avisar(`Cámara virtual activa en «${dispositivo}».`);
+      },
+      onError: (mensaje) => {
+        if (!montado.current) return;
+        setDispositivoCamVirtual("");
+        setCamaraVirtualActiva(false);
+        avisar(mensaje);
+      },
+      onCerrar: () => {
+        if (montado.current) setDispositivoCamVirtual("");
+      },
+    });
+    sesionCamVirtualRef.current = sesion;
+
+    return () => {
+      sesion.detener();
+      if (sesionCamVirtualRef.current === sesion) {
+        sesionCamVirtualRef.current = null;
+      }
+    };
+  }, [camaraVirtualActiva, camaraVirtualCalidad, captura.videoRef, captura.cuadroRef, avisar, setCamaraVirtualActiva]);
+
+  const fijarGlosas = useCallback((siguientes: string[]) => {
+    glosasRef.current = siguientes;
+    setGlosas(siguientes);
+  }, []);
+
+  const registrarEnHistorialUnaVez = useCallback(
+    (texto: string) => {
+      const limpio = texto.trim();
+      if (!limpio || limpio === ultimaHistorialRef.current) return;
+      ultimaHistorialRef.current = limpio;
+      agregarHistorial(limpio);
+    },
+    [agregarHistorial],
+  );
+
+  // Precarga el audio en paralelo apenas cambia la frase (así al reproducir suena en 0 ms).
+  useEffect(() => {
+    const limpia = frase.trim();
+    if (!limpia) return;
+    precargarVoz(limpia);
+  }, [frase]);
+
+  // En modo videollamada con lectura automática, espera brevemente por si encadenas otra seña,
+  // reproduce el audio ya precargado, guarda en «Antes» y limpia las glosas actuales.
+  useEffect(() => {
+    const limpia = frase.trim();
+    if (!modoVideollamada || !autoHablarVideollamada || !limpia) return;
+    if (captura.grabando || reconociendo || formando) return;
+    if (limpia === ultimaAutoHabladaRef.current) return;
+    const temporizador = window.setTimeout(() => {
+      if (!montado.current) return;
+      ultimaAutoHabladaRef.current = limpia;
+      registrarEnHistorialUnaVez(limpia);
+      fijarGlosas([]);
+      setLeyendo(true);
+      void hablar(limpia, () => {
+        if (montado.current) setLeyendo(false);
+      });
+    }, 550);
+    return () => window.clearTimeout(temporizador);
+  }, [
+    frase,
+    modoVideollamada,
+    autoHablarVideollamada,
+    captura.grabando,
+    reconociendo,
+    formando,
+    registrarEnHistorialUnaVez,
+    fijarGlosas,
+  ]);
 
   useEffect(() => {
     montado.current = true;
@@ -57,11 +191,6 @@ export function Traducir() {
       detenerVoz();
     };
   }, []);
-
-  const fijarGlosas = (siguientes: string[]) => {
-    glosasRef.current = siguientes;
-    setGlosas(siguientes);
-  };
 
   // ---------------------------------------------------------------- frase
   const formar = async (guardarEnHistorial = true): Promise<void> => {
@@ -98,6 +227,7 @@ export function Traducir() {
       setFallo(null);
       const mejor = mejorCandidato(r.estado, r.candidatos);
       if (mejor) {
+        ultimaAutoHabladaRef.current = "";
         const siguientes = agregarGlosa(glosasRef.current, mejor.glosa);
         fijarGlosas(siguientes);
         // Actualiza la traducción en vivo de inmediato sin esperar a detener la captura.
@@ -134,7 +264,9 @@ export function Traducir() {
       cola.current = cola.current.then(() => accionesRef.current.reconocerSecuencia(secuencia));
     });
     const quitarDescarte = onDescarte(() => {
-      if (capturandoRef.current) setFallo({ mensaje: MENSAJE_CORTA });
+      // Ignora los primeros 800 ms tras pulsar grabar (cuando el usuario suelta el mouse para levantar las manos).
+      if (!capturandoRef.current || performance.now() < ignorarDescarteHastaRef.current) return;
+      setFallo({ mensaje: MENSAJE_CORTA });
     });
     return () => {
       quitarSegmento();
@@ -144,11 +276,17 @@ export function Traducir() {
 
   const alternarCaptura = () => {
     if (capturando) {
+      // Si el usuario acababa de hacer una seña y pulsó detener antes de los 550 ms, la cerramos y reconocemos primero.
+      if (captura.grabando) {
+        captura.reconocerAhora();
+      }
       capturandoRef.current = false;
       setCapturando(false);
       // Espera a que terminen los reconocimientos en curso y forma la frase con lo capturado.
       cola.current = cola.current.then(() => (montado.current ? accionesRef.current.formar() : undefined));
     } else {
+      captura.reiniciar();
+      ignorarDescarteHastaRef.current = performance.now() + 800;
       capturandoRef.current = true;
       setCapturando(true);
       setFallo(null);
@@ -166,9 +304,14 @@ export function Traducir() {
 
   // ---------------------------------------------------------------- voz y copia
   const leerEnVozAlta = () => {
-    if (!frase.trim()) return;
+    const limpia = frase.trim();
+    if (!limpia) return;
+    ultimaAutoHabladaRef.current = limpia;
+    registrarEnHistorialUnaVez(limpia);
+    // Una vez reproducida, limpiamos las glosas en curso para que la siguiente seña arranque una frase nueva.
+    fijarGlosas([]);
     setLeyendo(true);
-    void hablar(frase, () => {
+    void hablar(limpia, () => {
       if (montado.current) setLeyendo(false);
     });
   };
@@ -207,9 +350,87 @@ export function Traducir() {
         titulo="Traducir"
         acciones={
           <div className={estilos.ajustesRapidos}>
+            <button
+              type="button"
+              className={[
+                estilos.pilVideollamada,
+                modoVideollamada ? estilos.pilVideollamadaActiva : "",
+              ].join(" ")}
+              onClick={() => {
+                if (modoVideollamada) {
+                  setModoVideollamada(false);
+                  avisar("Modo videollamada pausado.");
+                } else if (salidaVideollamadaId) {
+                  setModoVideollamada(true);
+                  avisar(`Enviando voz a «${salidaVideollamadaNombre || "micrófono virtual"}».`);
+                } else {
+                  navegar("/ajustes#videollamada");
+                }
+              }}
+              title={
+                modoVideollamada
+                  ? `Enviando voz a ${salidaVideollamadaNombre || "micrófono virtual"} (clic para pausar)`
+                  : "Enviar la voz traducida hacia Google Meet / Teams / Zoom"
+              }
+            >
+              <Icon nombre="volumen" tamano={14} />
+              <span>
+                {modoVideollamada
+                  ? `Videollamada · ${(salidaVideollamadaNombre || "Mic virtual").slice(0, 22)}`
+                  : "Modo videollamada"}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={[
+                estilos.pilVideollamada,
+                camaraVirtualActiva ? estilos.pilVideollamadaActiva : "",
+              ].join(" ")}
+              onClick={() => {
+                if (camaraVirtualActiva) {
+                  setCamaraVirtualActiva(false);
+                  avisar("Cámara virtual detenida.");
+                } else {
+                  setCamaraVirtualActiva(true);
+                }
+              }}
+              title={
+                camaraVirtualActiva
+                  ? `Transmitiendo video con subtítulos hacia ${dispositivoCamVirtual || "Cámara virtual"} (clic para detener)`
+                  : "Enviar tu cámara con subtítulos en vivo a Google Meet / Teams / Zoom"
+              }
+            >
+              <Icon nombre="ventana" tamano={14} />
+              <span>
+                {camaraVirtualActiva
+                  ? `Cámara virtual · ${dispositivoCamVirtual ? "EN VIVO" : "conectando…"}`
+                  : "Cámara virtual"}
+              </span>
+            </button>
+            <button
+              type="button"
+              className={[
+                estilos.pilVideollamada,
+                esFiltroCamaraActivo(filtrosCamara) ? estilos.pilVideollamadaActiva : "",
+              ].join(" ")}
+              onClick={() => {
+                const idxActual = PRESETS_CAMARA.findIndex((p) => p.id === filtrosCamara.preset);
+                const siguiente = PRESETS_CAMARA[(idxActual + 1) % PRESETS_CAMARA.length]!;
+                aplicarPresetCamara(siguiente.id);
+                avisar(`Filtro de cámara: ${siguiente.nombre}`);
+              }}
+              title="Cambiar preset de iluminación para mejorar el seguimiento de manos"
+            >
+              <span>
+                Luz: {PRESETS_CAMARA.find((p) => p.id === filtrosCamara.preset)?.nombre ?? "Personalizado"}
+              </span>
+            </button>
+            <Link to="/ajustes#videollamada" className={estilos.enlaceConfigVirtual}>
+              Configurar
+            </Link>
             <span className={estilos.ajusteFijo}>
               <span className={estilos.ajusteNombre}>Fin de seña:</span>
-              <span className={estilos.ajusteValor}>pausa de 0,4 s o manos quietas</span>
+              <span className={estilos.ajusteValor}>bajar manos (0,5 s) o quietud (1 s)</span>
             </span>
           </div>
         }
@@ -269,7 +490,7 @@ export function Traducir() {
                         </span>
                       ) : null}
                       <motion.span className={estilos.glosa} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}>
-                        {g}
+                        {g.replace(/_/g, " ")}
                       </motion.span>
                     </Fragment>
                   ))}

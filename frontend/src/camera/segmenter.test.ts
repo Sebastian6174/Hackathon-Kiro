@@ -164,4 +164,12 @@ describe("camera/segmenter", () => {
     expect(segmentos).toHaveLength(1);
     expect(primero(segmentos).cuadros).toHaveLength(32);
   });
+
+  it("ignora parpadeos accidentales por debajo de minCuadrosParaDescarte sin disparar error", () => {
+    const { s, segmentos, descartes } = montar({ modo: "pausa", minCuadrosParaDescarte: 5 });
+    const t = alimentar(s, 0, 3, true); // parpadeo de 3 cuadros al mover la mano del mouse
+    alimentar(s, t, 25, false);
+    expect(segmentos).toHaveLength(0);
+    expect(descartes).toEqual([]);
+  });
 });
