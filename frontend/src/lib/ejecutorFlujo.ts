@@ -1,5 +1,13 @@
 // Motor real de ejecución de flujos visuales (apps, URLs, búsquedas, teclado, texto/voz, esperas, condiciones y repetidores).
-import { ejecutarPeticionApi, type PeticionApiRequest, type RespuestaApiHttp } from "../api/client";
+import {
+  ejecutarAgenteRest,
+  ejecutarHerramientaMcp,
+  ejecutarPeticionApi,
+  type PeticionApiRequest,
+  type RespuestaApiHttp,
+  type ResultadoMcpApi,
+} from "../api/client";
+import { leerConfigAgente } from "./agenteConfig";
 import { hablar } from "../speech/speak";
 import type { EstadoFlujo, NodoFlujo } from "../types";
 import {
@@ -22,6 +30,8 @@ export interface AdaptadorFlujo {
   enviarTeclas: (combinacion: string) => Promise<string>;
   ejecutarComando: (comando: string) => Promise<string>;
   peticionApi: (req: PeticionApiRequest) => Promise<RespuestaApiHttp>;
+  ejecutarMcp?: (servidorId: string, herramienta: string, args: Record<string, unknown>) => Promise<ResultadoMcpApi>;
+  ejecutarAgente?: (objetivo: string, modoSkydive: boolean) => Promise<string>;
   hablarTexto: (texto: string) => Promise<void>;
   notificar: (texto: string) => void;
   esperar: (ms: number) => Promise<void>;
@@ -65,6 +75,23 @@ export function crearAdaptadorReal(avisar: (texto: string) => void): AdaptadorFl
     enviarTeclas: (combinacion) => ejecutarAccionEscritorio({ tipo: "teclado", combinacion }),
     ejecutarComando: (comando) => ejecutarAccionEscritorio({ tipo: "comando", comando }),
     peticionApi: (req) => ejecutarPeticionApi(req),
+    ejecutarMcp: (servidorId, herramienta, args) => ejecutarHerramientaMcp(servidorId, herramienta, args),
+    ejecutarAgente: async (objetivo, modoSkydive) => {
+      const cfg = leerConfigAgente();
+      const res = await ejecutarAgenteRest({
+        objetivo,
+        proveedor: cfg.proveedor,
+        modelo: cfg.modelo,
+        api_key: cfg.apiKeys[cfg.proveedor] ?? "",
+        ollama_url: cfg.ollamaUrl,
+        modo_skydive: modoSkydive,
+        usar_mcp: cfg.usarMcp,
+        confirmar_acciones: false,
+        max_pasos: cfg.maxPasos,
+      });
+      if (!res.ok) throw new Error(res.respuesta || "El agente no pudo completar la orden.");
+      return res.respuesta;
+    },
     hablarTexto: async (texto) => {
       if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Voz", texto, 4200);
       await hablar(texto);
@@ -103,11 +130,14 @@ async function evaluarCondicion(nodo: NodoFlujo, adaptador: AdaptadorFlujo): Pro
 
 interface ContextoFlujo {
   ultimaRespuestaApi: string;
+  ultimaRespuestaMcp: string;
 }
 
 function interpolarVariables(texto: string, ctx: ContextoFlujo): string {
   if (!texto.includes("{{")) return texto;
-  return texto.replace(/\{\{\s*api\s*\}\}/gi, ctx.ultimaRespuestaApi);
+  return texto
+    .replace(/\{\{\s*api\s*\}\}/gi, ctx.ultimaRespuestaApi)
+    .replace(/\{\{\s*mcp\s*\}\}/gi, ctx.ultimaRespuestaMcp || ctx.ultimaRespuestaApi);
 }
 
 async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo, ctx: ContextoFlujo): Promise<string> {
@@ -189,6 +219,51 @@ async function ejecutarAccionDeNodo(nodo: NodoFlujo, adaptador: AdaptadorFlujo, 
       }
       return contenido ? `API (${res.estado}): ${contenido.slice(0, 120)}` : `API ${metodo} OK (${res.estado})`;
     }
+    case "herramienta-mcp": {
+      const servidorId = (cfg.mcpServidorId ?? "").trim();
+      const herramienta = (cfg.mcpHerramienta ?? "").trim();
+      if (!servidorId || !herramienta) {
+        throw new Error("El nodo «Herramienta MCP» necesita un servidor y una herramienta seleccionados.");
+      }
+      if (!adaptador.ejecutarMcp) {
+        throw new Error("La ejecución MCP no está disponible en este entorno.");
+      }
+      const crudo = interpolarVariables(cfg.mcpArgumentos ?? "{}", ctx).trim();
+      let args: Record<string, unknown> = {};
+      if (crudo) {
+        try {
+          const parsed = JSON.parse(crudo) as unknown;
+          if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
+            args = parsed as Record<string, unknown>;
+          }
+        } catch {
+          throw new Error("Los argumentos de «Herramienta MCP» deben ser un JSON válido.");
+        }
+      }
+      const res = await adaptador.ejecutarMcp(servidorId, herramienta, args);
+      const contenido = (res.texto || "").trim();
+      ctx.ultimaRespuestaMcp = contenido;
+      ctx.ultimaRespuestaApi = contenido;
+      if (!res.ok) throw new Error(`MCP ${herramienta}: ${contenido.slice(0, 140)}`);
+      if (cfg.mostrarRespuesta !== false) {
+        adaptador.notificar(contenido ? contenido.slice(0, 220) : `MCP ${herramienta} completado`);
+      }
+      return `MCP ${herramienta}: ${contenido.slice(0, 120)}`;
+    }
+    case "agente-ia": {
+      const objetivo = interpolarVariables(cfg.agenteObjetivo ?? "", ctx).trim();
+      if (!objetivo) throw new Error("El nodo «Agente Skydive» necesita una instrucción.");
+      if (!adaptador.ejecutarAgente) {
+        throw new Error("El Agente IA no está disponible en este entorno.");
+      }
+      const respuesta = await adaptador.ejecutarAgente(objetivo, cfg.agenteModoSkydive ?? true);
+      ctx.ultimaRespuestaApi = respuesta;
+      ctx.ultimaRespuestaMcp = respuesta;
+      if (cfg.mostrarRespuesta !== false) {
+        adaptador.notificar(respuesta.slice(0, 220));
+      }
+      return `Agente: ${respuesta.slice(0, 120)}`;
+    }
     case "esperar": {
       const seg = Math.max(0.1, Math.min(30, Number(cfg.segundos ?? 1)));
       await adaptador.esperar(Math.round(seg * 1000));
@@ -209,7 +284,7 @@ export async function ejecutarFlujo(
 
   const porId = new Map(flujo.nodos.map((n) => [n.id, n]));
   const mensajes: string[] = [];
-  const contexto: ContextoFlujo = { ultimaRespuestaApi: "" };
+  const contexto: ContextoFlujo = { ultimaRespuestaApi: "", ultimaRespuestaMcp: "" };
   let pasosEjecutados = 0;
 
   const correrDesde = async (nodoId: string, pila: Set<string>): Promise<void> => {

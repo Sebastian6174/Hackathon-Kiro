@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { asociarAccion, listarGestos } from "../api/client";
+import { asociarAccion, listarGestos, listarServidoresMcp, type ServidorMcpApi } from "../api/client";
 import type { Gesto } from "../api/types";
 import { usuarioActual } from "../api/usuario";
 import { Icon } from "../components/icons/Icon";
@@ -241,6 +241,26 @@ function configInicialPara(plantillaId: string): { titulo: string; config: Confi
           mostrarRespuesta: true,
         },
       };
+    case "herramienta-mcp":
+      return {
+        titulo: "Herramienta MCP",
+        config: {
+          mcpServidorId: "",
+          mcpServidorNombre: "",
+          mcpHerramienta: "",
+          mcpArgumentos: "{}",
+          mostrarRespuesta: true,
+        },
+      };
+    case "agente-ia":
+      return {
+        titulo: "Agente Skydive",
+        config: {
+          agenteObjetivo: "Mira mi pantalla y dime qué tengo abierto.",
+          agenteModoSkydive: true,
+          mostrarRespuesta: true,
+        },
+      };
     default:
       return { titulo: "Sin configurar", config: {} };
   }
@@ -290,7 +310,14 @@ export function EditorVisualFlujo() {
   const [busqueda, setBusqueda] = useState("");
   const [busquedaApp, setBusquedaApp] = useState("");
   const [appsWindows, setAppsWindows] = useState<AppInstalada[]>([]);
+  const [servidoresMcp, setServidoresMcp] = useState<ServidorMcpApi[]>([]);
   const [soltando, setSoltando] = useState(false);
+
+  useEffect(() => {
+    listarServidoresMcp()
+      .then((srvs) => setServidoresMcp(srvs))
+      .catch(() => undefined);
+  }, []);
   const [fantasma, setFantasma] = useState<Fantasma | null>(null);
   const [visible, setVisible] = useState({ ancho: 0, alto: 0 });
   const [activoId, setActivoId] = useState<string | null>(null);
@@ -1950,6 +1977,158 @@ export function EditorVisualFlujo() {
                   </div>
                   <p className={estilos.notaChica}>
                     Pasa la respuesta a los nodos siguientes escribiendo <code>{"{{api}}"}</code> en Hablar texto, Notificación o Escribir.
+                  </p>
+                </>
+              ) : null}
+
+              {/* ---------- Inspector: Herramienta MCP ---------- */}
+              {nodoSeleccionado.plantilla === "herramienta-mcp" ? (
+                <>
+                  <div className={estilos.bloqueCampo}>
+                    <label className="rotulo" htmlFor="inspector-mcp-servidor">
+                      Servidor MCP
+                    </label>
+                    <select
+                      id="inspector-mcp-servidor"
+                      className={estilos.selectCompacto}
+                      value={nodoSeleccionado.config?.mcpServidorId ?? ""}
+                      onChange={(e) => {
+                        const srv = servidoresMcp.find((s) => s.id === e.target.value);
+                        const primeraTool = srv?.herramientas[0]?.nombre ?? "";
+                        actualizarSeleccionado({
+                          titulo: primeraTool ? `MCP · ${primeraTool}` : srv ? `MCP · ${srv.nombre}` : "Herramienta MCP",
+                          config: {
+                            mcpServidorId: srv?.id ?? "",
+                            mcpServidorNombre: srv?.nombre ?? "",
+                            mcpHerramienta: primeraTool,
+                          },
+                        });
+                      }}
+                    >
+                      <option value="">Elegir servidor MCP…</option>
+                      {servidoresMcp.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nombre} ({s.herramientas.length} herramientas)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(() => {
+                    const srvSel = servidoresMcp.find((s) => s.id === nodoSeleccionado.config?.mcpServidorId);
+                    const tools = srvSel?.herramientas ?? [];
+                    return (
+                      <div className={estilos.bloqueCampo}>
+                        <label className="rotulo" htmlFor="inspector-mcp-tool">
+                          Herramienta
+                        </label>
+                        {tools.length > 0 ? (
+                          <select
+                            id="inspector-mcp-tool"
+                            className={estilos.selectCompacto}
+                            value={nodoSeleccionado.config?.mcpHerramienta ?? ""}
+                            onChange={(e) => {
+                              const tool = e.target.value;
+                              actualizarSeleccionado({
+                                titulo: tool ? `MCP · ${tool}` : "Herramienta MCP",
+                                config: { mcpHerramienta: tool },
+                              });
+                            }}
+                          >
+                            {tools.map((t) => (
+                              <option key={t.nombre} value={t.nombre}>
+                                {t.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <CampoLinea
+                            etiqueta="Nombre de herramienta"
+                            etiquetaOculta
+                            caja
+                            valor={nodoSeleccionado.config?.mcpHerramienta ?? ""}
+                            onChange={(v) =>
+                              actualizarSeleccionado({
+                                titulo: v.trim() ? `MCP · ${v.trim()}` : "Herramienta MCP",
+                                config: { mcpHerramienta: v },
+                              })
+                            }
+                            placeholder="Conecta un servidor en Loto · MCP"
+                          />
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  <div className={estilos.bloqueCampo}>
+                    <label className="rotulo" htmlFor="inspector-mcp-args">
+                      Argumentos JSON
+                    </label>
+                    <textarea
+                      id="inspector-mcp-args"
+                      className={estilos.areaUrl}
+                      rows={3}
+                      spellCheck={false}
+                      placeholder={'{"path": "C:\\\\Users"}'}
+                      value={nodoSeleccionado.config?.mcpArgumentos ?? "{}"}
+                      onChange={(e) => actualizarSeleccionado({ config: { mcpArgumentos: e.target.value } })}
+                    />
+                  </div>
+
+                  <div className={estilos.inspectorAjuste}>
+                    <span>Mostrar respuesta en pantalla</span>
+                    <Interruptor
+                      activo={nodoSeleccionado.config?.mostrarRespuesta ?? true}
+                      onChange={(v) => actualizarSeleccionado({ config: { mostrarRespuesta: v } })}
+                      etiqueta="Mostrar respuesta MCP en pantalla"
+                    />
+                  </div>
+                  <p className={estilos.notaChica}>
+                    Usa <code>{"{{mcp}}"}</code> o <code>{"{{api}}"}</code> en los nodos siguientes (Hablar texto, Notificación) para usar el resultado.
+                  </p>
+                </>
+              ) : null}
+
+              {/* ---------- Inspector: Loto ---------- */}
+              {nodoSeleccionado.plantilla === "agente-ia" ? (
+                <>
+                  <div className={estilos.bloqueCampo}>
+                    <label className="rotulo" htmlFor="inspector-agente-objetivo">
+                      Instrucción para Loto
+                    </label>
+                    <textarea
+                      id="inspector-agente-objetivo"
+                      className={estilos.areaUrl}
+                      rows={3}
+                      placeholder="Ej.: Mira mi pantalla y resume los puntos principales."
+                      value={nodoSeleccionado.config?.agenteObjetivo ?? ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        actualizarSeleccionado({
+                          titulo: val.trim().slice(0, 28) || "Loto",
+                          config: { agenteObjetivo: val },
+                        });
+                      }}
+                    />
+                  </div>
+                  <div className={estilos.inspectorAjuste}>
+                    <span>Lectura de pantalla y control visual</span>
+                    <Interruptor
+                      activo={nodoSeleccionado.config?.agenteModoSkydive ?? true}
+                      onChange={(v) => actualizarSeleccionado({ config: { agenteModoSkydive: v } })}
+                      etiqueta="Activar lectura de pantalla en este nodo"
+                    />
+                  </div>
+                  <div className={estilos.inspectorAjuste}>
+                    <span>Mostrar respuesta en pantalla</span>
+                    <Interruptor
+                      activo={nodoSeleccionado.config?.mostrarRespuesta ?? true}
+                      onChange={(v) => actualizarSeleccionado({ config: { mostrarRespuesta: v } })}
+                      etiqueta="Mostrar respuesta de Loto"
+                    />
+                  </div>
+                  <p className={estilos.notaChica}>
+                    Usa el modelo elegido en <strong>Loto</strong> (Gemini, Claude, OpenAI, OpenRouter u Ollama) y pasa la respuesta en <code>{"{{api}}"}</code>.
                   </p>
                 </>
               ) : null}

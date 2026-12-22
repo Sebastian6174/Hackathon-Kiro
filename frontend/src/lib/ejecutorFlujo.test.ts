@@ -125,4 +125,51 @@ describe("lib/ejecutorFlujo", () => {
     });
     expect(adaptador.hablarTexto).toHaveBeenCalledWith("Dato curioso: Los gatos ronronean");
   });
+
+  it("ejecuta un nodo Herramienta MCP y encadena {{mcp}} hacia Notificación", async () => {
+    const flujo: EstadoFlujo = {
+      nodos: [
+        { id: "g", plantilla: "gesto", tipo: "Disparador · gesto", titulo: "MCP", x: 0, y: 0 },
+        {
+          id: "m",
+          plantilla: "herramienta-mcp",
+          tipo: "Herramienta MCP",
+          titulo: "MCP · leer",
+          x: 0,
+          y: 100,
+          config: {
+            mcpServidorId: "mcp-1",
+            mcpHerramienta: "read_file",
+            mcpArgumentos: '{"path":"notas.txt"}',
+            mostrarRespuesta: false,
+          },
+        },
+        {
+          id: "n",
+          plantilla: "notificacion",
+          tipo: "Notificación",
+          titulo: "Mostrar",
+          x: 0,
+          y: 200,
+          config: { texto: "Archivo: {{mcp}}" },
+        },
+      ],
+      conexiones: [
+        { desde: "g", hacia: "m" },
+        { desde: "m", hacia: "n" },
+      ],
+    };
+
+    const ejecutarMcp = vi.fn(async () => ({
+      ok: true,
+      servidor_id: "mcp-1",
+      herramienta: "read_file",
+      texto: "Pendiente entregar demo",
+      es_error: false,
+    }));
+    const adaptador = crearAdaptadorPrueba({ ejecutarMcp });
+    await ejecutarFlujo(flujo, adaptador);
+    expect(ejecutarMcp).toHaveBeenCalledWith("mcp-1", "read_file", { path: "notas.txt" });
+    expect(adaptador.notificar).toHaveBeenCalledWith("Archivo: Pendiente entregar demo");
+  });
 });

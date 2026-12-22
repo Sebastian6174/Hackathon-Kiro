@@ -1,0 +1,376 @@
+"""Control nativo de pantalla, mouse y teclado en Windows para el Modo Skydive (Computer Use)."""
+from __future__ import annotations
+
+import base64
+import ctypes
+import io
+import subprocess
+import sys
+import time
+import webbrowser
+from dataclasses import dataclass
+
+from PIL import Image
+
+# Códigos Win32 para SendInput
+_INPUT_MOUSE = 0
+_INPUT_KEYBOARD = 1
+_MOUSEEVENTF_LEFTDOWN = 0x0002
+_MOUSEEVENTF_LEFTUP = 0x0004
+_MOUSEEVENTF_RIGHTDOWN = 0x0008
+_MOUSEEVENTF_RIGHTUP = 0x0010
+_MOUSEEVENTF_MIDDLEDOWN = 0x0020
+_MOUSEEVENTF_MIDDLEUP = 0x0040
+_MOUSEEVENTF_WHEEL = 0x0800
+_KEYEVENTF_KEYUP = 0x0002
+_KEYEVENTF_UNICODE = 0x0004
+_VK_ESCAPE = 0x1B
+
+_VK_MAP: dict[str, int] = {
+    "ctrl": 0x11,
+    "control": 0x11,
+    "alt": 0x12,
+    "shift": 0x10,
+    "win": 0x5B,
+    "meta": 0x5B,
+    "super": 0x5B,
+    "enter": 0x0D,
+    "return": 0x0D,
+    "tab": 0x09,
+    "esc": 0x1B,
+    "escape": 0x1B,
+    "space": 0x20,
+    "espacio": 0x20,
+    "backspace": 0x08,
+    "delete": 0x2E,
+    "del": 0x2E,
+    "up": 0x26,
+    "arriba": 0x26,
+    "down": 0x28,
+    "abajo": 0x28,
+    "left": 0x25,
+    "izquierda": 0x25,
+    "right": 0x27,
+    "derecha": 0x27,
+    "home": 0x24,
+    "end": 0x23,
+    "pageup": 0x21,
+    "pagedown": 0x22,
+    "f1": 0x70,
+    "f2": 0x71,
+    "f3": 0x72,
+    "f4": 0x73,
+    "f5": 0x74,
+    "f6": 0x75,
+    "f7": 0x76,
+    "f8": 0x77,
+    "f9": 0x78,
+    "f10": 0x79,
+    "f11": 0x7A,
+    "f12": 0x7B,
+}
+
+
+class _MOUSEINPUT(ctypes.Structure):
+    _fields_ = [
+        ("dx", ctypes.c_long),
+        ("dy", ctypes.c_long),
+        ("mouseData", ctypes.c_ulong),
+        ("dwFlags", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+        ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+    ]
+
+
+class _KEYBDINPUT(ctypes.Structure):
+    _fields_ = [
+        ("wVk", ctypes.c_ushort),
+        ("wScan", ctypes.c_ushort),
+        ("dwFlags", ctypes.c_ulong),
+        ("time", ctypes.c_ulong),
+        ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+    ]
+
+
+class _INPUT_UNION(ctypes.Union):
+    _fields_ = [("mi", _MOUSEINPUT), ("ki", _KEYBDINPUT)]
+
+
+class _INPUT(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_ulong), ("union", _INPUT_UNION)]
+
+
+_dpi_configurado = False
+
+
+def _asegurar_dpi_windows() -> None:
+    global _dpi_configurado
+    if _dpi_configurado or sys.platform != "win32":
+        return
+    _dpi_configurado = True
+    try:
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+        ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+    except Exception:  # noqa: BLE001
+        try:
+            ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+def tecla_escape_presionada() -> bool:
+    """Detecta en tiempo real si el usuario pulsó Esc como parada de emergencia del Modo Skydive."""
+    if sys.platform != "win32":
+        return False
+    try:
+        return bool(ctypes.windll.user32.GetAsyncKeyState(_VK_ESCAPE) & 0x8000)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def resolucion_pantalla() -> tuple[int, int]:
+    _asegurar_dpi_windows()
+    if sys.platform == "win32":
+        try:
+            u32 = ctypes.windll.user32
+            return int(u32.GetSystemMetrics(0)), int(u32.GetSystemMetrics(1))
+        except Exception:  # noqa: BLE001
+            pass
+    return 1920, 1080
+
+
+def ventana_activa_titulo() -> str:
+    if sys.platform != "win32":
+        return ""
+    try:
+        import win32gui  # type: ignore[import-untyped]
+
+        hwnd = win32gui.GetForegroundWindow()
+        return str(win32gui.GetWindowText(hwnd) or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def listar_ventanas_visibles(limite: int = 12) -> list[str]:
+    if sys.platform != "win32":
+        return []
+    try:
+        import win32gui  # type: ignore[import-untyped]
+
+        titulos: list[str] = []
+
+        def _cb(hwnd: int, _: object) -> None:
+            if not win32gui.IsWindowVisible(hwnd):
+                return
+            t = str(win32gui.GetWindowText(hwnd) or "").strip()
+            if t and t not in titulos and len(titulos) < limite:
+                titulos.append(t)
+
+        win32gui.EnumWindows(_cb, None)
+        return titulos
+    except Exception:  # noqa: BLE001
+        return []
+
+
+@dataclass
+class CapturaPantalla:
+    jpeg_b64: str
+    ancho_real: int
+    alto_real: int
+    ancho_imagen: int
+    alto_imagen: int
+    ventana_activa: str
+    ventanas_abiertas: list[str]
+
+
+def capturar_pantalla_jpeg(max_ancho: int = 1280, calidad: int = 70) -> CapturaPantalla:
+    """Captura el monitor principal en ~20 ms con mss y devuelve JPEG base64 + contexto de ventanas."""
+    _asegurar_dpi_windows()
+    import mss  # type: ignore[import-untyped]
+
+    with mss.mss() as sct:
+        monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+        raw = sct.grab(monitor)
+        img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+
+    ancho_real, alto_real = img.size
+    if ancho_real > max_ancho:
+        escala = max_ancho / ancho_real
+        nuevo_alto = max(1, int(round(alto_real * escala)))
+        img = img.resize((max_ancho, nuevo_alto), Image.Resampling.BILINEAR)
+
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=calidad, optimize=True)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return CapturaPantalla(
+        jpeg_b64=b64,
+        ancho_real=ancho_real,
+        alto_real=alto_real,
+        ancho_imagen=img.size[0],
+        alto_imagen=img.size[1],
+        ventana_activa=ventana_activa_titulo(),
+        ventanas_abiertas=listar_ventanas_visibles(10),
+    )
+
+
+def normalizada_a_pixeles(x_norm: float, y_norm: float) -> tuple[int, int]:
+    """Convierte coordenadas normalizadas 0..1000 a píxeles reales del monitor principal."""
+    w, h = resolucion_pantalla()
+    x = int(round(max(0.0, min(1000.0, float(x_norm))) / 1000.0 * max(1, w - 1)))
+    y = int(round(max(0.0, min(1000.0, float(y_norm))) / 1000.0 * max(1, h - 1)))
+    return x, y
+
+
+def _enviar_inputs(eventos: list[_INPUT]) -> None:
+    if sys.platform != "win32" or not eventos:
+        return
+    arr = (_INPUT * len(eventos))(*eventos)
+    ctypes.windll.user32.SendInput(len(eventos), ctypes.byref(arr), ctypes.sizeof(_INPUT))
+
+
+def mover_y_clic(x_norm: float, y_norm: float, boton: str = "izquierdo", doble: bool = False) -> str:
+    if sys.platform != "win32":
+        raise RuntimeError("El control de mouse nativo solo está disponible en Windows.")
+    _asegurar_dpi_windows()
+    px, py = normalizada_a_pixeles(x_norm, y_norm)
+    ctypes.windll.user32.SetCursorPos(px, py)
+    time.sleep(0.04)
+
+    btn = boton.strip().lower()
+    if btn in ("derecho", "right"):
+        down, up = _MOUSEEVENTF_RIGHTDOWN, _MOUSEEVENTF_RIGHTUP
+    elif btn in ("medio", "middle"):
+        down, up = _MOUSEEVENTF_MIDDLEDOWN, _MOUSEEVENTF_MIDDLEUP
+    else:
+        down, up = _MOUSEEVENTF_LEFTDOWN, _MOUSEEVENTF_LEFTUP
+
+    veces = 2 if doble else 1
+    for i in range(veces):
+        _enviar_inputs(
+            [
+                _INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=down))),
+                _INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(dwFlags=up))),
+            ]
+        )
+        if i < veces - 1:
+            time.sleep(0.06)
+
+    tipo = "Doble clic" if doble else "Clic"
+    return f"{tipo} ({btn}) en ({round(x_norm)}, {round(y_norm)}) → píxel ({px}, {py})."
+
+
+def desplazar_rueda(direccion: str = "abajo", pasos: int = 4) -> str:
+    if sys.platform != "win32":
+        raise RuntimeError("El desplazamiento nativo solo está disponible en Windows.")
+    cantidad = max(1, min(20, int(pasos)))
+    dir_baja = direccion.strip().lower()
+    delta = 120 * cantidad if dir_baja in ("arriba", "up") else -120 * cantidad
+    # mouseData es unsigned long en ctypes; convertimos el delta con signo en complemento a 2 de 32 bits.
+    mouse_data = delta & 0xFFFFFFFF
+    _enviar_inputs(
+        [_INPUT(type=_INPUT_MOUSE, union=_INPUT_UNION(mi=_MOUSEINPUT(mouseData=mouse_data, dwFlags=_MOUSEEVENTF_WHEEL)))]
+    )
+    return f"Desplazamiento hacia {'arriba' if delta > 0 else 'abajo'} ({cantidad} pasos)."
+
+
+def escribir_unicode(texto: str, presionar_enter: bool = False) -> str:
+    if sys.platform != "win32":
+        raise RuntimeError("La escritura nativa solo está disponible en Windows.")
+    eventos: list[_INPUT] = []
+    raw_u16 = texto.encode("utf-16-le")
+    for i in range(0, len(raw_u16), 2):
+        code = int.from_bytes(raw_u16[i : i + 2], "little")
+        eventos.append(
+            _INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=0, wScan=code, dwFlags=_KEYEVENTF_UNICODE)))
+        )
+        eventos.append(
+            _INPUT(
+                type=_INPUT_KEYBOARD,
+                union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=0, wScan=code, dwFlags=_KEYEVENTF_UNICODE | _KEYEVENTF_KEYUP)),
+            )
+        )
+    if presionar_enter:
+        eventos.append(_INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=0x0D))))
+        eventos.append(_INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=0x0D, dwFlags=_KEYEVENTF_KEYUP))))
+    _enviar_inputs(eventos)
+    return f"Texto escrito: «{texto[:80]}»" + (" + Enter." if presionar_enter else ".")
+
+
+def _vk_de_tecla(tecla: str) -> int | None:
+    t = tecla.strip().lower()
+    if t in _VK_MAP:
+        return _VK_MAP[t]
+    if len(t) == 1:
+        ch = t.upper()
+        if "A" <= ch <= "Z" or "0" <= ch <= "9":
+            return ord(ch)
+    return None
+
+
+def enviar_combinacion(combinacion: str) -> str:
+    if sys.platform != "win32":
+        raise RuntimeError("Los atajos de teclado nativos solo están disponibles en Windows.")
+    partes = [p.strip() for p in combinacion.replace("-", "+").split("+") if p.strip()]
+    vks = [_vk_de_tecla(p) for p in partes]
+    if not vks or any(v is None for v in vks):
+        raise ValueError(f"Combinación de teclas no reconocida: «{combinacion}»")
+    codigos = [int(v) for v in vks if v is not None]
+    downs = [_INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk))) for vk in codigos]
+    ups = [
+        _INPUT(type=_INPUT_KEYBOARD, union=_INPUT_UNION(ki=_KEYBDINPUT(wVk=vk, dwFlags=_KEYEVENTF_KEYUP)))
+        for vk in reversed(codigos)
+    ]
+    _enviar_inputs(downs + ups)
+    return f"Atajo enviado: {combinacion}."
+
+
+def abrir_url_sistema(url: str) -> str:
+    limpia = url.strip()
+    if not (limpia.startswith("http://") or limpia.startswith("https://")):
+        limpia = f"https://{limpia}"
+    webbrowser.open(limpia)
+    return f"URL abierta en el navegador: {limpia}"
+
+
+def abrir_aplicacion_sistema(nombre_o_ruta: str, argumentos: str = "") -> str:
+    objetivo = nombre_o_ruta.strip()
+    if not objetivo:
+        raise ValueError("Indica el nombre o ruta de la aplicación.")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    if sys.platform == "win32":
+        ps = f"Start-Process -FilePath $env:SV_APP" + (" -ArgumentList $env:SV_ARGS" if argumentos.strip() else "")
+        env = subprocess.os.environ.copy()
+        env["SV_APP"] = objetivo
+        env["SV_ARGS"] = argumentos.strip()
+        res = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", ps],
+            env=env,
+            capture_output=True,
+            timeout=10,
+            creationflags=creationflags,
+            check=False,
+        )
+        if res.returncode != 0:
+            err = res.stderr.decode("utf-8", errors="ignore").strip()
+            raise RuntimeError(err or f"No se pudo abrir «{objetivo}».")
+        return f"Aplicación lanzada: {objetivo}"
+    raise RuntimeError("Abrir aplicaciones solo está implementado en Windows.")
+
+
+def ejecutar_comando_powershell(comando: str) -> str:
+    limpio = comando.strip()
+    if not limpio:
+        raise ValueError("El comando está vacío.")
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    res = subprocess.run(
+        ["powershell", "-NoProfile", "-NonInteractive", "-Command", limpio],
+        capture_output=True,
+        timeout=20,
+        creationflags=creationflags,
+        check=False,
+    )
+    salida = res.stdout.decode("utf-8", errors="ignore").strip()
+    err = res.stderr.decode("utf-8", errors="ignore").strip()
+    if res.returncode != 0:
+        return f"Código {res.returncode}: {(err or salida)[:1500]}"
+    return (salida or "Comando ejecutado correctamente.")[:1500]

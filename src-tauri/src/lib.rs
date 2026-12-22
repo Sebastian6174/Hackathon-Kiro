@@ -1438,6 +1438,7 @@ mod hotkeys_windows {
         pub escucha: String,
         pub voz: String,
         pub camara: String,
+        pub pulso: String,
     }
 
     impl Default for ConfigHotkeys {
@@ -1446,6 +1447,7 @@ mod hotkeys_windows {
                 escucha: "Ctrl + Alt + E".to_string(),
                 voz: "Ctrl + Alt + V".to_string(),
                 camara: "Ctrl + Alt + G".to_string(),
+                pulso: "Ctrl + Alt + P".to_string(),
             }
         }
     }
@@ -1539,6 +1541,7 @@ mod hotkeys_windows {
         let _ = UnregisterHotKey(0, 1);
         let _ = UnregisterHotKey(0, 2);
         let _ = UnregisterHotKey(0, 3);
+        let _ = UnregisterHotKey(0, 4);
 
         let cfg = config().lock().map(|g| g.clone()).unwrap_or_default();
         if let Some((m, k)) = parsear_combinacion(&cfg.escucha) {
@@ -1549,6 +1552,9 @@ mod hotkeys_windows {
         }
         if let Some((m, k)) = parsear_combinacion(&cfg.camara) {
             let _ = RegisterHotKey(0, 3, m, k);
+        }
+        if let Some((m, k)) = parsear_combinacion(&cfg.pulso) {
+            let _ = RegisterHotKey(0, 4, m, k);
         }
     }
 
@@ -1576,6 +1582,7 @@ mod hotkeys_windows {
                         1 => Some("alternar_escucha"),
                         2 => Some("alternar_voz"),
                         3 => Some("alternar_camara"),
+                        4 => Some("alternar_pulso"),
                         _ => None,
                     };
                     if let Some(a) = accion {
@@ -1592,6 +1599,7 @@ mod hotkeys_windows {
             let _ = UnregisterHotKey(0, 1);
             let _ = UnregisterHotKey(0, 2);
             let _ = UnregisterHotKey(0, 3);
+            let _ = UnregisterHotKey(0, 4);
         });
     }
 
@@ -1600,6 +1608,18 @@ mod hotkeys_windows {
             guard.escucha = escucha;
             guard.voz = voz;
             guard.camara = camara;
+        }
+        let tid = HILO_ID.load(Ordering::SeqCst);
+        if tid != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(tid, WM_APP_RECARGAR, 0, 0);
+            }
+        }
+    }
+
+    pub fn actualizar_hotkey_pulso(pulso: String) {
+        if let Ok(mut guard) = config().lock() {
+            guard.pulso = pulso;
         }
         let tid = HILO_ID.load(Ordering::SeqCst);
         if tid != 0 {
@@ -1632,6 +1652,316 @@ fn configurar_atajos_globales_windows(
     #[cfg(not(target_os = "windows"))]
     {
         let _ = (escucha, voz, camara);
+        Ok(())
+    }
+}
+
+#[tauri::command]
+fn configurar_atajo_pulso_windows(pulso: String) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        hotkeys_windows::actualizar_hotkey_pulso(pulso);
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = pulso;
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "windows")]
+const SCRIPT_PILDORA_LOTO: &str = r#"
+[Console]::InputEncoding = [System.Text.Encoding]::UTF8
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+Add-Type -ReferencedAssemblies System.Windows.Forms,System.Drawing -TypeDefinition @"
+using System;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Windows.Forms;
+
+public class LotoPillForm : Form {
+    [DllImport("user32.dll")]
+    public static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    public string Estado = "escuchando";
+    public string Detalle = "Escuchando voz...";
+    public string TextoUsuario = "";
+    private double fase = 0.0;
+    private readonly float escala;
+    private readonly System.Windows.Forms.Timer anim;
+
+    protected override bool ShowWithoutActivation { get { return true; } }
+
+    protected override CreateParams CreateParams {
+        get {
+            CreateParams cp = base.CreateParams;
+            cp.ExStyle |= 0x08000000 | 0x00000080 | 0x00000008; // NOACTIVATE | TOOLWINDOW | TOPMOST
+            return cp;
+        }
+    }
+
+    public LotoPillForm(string estadoInicial, string detalleInicial, string usuarioInicial) {
+        try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch {}
+        this.Estado = string.IsNullOrWhiteSpace(estadoInicial) ? "escuchando" : estadoInicial;
+        this.Detalle = string.IsNullOrWhiteSpace(detalleInicial) ? "Escuchando voz..." : detalleInicial;
+        this.TextoUsuario = usuarioInicial ?? "";
+        this.DoubleBuffered = true;
+        this.FormBorderStyle = FormBorderStyle.None;
+        this.ShowInTaskbar = false;
+        this.TopMost = true;
+        this.StartPosition = FormStartPosition.Manual;
+        this.BackColor = Color.FromArgb(14, 16, 18);
+
+        using (Graphics g = this.CreateGraphics()) {
+            this.escala = Math.Max(1.0f, g.DpiX / 96.0f);
+        }
+        int w = (int)Math.Round(346 * this.escala);
+        int h = (int)Math.Round(52 * this.escala);
+        this.ClientSize = new Size(w, h);
+        Rectangle area = Screen.PrimaryScreen.WorkingArea;
+        this.Location = new Point(area.Left + (area.Width - w) / 2, area.Top + (int)Math.Round(12 * this.escala));
+        this.Region = CrearRegionPildora(w, h);
+
+        this.anim = new System.Windows.Forms.Timer();
+        this.anim.Interval = 42;
+        this.anim.Tick += (s, e) => {
+            this.fase += (this.Estado == "procesando") ? 0.48 : 0.22;
+            this.Invalidate();
+        };
+        this.anim.Start();
+
+        // Hilo C# puro para leer actualizaciones desde stdin sin depender del Runspace de PowerShell.
+        Thread lector = new Thread(() => {
+            try {
+                while (true) {
+                    string linea = Console.In.ReadLine();
+                    if (linea == null || linea == "QUIT") {
+                        try {
+                            if (!this.IsDisposed && this.IsHandleCreated) {
+                                this.BeginInvoke((Action)(() => this.Close()));
+                            }
+                        } catch {}
+                        break;
+                    }
+                    string[] partes = linea.Split(new char[] { '|' }, 3);
+                    string est = partes.Length > 0 ? partes[0] : "";
+                    string det = partes.Length > 1 ? partes[1] : "";
+                    string usr = partes.Length > 2 ? partes[2] : "";
+                    try {
+                        if (!this.IsDisposed && this.IsHandleCreated) {
+                            this.BeginInvoke((Action)(() => this.ActualizarEstado(est, det, usr)));
+                        }
+                    } catch {}
+                }
+            } catch {}
+        });
+        lector.IsBackground = true;
+        lector.Start();
+    }
+
+    private static Region CrearRegionPildora(int w, int h) {
+        GraphicsPath p = new GraphicsPath();
+        int d = h;
+        p.AddArc(0, 0, d, d, 90, 180);
+        p.AddArc(w - d, 0, d, d, 270, 180);
+        p.CloseFigure();
+        return new Region(p);
+    }
+
+    public void ActualizarEstado(string nuevoEstado, string nuevoDetalle, string nuevoUsuario) {
+        if (!string.IsNullOrWhiteSpace(nuevoEstado)) this.Estado = nuevoEstado;
+        if (!string.IsNullOrWhiteSpace(nuevoDetalle)) this.Detalle = nuevoDetalle;
+        this.TextoUsuario = nuevoUsuario ?? "";
+        this.Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e) {
+        Graphics g = e.Graphics;
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TextRenderingHint = TextRenderingHint.ClearTypeGridFit;
+
+        int w = this.ClientSize.Width;
+        int h = this.ClientSize.Height;
+
+        Color acento = Color.FromArgb(215, 255, 63); // verde lima escucha
+        if (this.Estado == "procesando") acento = Color.FromArgb(56, 189, 248); // azul cian pensando
+        else if (this.Estado == "confirmar") acento = Color.FromArgb(251, 191, 36); // ambar
+        else if (this.Estado == "error") acento = Color.FromArgb(248, 113, 113); // rojo error
+
+        using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 16, 18))) {
+            g.FillRectangle(bg, 0, 0, w, h);
+        }
+
+        using (GraphicsPath borde = new GraphicsPath()) {
+            float ins = Math.Max(1.0f, 1.2f * this.escala);
+            float d = h - ins * 2;
+            borde.AddArc(ins, ins, d, d, 90, 180);
+            borde.AddArc(w - d - ins, ins, d, d, 270, 180);
+            borde.CloseFigure();
+            using (Pen pen = new Pen(Color.FromArgb(210, acento), Math.Max(1.6f, 1.7f * this.escala))) {
+                g.DrawPath(pen, borde);
+            }
+        }
+
+        // 5 barras animadas de onda
+        float x0 = 20 * this.escala;
+        float cy = h / 2.0f;
+        float bw = Math.Max(2.6f, 3.0f * this.escala);
+        float gap = 5.8f * this.escala;
+        using (SolidBrush br = new SolidBrush(acento)) {
+            for (int i = 0; i < 5; i++) {
+                double amp = (this.Estado == "error" || this.Estado == "confirmar")
+                    ? 0.45
+                    : (0.25 + 0.75 * (0.5 + 0.5 * Math.Sin(this.fase + i * 0.85)));
+                float bh = (float)((5.0 + 15.0 * amp) * this.escala);
+                float bx = x0 + i * gap;
+                float by = cy - bh / 2.0f;
+                g.FillRectangle(br, bx, by, bw, bh);
+            }
+        }
+
+        float tx = x0 + 5 * gap + 10 * this.escala;
+        float maxW = Math.Max(40, w - tx - 18 * this.escala);
+        bool tieneUsuario = !string.IsNullOrWhiteSpace(this.TextoUsuario);
+
+        StringFormat sf = new StringFormat();
+        sf.Trimming = StringTrimming.EllipsisCharacter;
+        sf.FormatFlags = StringFormatFlags.NoWrap;
+
+        using (Font fTit = new Font("Segoe UI", 9.4f, FontStyle.Bold))
+        using (Font fDet = new Font("Segoe UI", 9.1f, FontStyle.Regular))
+        using (Font fUsr = new Font("Segoe UI", 8.2f, FontStyle.Regular))
+        using (SolidBrush bBlanco = new SolidBrush(Color.White))
+        using (SolidBrush bAcento = new SolidBrush(acento))
+        using (SolidBrush bSuave = new SolidBrush(Color.FromArgb(218, 226, 234)))
+        using (SolidBrush bSub = new SolidBrush(Color.FromArgb(165, 178, 192))) {
+            string prefijo = "Loto · ";
+            SizeF sz = g.MeasureString(prefijo, fTit);
+            float ty1 = tieneUsuario ? (8.5f * this.escala) : ((h - sz.Height) / 2.0f);
+            g.DrawString(prefijo, fTit, bBlanco, tx, ty1);
+
+            float dx = tx + sz.Width - 3 * this.escala;
+            RectangleF rectDet = new RectangleF(dx, ty1, Math.Max(20, w - dx - 16 * this.escala), sz.Height + 2);
+            Brush brushDet = (this.Estado == "procesando") ? bAcento : bSuave;
+            g.DrawString(this.Detalle, fDet, brushDet, rectDet, sf);
+
+            if (tieneUsuario) {
+                float ty2 = ty1 + sz.Height + 1.0f * this.escala;
+                RectangleF rectUsr = new RectangleF(tx, ty2, maxW, 18 * this.escala);
+                g.DrawString("\u00ab" + this.TextoUsuario + "\u00bb", fUsr, bSub, rectUsr, sf);
+            }
+        }
+    }
+}
+"@
+
+$estIni = if ($env:LOTO_ESTADO) { $env:LOTO_ESTADO } else { "escuchando" }
+$detIni = if ($env:LOTO_DETALLE) { $env:LOTO_DETALLE } else { "Escuchando voz..." }
+$usrIni = if ($env:LOTO_USUARIO) { $env:LOTO_USUARIO } else { "" }
+$form = New-Object LotoPillForm($estIni, $detIni, $usrIni)
+[System.Windows.Forms.Application]::Run($form)
+"#;
+
+static HUD_LOTO: OnceLock<Mutex<Option<Child>>> = OnceLock::new();
+
+fn hud_loto() -> &'static Mutex<Option<Child>> {
+    HUD_LOTO.get_or_init(|| Mutex::new(None))
+}
+
+fn detener_pildora_loto() {
+    use std::io::Write;
+    if let Ok(mut guard) = hud_loto().lock() {
+        if let Some(mut hijo) = guard.take() {
+            if let Some(mut stdin) = hijo.stdin.take() {
+                let _ = stdin.write_all(b"QUIT\n");
+                let _ = stdin.flush();
+            }
+            let _ = hijo.kill();
+            let _ = hijo.wait();
+        }
+    }
+}
+
+#[tauri::command]
+async fn actualizar_pildora_pulso_windows(
+    visible: bool,
+    estado: String,
+    detalle: String,
+    texto_usuario: Option<String>,
+) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    {
+        use std::io::Write;
+
+        if !visible {
+            detener_pildora_loto();
+            return Ok(());
+        }
+
+        let det_limpio = detalle.replace(['\r', '\n', '|'], " ").trim().to_string();
+        let est_limpio = estado.replace(['\r', '\n', '|'], "").trim().to_string();
+        let usr_limpio = texto_usuario
+            .unwrap_or_default()
+            .replace(['\r', '\n', '|'], " ")
+            .trim()
+            .to_string();
+
+        if let Ok(mut guard) = hud_loto().lock() {
+            let vivo = if let Some(hijo) = guard.as_mut() {
+                matches!(hijo.try_wait(), Ok(None))
+            } else {
+                false
+            };
+
+            if vivo {
+                if let Some(hijo) = guard.as_mut() {
+                    if let Some(stdin) = hijo.stdin.as_mut() {
+                        let linea = format!("{est_limpio}|{det_limpio}|{usr_limpio}\n");
+                        if stdin.write_all(linea.as_bytes()).is_ok() {
+                            let _ = stdin.flush();
+                            return Ok(());
+                        }
+                    }
+                }
+            }
+
+            if let Some(mut viejo) = guard.take() {
+                let _ = viejo.kill();
+                let _ = viejo.wait();
+            }
+
+            let hijo = Command::new("powershell")
+                .creation_flags(CREATE_NO_WINDOW)
+                .env("LOTO_ESTADO", &est_limpio)
+                .env("LOTO_DETALLE", &det_limpio)
+                .env("LOTO_USUARIO", &usr_limpio)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .args([
+                    "-NoProfile",
+                    "-NonInteractive",
+                    "-WindowStyle",
+                    "Hidden",
+                    "-Command",
+                    SCRIPT_PILDORA_LOTO,
+                ])
+                .spawn()
+                .map_err(|e| format!("No se pudo mostrar la píldora de Loto: {e}"))?;
+
+            *guard = Some(hijo);
+        }
+        Ok(())
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (visible, estado, detalle, texto_usuario);
         Ok(())
     }
 }
@@ -1729,8 +2059,9 @@ pub fn run() {
             });
             Ok(())
         })
-        .on_window_event(|_window, event| {
-            if matches!(event, tauri::WindowEvent::Destroyed) {
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                detener_pildora_loto();
                 detener_escucha_interna();
                 detener_backend_embebido();
             }
@@ -1755,6 +2086,8 @@ pub fn run() {
             confirmar_flotante_windows,
             leer_atajos_globales_windows,
             configurar_atajos_globales_windows,
+            configurar_atajo_pulso_windows,
+            actualizar_pildora_pulso_windows,
             obtener_autoinicio_windows,
             configurar_autoinicio_windows
         ])

@@ -142,6 +142,8 @@ export const PLANTILLAS_NODO: PlantillaNodo[] = [
   { id: "repetir", categoria: "Control", nombre: "Repetir", icono: "repetir" },
   { id: "comando", categoria: "Sistema", nombre: "Comando", icono: "terminal" },
   { id: "peticion-api", categoria: "Sistema", nombre: "Petición API", icono: "globo" },
+  { id: "herramienta-mcp", categoria: "Sistema", nombre: "Herramienta MCP", icono: "cuadricula" },
+  { id: "agente-ia", categoria: "Sistema", nombre: "Loto", icono: "rayo" },
   { id: "hablar", categoria: "Sistema", nombre: "Hablar texto", icono: "volumen" },
   { id: "notificacion", categoria: "Sistema", nombre: "Notificación", icono: "campana" },
 ];

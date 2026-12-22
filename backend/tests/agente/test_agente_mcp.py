@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import json
+from collections.abc import Iterator
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.agente import llm_proveedores, mcp_cliente, motor, pantalla_windows
+from backend.core.config import obtener_config
+
+
+@pytest.fixture(autouse=True)
+def aislar_datos(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.setenv("DATA_DIR", str(tmp_path))
+    obtener_config.cache_clear()
+    yield
+    monkeypatch.setattr(llm_proveedores, "_transporte", None)
+    motor.reiniciar_parada_global()
+
+
+def test_crud_servidores_mcp_y_herramientas_para_agente(cliente: TestClient) -> None:
+    r = cliente.post(
+        "/mcp/servidores",
+        json={
+            "nombre": "Archivos Locales",
+            "transporte": "stdio",
+            "comando": "npx",
+            "argumentos": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\tmp"],
+        },
+    )
+    assert r.status_code == 201
+    srv = r.json()
+    assert srv["nombre"] == "Archivos Locales"
+
+    lista = cliente.get("/mcp/servidores").json()
+    assert len(lista) == 1
+    assert lista[0]["id"] == srv["id"]
+
+    # Simula herramientas descubiertas y comprueba el namespace `mcp__...` para el agente
+    mcp_cliente._actualizar_herramientas_cache(
+        srv["id"],
+        [mcp_cliente.HerramientaMcp(nombre="read_file", descripcion="Lee un archivo", esquema_entrada={"type": "object", "properties": {"path": {"type": "string"}}})],
+    )
+    defs, mapa = mcp_cliente.herramientas_activas_para_agente()
+    assert len(defs) == 1
+    nombre_ns = defs[0]["name"]
+    assert nombre_ns.startswith("mcp__Archivos_Locales__read_file")
+    assert mapa[nombre_ns] == (srv["id"], "read_file")
+
+    r_del = cliente.delete(f"/mcp/servidores/{srv['id']}")
+    assert r_del.status_code == 204
+    assert cliente.get("/mcp/servidores").json() == []
+
+
+def test_agente_multi_modelo_con_gemini_y_tool_call(
+    cliente: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    turno = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        turno["n"] += 1
+        assert "generativelanguage.googleapis.com" in str(req.url)
+        if turno["n"] == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {
+                            "content": {
+                                "parts": [
+                                    {"text": "Voy a abrir la página solicitada."},
+                                    {"functionCall": {"name": "abrir_url", "args": {"url": "https://example.com"}}},
+                                ]
+                            }
+                        }
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": "Listo, ya abrí example.com."}]}}]},
+        )
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler))
+    monkeypatch.setattr(pantalla_windows, "abrir_url_sistema", lambda url: f"Abierta {url}")
+    monkeypatch.setattr(pantalla_windows, "tecla_escape_presionada", lambda: False)
+
+    r = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Abre example.com",
+            "proveedor": "gemini",
+            "modelo": "gemini-4-hydrogen",
+            "api_key": "clave-test",
+            "modo_skydive": False,
+            "usar_mcp": False,
+        },
+    )
+    assert r.status_code == 200
+    datos = r.json()
+    assert datos["ok"] is True
+    assert "example.com" in datos["respuesta"]
+    assert len(datos["pasos"]) == 1
+    assert datos["pasos"][0]["herramienta"] == "abrir_url"
+
+
+def test_agente_multi_modelo_con_claude_y_mcp(
+    cliente: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    srv = mcp_cliente.guardar_servidor(
+        mcp_cliente.ServidorMcpNuevo(
+            nombre="Notas",
+            transporte="http",
+            url="https://mcp.ejemplo.test/rpc",
+        )
+    )
+    mcp_cliente._actualizar_herramientas_cache(
+        srv.id,
+        [mcp_cliente.HerramientaMcp(nombre="crear_nota", descripcion="Crea nota", esquema_entrada={"type": "object", "properties": {"titulo": {"type": "string"}}})],
+    )
+
+    turno = {"n": 0}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        turno["n"] += 1
+        assert "api.anthropic.com/v1/messages" in str(req.url)
+        body = json.loads(req.content)
+        assert any(t["name"] == "mcp__Notas__crear_nota" for t in body["tools"])
+        if turno["n"] == 1:
+            return httpx.Response(
+                200,
+                json={
+                    "content": [
+                        {"type": "text", "text": "Creando la nota vía MCP."},
+                        {"type": "tool_use", "id": "tu_1", "name": "mcp__Notas__crear_nota", "input": {"titulo": "Demo"}},
+                    ]
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"content": [{"type": "text", "text": "Nota «Demo» guardada correctamente."}]},
+        )
+
+    async def falso_mcp(servidor_id: str, herramienta: str, argumentos: dict | None = None) -> mcp_cliente.ResultadoMcp:
+        assert servidor_id == srv.id
+        assert herramienta == "crear_nota"
+        assert argumentos == {"titulo": "Demo"}
+        return mcp_cliente.ResultadoMcp(ok=True, servidor_id=servidor_id, herramienta=herramienta, texto="Nota creada ID=99")
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler))
+    monkeypatch.setattr(mcp_cliente, "ejecutar_herramienta", falso_mcp)
+    monkeypatch.setattr(pantalla_windows, "tecla_escape_presionada", lambda: False)
+
+    r = cliente.post(
+        "/agente/ejecutar",
+        json={
+            "objetivo": "Crea una nota llamada Demo",
+            "proveedor": "claude",
+            "modelo": "claude-sonnet-5-6",
+            "api_key": "sk-ant-test",
+            "modo_skydive": False,
+            "usar_mcp": True,
+        },
+    )
+    assert r.status_code == 200
+    datos = r.json()
+    assert datos["ok"] is True
+    assert "Demo" in datos["respuesta"]
+    assert datos["pasos"][0]["herramienta"] == "mcp__Notas__crear_nota"
+
+
+def test_coordenadas_normalizadas_skydive(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pantalla_windows, "resolucion_pantalla", lambda: (1920, 1080))
+    assert pantalla_windows.normalizada_a_pixeles(0, 0) == (0, 0)
+    assert pantalla_windows.normalizada_a_pixeles(500, 500) == (960, 540)
+    assert pantalla_windows.normalizada_a_pixeles(1000, 1000) == (1919, 1079)
+
+
+def test_catalogo_vigente_y_descubrimiento_modelos_en_vivo(
+    cliente: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    provs = cliente.get("/agente/proveedores").json()
+    mapa = {p["id"]: p for p in provs}
+    assert mapa["gemini"]["defecto"] == "gemini-4-hydrogen"
+    assert mapa["claude"]["defecto"] == "claude-sonnet-5-6"
+    assert mapa["openai"]["defecto"] == "gpt-6.2-sol"
+    assert len(mapa["gemini"]["modelos_detalle"]) >= 5
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        assert "generativelanguage.googleapis.com/v1beta/models" in str(req.url)
+        return httpx.Response(
+            200,
+            json={
+                "models": [
+                    {
+                        "name": "models/gemini-4-neon",
+                        "displayName": "Gemini 4 Neon",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/gemini-4-ultra-preview",
+                        "displayName": "Gemini 4 Ultra Preview",
+                        "supportedGenerationMethods": ["generateContent"],
+                    },
+                    {
+                        "name": "models/gemini-embedding-001",
+                        "displayName": "Embedding",
+                        "supportedGenerationMethods": ["embedContent"],
+                    },
+                ]
+            },
+        )
+
+    monkeypatch.setattr(llm_proveedores, "_transporte", httpx.MockTransport(handler))
+    res = cliente.post(
+        "/agente/modelos",
+        json={"proveedor": "gemini", "api_key": "clave-demo"},
+    )
+    assert res.status_code == 200
+    datos = res.json()
+    assert datos["origen"] == "api"
+    ids = [m["id"] for m in datos["modelos"]]
+    assert "gemini-4-hydrogen" in ids
+    assert "gemini-4-ultra-preview" in ids
+    assert "gemini-embedding-001" not in ids

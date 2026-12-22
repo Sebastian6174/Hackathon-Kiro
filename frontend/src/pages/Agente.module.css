@@ -1,0 +1,809 @@
+/* Fases 1–3 · Pantalla Agente Skydive (multi-modelo + Computer Use) y Gestor de Servidores MCP. */
+.pagina {
+  min-height: 100%;
+  padding: var(--content-pad-y) var(--content-pad-x);
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.tabs {
+  display: inline-flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+}
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-soft);
+  cursor: pointer;
+  transition: background-color 60ms ease, color 60ms ease;
+}
+.tab:hover {
+  color: var(--color-text);
+}
+.tabActiva {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.tabActiva:hover {
+  color: var(--color-on-accent);
+}
+
+.contenedorSimple {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 980px;
+}
+
+.tarjetaPulso {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.tarjetaPulsoActiva {
+  border-color: rgba(215, 255, 63, 0.55);
+  box-shadow: 0 0 0 1px rgba(215, 255, 63, 0.12);
+}
+
+.pulsoCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.pulsoEstadoInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pulsoTitulo {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+.pulsoSub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-2);
+}
+.pulsoAcciones {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.botonPulso {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: opacity 80ms ease, transform 80ms ease;
+}
+.botonPulso:hover {
+  opacity: 0.92;
+}
+.botonPulsoActivo {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+}
+
+.controlesClaros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 860px) {
+  .controlesClaros {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.controlCard {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.controlNombre {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.controlDesc {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--color-text-2);
+  line-height: 1.35;
+}
+.selectTecla {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.selectTecla:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.barraOrdenRapida {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.entradaOrden {
+  flex: 1;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.entradaOrden:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.actividadCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.layoutAgente {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 24px;
+  align-items: start;
+}
+@media (max-width: 1120px) {
+  .contenedorSimple {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 980px;
+}
+
+.tarjetaPulso {
+  padding: 22px 24px;
+  border-radius: 18px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.tarjetaPulsoActiva {
+  border-color: rgba(215, 255, 63, 0.55);
+  box-shadow: 0 0 0 1px rgba(215, 255, 63, 0.12);
+}
+
+.pulsoCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.pulsoEstadoInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pulsoTitulo {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--color-text);
+}
+.pulsoSub {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-2);
+}
+.pulsoAcciones {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.botonPulso {
+  height: 42px;
+  padding: 0 22px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: opacity 80ms ease, transform 80ms ease;
+}
+.botonPulso:hover {
+  opacity: 0.92;
+}
+.botonPulsoActivo {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--color-text);
+  border: 1px solid var(--color-line-strong);
+}
+
+.controlesClaros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 860px) {
+  .controlesClaros {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.controlCard {
+  padding: 14px 16px;
+  border-radius: 13px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.controlNombre {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.controlDesc {
+  display: block;
+  margin-top: 2px;
+  font-size: 11.5px;
+  color: var(--color-text-2);
+  line-height: 1.35;
+}
+.selectTecla {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+.selectTecla:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.barraOrdenRapida {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.entradaOrden {
+  flex: 1;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.entradaOrden:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.actividadCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.layoutAgente {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.columnaPrincipal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.columnaLateral {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.tarjetaConfig,
+.cajaOrden,
+.panelLateral,
+.tarjetaServidor {
+  padding: 18px 20px;
+  border-radius: 16px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.gridModelo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 900px) {
+  .gridModelo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.campo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.campoCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.botonRefrescar {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-text-2);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 60ms ease, color 60ms ease;
+}
+.botonRefrescar:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+.botonRefrescar:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.entradaCustom {
+  width: 100%;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  border: 1px dashed var(--color-accent);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.entradaCustom:focus {
+  outline: none;
+  border-style: solid;
+}
+.notaModelo {
+  font-size: 11px;
+  color: var(--color-text-2);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.select,
+.entrada {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 12.5px;
+}
+.select:focus,
+.entrada:focus,
+.areaOrden:focus {
+  outline: none;
+  border-color: var(--color-accent);
+}
+
+.badgeEnv {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.togglesFila {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-line);
+}
+.toggleItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--color-text-soft);
+  cursor: pointer;
+}
+
+.areaOrden {
+  width: 100%;
+  resize: vertical;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.ordenPie {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.ordenExtras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chipBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-text-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 60ms ease, color 60ms ease, background-color 60ms ease;
+}
+.chipBtn:hover {
+  border-color: var(--color-line-strong);
+  color: var(--color-text);
+}
+.chipBtnActivo {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+}
+
+.botonParar {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.botonParar:hover {
+  background: #b91c1c;
+}
+
+.sugerencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.sugerenciaChip {
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  background: transparent;
+  color: var(--color-text-2);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 60ms ease, color 60ms ease;
+}
+.sugerenciaChip:hover:not(:disabled) {
+  border-color: var(--color-accent);
+  color: var(--color-text);
+}
+
+.tarjetaError {
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: rgba(248, 113, 113, 0.1);
+  border: 1.5px solid rgba(248, 113, 113, 0.55);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.errorTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.errorMensaje {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #fecaca;
+}
+
+.tarjetaConfirmacion {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(215, 255, 63, 0.08);
+  border: 1.5px solid var(--color-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.confirmacionTextos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.confirmacionTitulo {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.confirmacionBotones {
+  display: flex;
+  gap: 10px;
+}
+
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.evento {
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.eventoFinal {
+  border-color: rgba(215, 255, 63, 0.55);
+  background: var(--color-accent-soft);
+}
+.eventoError {
+  border-color: rgba(239, 68, 68, 0.5);
+  background: rgba(239, 68, 68, 0.08);
+}
+.eventoTitulo {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-accent);
+}
+.eventoError .eventoTitulo {
+  color: #f87171;
+}
+.eventoTexto {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--color-text);
+  white-space: pre-wrap;
+}
+.codigoJson {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  color: var(--color-text-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.45;
+  overflow-x: auto;
+  max-height: 220px;
+}
+.miniaturaPantalla {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--color-line-strong);
+  display: block;
+}
+
+.vacio {
+  padding: 28px 22px;
+  border-radius: 16px;
+  border: 1px dashed var(--color-line-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vacioTitulo {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.vacioDesc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--color-text-2);
+}
+
+.notaLateral {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-2);
+}
+.listaCapacidades {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-soft);
+}
+
+/* ---------- Pestaña MCP ---------- */
+.layoutMcp {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  max-width: 980px;
+}
+.gridMcpForm {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (max-width: 800px) {
+  .gridMcpForm {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.listaServidores {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.servidorCabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.servidorInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.servidorNombre {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.servidorDetalle {
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--color-text-3);
+  overflow-wrap: anywhere;
+}
+.servidorAcciones {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.borrarBtn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid var(--color-line);
+  color: var(--color-text-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.borrarBtn:hover {
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.45);
+}
+.gridTools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 10px;
+}
+.toolCard {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-bg);
+  border: 1px solid var(--color-line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.toolTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.toolNombre {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-accent);
+  overflow-wrap: anywhere;
+}
+.toolDesc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--color-text-2);
+}

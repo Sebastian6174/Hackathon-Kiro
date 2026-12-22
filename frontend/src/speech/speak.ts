@@ -252,7 +252,20 @@ async function obtenerBlobAudio(texto: string, forzarLocalSiFalla: boolean): Pro
   if (existente) return existente;
 
   const tarea = (async (): Promise<Blob | null> => {
-    // 1) Intenta Polly (/voz) solo si no está pausado por falta de credenciales y no se pidió modo offline puro.
+    // 1) Respeta primero la voz y velocidad seleccionadas en Ajustes (/voz/natural: Salomé/Gonzalo CO, Dalia MX, etc. o SAPI5 offline).
+    try {
+      const blob = await sintetizarVozNatural({
+        texto,
+        voz: configVoz.voz,
+        velocidad: configVoz.velocidad,
+      });
+      guardarEnCacheAudio(clave, blob);
+      return blob;
+    } catch {
+      // Si /voz/natural falló, intenta respaldo con /voz (Polly) o /voz/local.
+    }
+
+    // 2) Respaldo con Polly (/voz) solo si no está pausado por falta de credenciales y no se pidió modo offline puro.
     if (configVoz.voz !== "local-sapi" && Date.now() >= servidorNoDisponibleHasta) {
       try {
         const blob = await sintetizarVoz({ texto });
@@ -263,19 +276,6 @@ async function obtenerBlobAudio(texto: string, forzarLocalSiFalla: boolean): Pro
           servidorNoDisponibleHasta = Date.now() + PAUSA_SERVIDOR_MS;
         }
       }
-    }
-
-    // 2) Voces neurales gratuitas (edge-tts: Salomé/Gonzalo CO, etc.) con respaldo automático a Windows SAPI5 offline.
-    try {
-      const blob = await sintetizarVozNatural({
-        texto,
-        voz: configVoz.voz,
-        velocidad: configVoz.velocidad,
-      });
-      guardarEnCacheAudio(clave, blob);
-      return blob;
-    } catch {
-      // Si /voz/natural falló, intenta /voz/local en modo videollamada.
     }
 
     if (forzarLocalSiFalla) {

@@ -101,6 +101,12 @@ export interface ConfigNodoFlujo {
   cuerpoApi?: string;
   extraerApi?: string;
   mostrarRespuesta?: boolean;
+  mcpServidorId?: string;
+  mcpServidorNombre?: string;
+  mcpHerramienta?: string;
+  mcpArgumentos?: string;
+  agenteObjetivo?: string;
+  agenteModoSkydive?: boolean;
 }
 
 export interface NodoFlujo {

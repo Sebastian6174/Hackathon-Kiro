@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Permisos minimos de la ventana principal. Las acciones de Windows viven en comandos Rust propios: no habilitar los plugins shell ni opener aqui.",
-  "windows": ["main"],
+  "windows": ["main", "pulso-hud"],
   "permissions": [
     "core:default"
   ]

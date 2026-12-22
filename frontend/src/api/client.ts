@@ -300,3 +300,174 @@ export interface EstadoCamaraVirtualApi {
 export async function obtenerEstadoCamaraVirtual(): Promise<EstadoCamaraVirtualApi> {
   return pedirJson<EstadoCamaraVirtualApi>("/camara-virtual/estado");
 }
+
+// ───────────── Fase 1–3: Cliente MCP y Agente IA Multi-Modelo (Skydive) ─────────────
+export interface HerramientaMcpApi {
+  nombre: string;
+  descripcion: string;
+  esquema_entrada: Record<string, unknown>;
+}
+
+export interface ServidorMcpApi {
+  id: string;
+  nombre: string;
+  transporte: "stdio" | "http";
+  activo: boolean;
+  comando: string;
+  argumentos: string[];
+  entorno: Record<string, string>;
+  url: string;
+  cabeceras: Record<string, string>;
+  herramientas: HerramientaMcpApi[];
+}
+
+export interface ServidorMcpNuevoApi {
+  id?: string;
+  nombre: string;
+  transporte: "stdio" | "http";
+  activo?: boolean;
+  comando?: string;
+  argumentos?: string[];
+  entorno?: Record<string, string>;
+  url?: string;
+  cabeceras?: Record<string, string>;
+}
+
+export interface ResultadoMcpApi {
+  ok: boolean;
+  servidor_id: string;
+  herramienta: string;
+  texto: string;
+  es_error: boolean;
+}
+
+export type ProveedorAgenteId = "gemini" | "claude" | "openai" | "openrouter" | "ollama";
+
+export interface ModeloAgenteOpcion {
+  id: string;
+  etiqueta: string;
+  nota: string;
+}
+
+export interface ProveedorAgenteInfo {
+  id: ProveedorAgenteId;
+  nombre: string;
+  env_var: string;
+  requiere_clave: boolean;
+  tiene_clave_env: boolean;
+  modelos: string[];
+  modelos_detalle?: ModeloAgenteOpcion[];
+  defecto: string;
+  soporta_vision: boolean;
+}
+
+export interface RespuestaModelosAgenteApi {
+  origen: "api" | "catalogo";
+  modelos: ModeloAgenteOpcion[];
+  aviso: string;
+}
+
+export interface PeticionAgenteApi {
+  objetivo: string;
+  proveedor: ProveedorAgenteId;
+  modelo: string;
+  api_key?: string;
+  ollama_url?: string;
+  modo_skydive?: boolean;
+  usar_mcp?: boolean;
+  confirmar_acciones?: boolean;
+  max_pasos?: number;
+}
+
+export interface PasoAgenteResumenApi {
+  tipo: string;
+  detalle: string;
+  herramienta: string;
+  resultado: string;
+}
+
+export interface RespuestaAgenteApi {
+  ok: boolean;
+  respuesta: string;
+  pasos: PasoAgenteResumenApi[];
+  detenido: boolean;
+}
+
+export interface CapturaPantallaApi {
+  ancho_real: number;
+  alto_real: number;
+  ventana_activa: string;
+  ventanas_abiertas: string[];
+  imagen_b64: string;
+}
+
+export async function listarServidoresMcp(): Promise<ServidorMcpApi[]> {
+  return pedirJson<ServidorMcpApi[]>("/mcp/servidores");
+}
+
+export async function guardarServidorMcp(nuevo: ServidorMcpNuevoApi): Promise<ServidorMcpApi> {
+  return pedirJson<ServidorMcpApi>("/mcp/servidores", { metodo: "POST", cuerpo: nuevo });
+}
+
+export async function eliminarServidorMcp(servidorId: string): Promise<void> {
+  await pedir(`/mcp/servidores/${encodeURIComponent(servidorId)}`, { metodo: "DELETE" });
+}
+
+export async function descubrirHerramientasMcp(servidorId: string): Promise<HerramientaMcpApi[]> {
+  return pedirJson<HerramientaMcpApi[]>(`/mcp/servidores/${encodeURIComponent(servidorId)}/herramientas`, {
+    metodo: "POST",
+    tiempoMaximoMs: TIEMPO_LARGO_MS,
+  });
+}
+
+export async function ejecutarHerramientaMcp(
+  servidorId: string,
+  herramienta: string,
+  argumentos: Record<string, unknown> = {},
+): Promise<ResultadoMcpApi> {
+  return pedirJson<ResultadoMcpApi>("/mcp/ejecutar", {
+    metodo: "POST",
+    cuerpo: { servidor_id: servidorId, herramienta, argumentos },
+    tiempoMaximoMs: TIEMPO_LARGO_MS,
+  });
+}
+
+export async function listarProveedoresAgente(): Promise<ProveedorAgenteInfo[]> {
+  return pedirJson<ProveedorAgenteInfo[]>("/agente/proveedores");
+}
+
+export async function descubrirModelosAgente(
+  proveedor: ProveedorAgenteId,
+  apiKey = "",
+  ollamaUrl = "http://127.0.0.1:11434",
+): Promise<RespuestaModelosAgenteApi> {
+  return pedirJson<RespuestaModelosAgenteApi>("/agente/modelos", {
+    metodo: "POST",
+    cuerpo: { proveedor, api_key: apiKey, ollama_url: ollamaUrl },
+    tiempoMaximoMs: TIEMPO_LARGO_MS,
+  });
+}
+
+export async function obtenerPantallaAgente(): Promise<CapturaPantallaApi> {
+  return pedirJson<CapturaPantallaApi>("/agente/pantalla");
+}
+
+export async function ejecutarAgenteRest(peticion: PeticionAgenteApi): Promise<RespuestaAgenteApi> {
+  return pedirJson<RespuestaAgenteApi>("/agente/ejecutar", {
+    metodo: "POST",
+    cuerpo: peticion,
+    tiempoMaximoMs: 60_000,
+  });
+}
+
+export async function detenerAgente(): Promise<void> {
+  await pedir("/agente/detener", { metodo: "POST" });
+}
+
+export function urlWebSocketAgente(): string {
+  const base = urlBase();
+  const wsBase = base.startsWith("https://")
+    ? base.replace(/^https:/, "wss:")
+    : base.replace(/^http:/, "ws:");
+  return `${wsBase}/agente/sesion`;
+}

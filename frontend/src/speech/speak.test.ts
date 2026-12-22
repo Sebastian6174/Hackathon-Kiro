@@ -42,13 +42,13 @@ describe("hablar", () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it("llama primero a /voz y usa la voz del navegador cuando responde 503", async () => {
+  it("llama primero a la voz seleccionada (/voz/natural) y usa la del navegador cuando responde 503", async () => {
     vi.stubGlobal("fetch", async (url: string) => {
       llamadas.push(String(url));
       return respuestaError(503);
     });
     const origen = await hablar("Me duele la cabeza");
-    expect(llamadas[0]).toMatch(/\/voz$/);
+    expect(llamadas[0]).toMatch(/\/voz\/natural$/);
     expect(origen).toBe("navegador");
     expect(dicho).toEqual(["Me duele la cabeza"]);
   });

@@ -36,10 +36,13 @@ python -m PyInstaller `
     --hidden-import "vosk" `
     --hidden-import "edge_tts" `
     --hidden-import "pyvirtualcam" `
+    --hidden-import "mcp" `
+    --hidden-import "mss" `
     --hidden-import "PIL.Image" `
     --hidden-import "win32com.client" `
     --hidden-import "pythoncom" `
     --hidden-import "backend.main" `
+    --hidden-import "backend.agente.router" `
     --hidden-import "backend.playground.router" `
     --hidden-import "ml.modelo" `
     --hidden-import "uvicorn.logging" `

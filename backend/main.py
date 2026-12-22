@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from backend.agente.router import router as router_agente
 from backend.core import qdrant
 from backend.core.config import obtener_config
 from backend.core.errors import ErrorApi, registrar_manejadores
@@ -61,6 +62,7 @@ def crear_app() -> FastAPI:
     )
     registrar_manejadores(app)
     app.include_router(router_lsc)
+    app.include_router(router_agente)
     router_playground = _router_playground()
     if router_playground is not None:
         app.include_router(router_playground)

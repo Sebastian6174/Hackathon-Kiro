@@ -26,6 +26,7 @@ const GRUPOS: { rotulo: string; items: ItemMenu[] }[] = [
     items: [
       { ruta: "/atajos", nombre: "Atajos con gestos", icono: "rayo" },
       { ruta: "/flujos", nombre: "Flujos", icono: "flujos" },
+      { ruta: "/agente", nombre: "Loto · MCP", icono: "cuadricula" },
     ],
   },
 ];

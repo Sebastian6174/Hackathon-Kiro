@@ -333,6 +333,28 @@ export async function configurarAtajosGlobalesWindows(hotkeys: {
   await invoke("configurar_atajos_globales_windows", hotkeys).catch(() => undefined);
 }
 
+export async function configurarAtajoPulsoWindows(pulso: string): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("configurar_atajo_pulso_windows", { pulso }).catch(() => undefined);
+}
+
+export async function actualizarPildoraPulsoWindows(
+  visible: boolean,
+  estado: "escuchando" | "procesando" | "confirmar" | "error" | "inactivo",
+  detalle: string,
+  textoUsuario = "",
+): Promise<void> {
+  const invoke = obtenerInvoke();
+  if (!invoke) return;
+  await invoke("actualizar_pildora_pulso_windows", {
+    visible,
+    estado,
+    detalle,
+    textoUsuario,
+  }).catch(() => undefined);
+}
+
 export async function obtenerAutoinicioWindows(): Promise<boolean> {
   const invoke = obtenerInvoke();
   if (!invoke) return false;
