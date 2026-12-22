@@ -12,6 +12,8 @@ scikit-learn
 joblib
 # Codificador entrenado (ENCODER_PATH). En Windows, el torch de PyPI ya es la versión CPU.
 torch
+# Voz local en streaming (Moonshine ONNX CPU)
+moonshine-voice
 # Desarrollo
 pytest
 hypothesis

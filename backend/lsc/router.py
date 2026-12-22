@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Annotated
 from uuid import UUID
 
@@ -32,11 +33,14 @@ from backend.lsc import (
     practicar,
     reconocer,
     repositorio,
+    stt_moonshine,
+    stt_nube,
     stt_vosk,
     voz,
     voz_local,
 )
 
+log = logging.getLogger(__name__)
 router = APIRouter(tags=["lsc"])
 
 
@@ -178,18 +182,133 @@ async def ws_camara_virtual(
 
 
 @router.websocket("/voz/escuchar")
-async def ws_escuchar_voz(websocket: WebSocket) -> None:
-    """Recibe audio PCM 16 kHz Int16 mono desde el micrófono y devuelve transcripción offline en vivo con Vosk."""
+async def ws_escuchar_voz(websocket: WebSocket, proveedor: str = "local") -> None:
+    """Recibe audio PCM 16 kHz Int16 mono y devuelve transcripción en vivo (nativo local o proveedor API)."""
     await websocket.accept()
-    try:
-        reconocedor = stt_vosk.crear_reconocedor(16000)
-    except Exception as exc:  # noqa: BLE001
-        await websocket.send_json({"tipo": "error", "mensaje": str(exc)})
-        await websocket.close()
-        return
 
-    await websocket.send_json({"tipo": "listo", "motor": "vosk-es"})
+    proveedor_activo = (proveedor or "local").strip().lower()
+    api_key_stt = ""
+
+    # Si el cliente solicitó un proveedor con API key, espera su trama JSON de configuración (nunca va en la URL).
+    if proveedor_activo in {"groq", "deepgram", "openai"}:
+        try:
+            primer = await asyncio.wait_for(websocket.receive_text(), timeout=2.0)
+            import json as _json
+
+            cfg = _json.loads(primer)
+            if isinstance(cfg, dict) and cfg.get("accion") == "configurar":
+                proveedor_activo = str(cfg.get("proveedor") or proveedor_activo).strip().lower()
+                api_key_stt = str(cfg.get("api_key") or "").strip()
+        except Exception:  # noqa: BLE001
+            proveedor_activo = "local"
+            api_key_stt = ""
+        if not api_key_stt:
+            proveedor_activo = "local"
+    else:
+        proveedor_activo = "local"
+
+    # Ruta 1: Deepgram Nova-3 Streaming directo por WebSocket (con respaldo automático a local si falla conexión).
+    if proveedor_activo == "deepgram" and api_key_stt:
+        puente = stt_nube.PuenteDeepgramStreaming(api_key_stt, frecuencia=16000)
+        try:
+            await puente.conectar()
+        except Exception as exc_dg:  # noqa: BLE001
+            log.warning("Deepgram no disponible (%s); cayendo a motor nativo local.", exc_dg)
+            await puente.cerrar()
+            proveedor_activo = "local"
+        else:
+            await websocket.send_json({"tipo": "listo", "motor": "deepgram-nova3"})
+            ultimo_parcial = ""
+
+            async def _reenviar_deepgram() -> None:
+                nonlocal ultimo_parcial
+                cola = puente.obtener_cola()
+                while True:
+                    item = await cola.get()
+                    if item is None:
+                        break
+                    tipo, texto = item
+                    if tipo == "final":
+                        ultimo_parcial = ""
+                        await websocket.send_json({"tipo": "final", "texto": texto})
+                    elif tipo == "parcial" and texto != ultimo_parcial:
+                        ultimo_parcial = texto
+                        await websocket.send_json({"tipo": "parcial", "texto": texto})
+
+            tarea_envio = asyncio.create_task(_reenviar_deepgram())
+            try:
+                while True:
+                    mensaje = await websocket.receive()
+                    if mensaje.get("type") == "websocket.disconnect":
+                        break
+                    datos = mensaje.get("bytes")
+                    if datos:
+                        await puente.enviar_pcm(datos)
+                    elif mensaje.get("text") and "reiniciar" in mensaje["text"]:
+                        ultimo_parcial = ""
+                        await puente.reiniciar()
+            except WebSocketDisconnect:
+                pass
+            except Exception:  # noqa: BLE001
+                pass
+            finally:
+                await puente.cerrar()
+                tarea_envio.cancel()
+                try:
+                    await tarea_envio
+                except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                    pass
+            return
+
+    # Ruta 2: Nativo local (Moonshine / Vosk) o híbrido (parciales locales en vivo + frase final exacta Groq/OpenAI).
+    sesion_moonshine: stt_moonshine.SesionMoonshine | None = None
+    reconocedor_vosk = None
+    motor = "moonshine-small-es"
+
+    try:
+        sesion_moonshine = await asyncio.to_thread(stt_moonshine.crear_sesion, 16000)
+        motor = sesion_moonshine.motor
+    except Exception as exc_moon:  # noqa: BLE001
+        log.warning("Moonshine no disponible (%s); usando respaldo Vosk.", exc_moon)
+        try:
+            reconocedor_vosk = await asyncio.to_thread(stt_vosk.crear_reconocedor, 16000)
+            motor = "vosk-es"
+        except Exception as exc_vosk:  # noqa: BLE001
+            await websocket.send_json({"tipo": "error", "mensaje": str(exc_vosk)})
+            await websocket.close()
+            return
+
+    usar_refinado_http = proveedor_activo in {"groq", "openai"} and bool(api_key_stt)
+    etiqueta_motor = f"{proveedor_activo}-stt" if usar_refinado_http else motor
+    await websocket.send_json({"tipo": "listo", "motor": etiqueta_motor})
+
     ultimo_parcial = ""
+    buffer_pcm = bytearray()
+    max_bytes_pcm = 16000 * 2 * 25  # hasta 25 s de audio por segmento
+
+    async def _emitir_final(texto_local: str) -> None:
+        nonlocal ultimo_parcial
+        ultimo_parcial = ""
+        texto_final = texto_local
+        if usar_refinado_http and len(buffer_pcm) >= 6400:
+            audio_seg = bytes(buffer_pcm)
+            buffer_pcm.clear()
+            try:
+                refinado = await stt_nube.transcribir_audio_http(
+                    proveedor_activo,
+                    api_key_stt,
+                    audio_seg,
+                    frecuencia=16000,
+                )
+                if refinado:
+                    texto_final = refinado
+            except Exception as exc_cloud:  # noqa: BLE001
+                log.warning("STT %s falló (%s); usando transcripción local.", proveedor_activo, exc_cloud)
+        else:
+            buffer_pcm.clear()
+        if texto_final:
+            await websocket.send_json({"tipo": "final", "texto": texto_final})
+
     try:
         while True:
             mensaje = await websocket.receive()
@@ -197,21 +316,43 @@ async def ws_escuchar_voz(websocket: WebSocket) -> None:
                 break
             datos = mensaje.get("bytes")
             if datos:
-                if reconocedor.AcceptWaveform(datos):
-                    texto = stt_vosk.extraer_texto(reconocedor.Result(), "text")
-                    ultimo_parcial = ""
-                    if texto:
-                        await websocket.send_json({"tipo": "final", "texto": texto})
-                else:
-                    parcial = stt_vosk.extraer_texto(reconocedor.PartialResult(), "partial")
-                    if parcial and parcial != ultimo_parcial:
-                        ultimo_parcial = parcial
-                        await websocket.send_json({"tipo": "parcial", "texto": parcial})
+                if usar_refinado_http:
+                    buffer_pcm.extend(datos)
+                    if len(buffer_pcm) > max_bytes_pcm:
+                        del buffer_pcm[: len(buffer_pcm) - max_bytes_pcm]
+
+                if sesion_moonshine is not None:
+                    eventos = await asyncio.to_thread(sesion_moonshine.procesar_pcm, datos)
+                    for tipo, texto in eventos:
+                        if tipo == "final":
+                            await _emitir_final(texto)
+                        elif tipo == "parcial" and texto != ultimo_parcial:
+                            ultimo_parcial = texto
+                            await websocket.send_json({"tipo": "parcial", "texto": texto})
+                elif reconocedor_vosk is not None:
+                    if reconocedor_vosk.AcceptWaveform(datos):
+                        texto = stt_vosk.extraer_texto(reconocedor_vosk.Result(), "text")
+                        if texto:
+                            await _emitir_final(texto)
+                        else:
+                            buffer_pcm.clear()
+                    else:
+                        parcial = stt_vosk.extraer_texto(reconocedor_vosk.PartialResult(), "partial")
+                        if parcial and parcial != ultimo_parcial:
+                            ultimo_parcial = parcial
+                            await websocket.send_json({"tipo": "parcial", "texto": parcial})
             elif mensaje.get("text"):
                 if "reiniciar" in mensaje["text"]:
-                    reconocedor.Reset()
                     ultimo_parcial = ""
+                    buffer_pcm.clear()
+                    if sesion_moonshine is not None:
+                        await asyncio.to_thread(sesion_moonshine.reiniciar)
+                    elif reconocedor_vosk is not None:
+                        reconocedor_vosk.Reset()
     except WebSocketDisconnect:
         pass
     except Exception:  # noqa: BLE001
         pass
+    finally:
+        if sesion_moonshine is not None:
+            await asyncio.to_thread(sesion_moonshine.cerrar)

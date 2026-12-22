@@ -144,36 +144,29 @@
 }
 
 /* ---------- Claves API ---------- */
-.listaClaves {
+.claveSelectGrid {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.92fr) minmax(0, 1.35fr);
+  gap: 14px 16px;
+  align-items: end;
+}
+@media (max-width: 720px) {
+  .claveSelectGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.claveCampoCol {
   display: flex;
   flex-direction: column;
-}
-.claveCard {
-  padding: 16px 2px;
-  border-bottom: 1px solid var(--color-line);
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.claveCard:first-child {
-  padding-top: 6px;
-}
-.claveCard:last-child {
-  border-bottom: 0;
-  padding-bottom: 2px;
-}
-.claveTop {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+  gap: 7px;
+  min-width: 0;
 }
 .enlaceSutil {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--color-text-2);
   text-decoration: none;
+  white-space: nowrap;
 }
 .enlaceSutil:hover {
   color: var(--color-accent);
@@ -186,17 +179,21 @@
 .claveInput {
   flex: 1;
   min-width: 0;
-  height: 36px;
+  height: 38px;
   padding: 0 12px;
   border-radius: 10px;
   border: 1px solid var(--color-line-strong);
-  background: var(--color-surface);
+  background: var(--color-bg);
   color: var(--color-text);
   font-size: 12.5px;
 }
 .claveInput:focus {
   outline: none;
   border-color: var(--color-accent);
+}
+.claveInput:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
 }
 
 /* ---------- Conexiones MCP ---------- */

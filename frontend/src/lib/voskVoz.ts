@@ -1,7 +1,8 @@
-// Cliente de escucha de voz 100 % offline por micrófono usando el backend Vosk (/voz/escuchar).
-// Incluye protección anti-eco (pausa y vacía Vosk mientras habla el sistema) y filtro de ruido externo
-// (cancelación de eco/ruido del navegador + filtro paso-banda de voz 110–3800 Hz + puerta de ruido RMS).
+// Cliente de escucha de voz para todo el sistema (/voz/escuchar): soporta motor nativo local (Moonshine/Vosk)
+// o proveedores con API key configurados en Ajustes (Groq Whisper, Deepgram Nova-3, OpenAI).
+// Incluye protección anti-eco y filtro de ruido externo (paso-banda 110–3800 Hz + puerta RMS).
 import { urlBase } from "../api/client";
+import { obtenerCredencialSttActiva, type ProveedorSttId } from "./sttConfig";
 
 export type NivelFiltroRuido = "suave" | "medio" | "fuerte";
 
@@ -33,10 +34,12 @@ export interface SesionVosk {
   actualizarFiltroRuido: (activo: boolean, nivel: NivelFiltroRuido) => void;
 }
 
-function urlWebSocketVoz(): string {
+function urlWebSocketVoz(proveedor: ProveedorSttId): string {
   const base = urlBase();
-  if (base.startsWith("https://")) return `${base.replace(/^https:/, "wss:")}/voz/escuchar`;
-  return `${base.replace(/^http:/, "ws:")}/voz/escuchar`;
+  const raiz = base.startsWith("https://")
+    ? `${base.replace(/^https:/, "wss:")}/voz/escuchar`
+    : `${base.replace(/^http:/, "ws:")}/voz/escuchar`;
+  return proveedor === "local" ? raiz : `${raiz}?proveedor=${encodeURIComponent(proveedor)}`;
 }
 
 /** Convierte Float32 [-1, 1] a Int16 mono remuestreado a 16 000 Hz. */
@@ -87,8 +90,25 @@ export async function iniciarEscuchaVosk(opciones: OpcionesVosk): Promise<Sesion
     throw new Error("Permiso de micrófono denegado o micrófono no encontrado.");
   }
 
-  const ws = new WebSocket(urlWebSocketVoz());
+  const credencialStt = obtenerCredencialSttActiva();
+  const ws = new WebSocket(urlWebSocketVoz(credencialStt.proveedor));
   ws.binaryType = "arraybuffer";
+
+  ws.onopen = () => {
+    if (credencialStt.proveedor !== "local" && credencialStt.apiKey) {
+      try {
+        ws.send(
+          JSON.stringify({
+            accion: "configurar",
+            proveedor: credencialStt.proveedor,
+            api_key: credencialStt.apiKey,
+          }),
+        );
+      } catch {
+        /* ignorar */
+      }
+    }
+  };
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
   const ctx = new AudioCtx();

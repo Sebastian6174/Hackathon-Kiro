@@ -37,6 +37,7 @@ def _configurar_entorno() -> int:
     os.environ.setdefault("ENCODER_PATH", str(recursos / "ml" / "modelos" / "encoder.pt"))
     os.environ.setdefault("LETRAS_PATH", str(recursos / "ml" / "modelos" / "letras.joblib"))
     os.environ.setdefault("VOSK_MODEL_PATH", str(recursos / "ml" / "modelos" / "vosk-model-small-es-0.42"))
+    os.environ.setdefault("MOONSHINE_MODEL_PATH", str(recursos / "ml" / "modelos" / "moonshine-small-streaming-es"))
     os.environ.setdefault(
         "CORS_ORIGENES",
         "http://tauri.localhost,https://tauri.localhost,tauri://localhost,http://localhost:5173,http://127.0.0.1:5173",

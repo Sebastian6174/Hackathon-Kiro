@@ -30,10 +30,17 @@ python -m PyInstaller `
     --add-data "$(Join-Path $raiz 'ml\modelos\encoder.pt');ml\modelos" `
     --add-data "$(Join-Path $raiz 'ml\modelos\letras.joblib');ml\modelos" `
     --add-data "$(Join-Path $raiz 'ml\modelos\vosk-model-small-es-0.42');ml\modelos\vosk-model-small-es-0.42" `
+    --add-data "$(Join-Path $raiz 'ml\modelos\moonshine-small-streaming-es');ml\modelos\moonshine-small-streaming-es" `
     --add-data "$(Join-Path $raiz 'backend\lsc\prompts\glosas_a_frase.md');backend\lsc\prompts" `
     --collect-binaries "vosk" `
+    --collect-binaries "moonshine_voice" `
     --collect-binaries "pyvirtualcam" `
     --hidden-import "vosk" `
+    --hidden-import "moonshine_voice" `
+    --hidden-import "google_crc32c" `
+    --hidden-import "backend.lsc.stt_moonshine" `
+    --hidden-import "backend.lsc.stt_nube" `
+    --hidden-import "websockets" `
     --hidden-import "edge_tts" `
     --hidden-import "pyvirtualcam" `
     --hidden-import "mcp" `
@@ -103,6 +110,7 @@ python -m PyInstaller `
 if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del sidecar Python." }
 
 Write-Host "=== 3/3 Compilando instalador NSIS de Iris (.exe) ===" -ForegroundColor Cyan
+$env:CARGO_BUILD_JOBS = "2"
 npx tauri build --bundles nsis
 if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del instalador Tauri." }
 

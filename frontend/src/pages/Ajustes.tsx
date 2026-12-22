@@ -37,6 +37,14 @@ import {
   parsearCabecerasApi,
 } from "../lib/escritorio";
 import { combinacionDesdeEvento, type HotkeysGlobales } from "../lib/hotkeys";
+import {
+  guardarConfigStt,
+  leerConfigStt,
+  PROVEEDORES_STT,
+  type ConfigSttLocal,
+  type ProveedorSttConClave,
+  type ProveedorSttId,
+} from "../lib/sttConfig";
 import type { NivelFiltroRuido } from "../lib/voskVoz";
 import {
   probarSalidaVideollamada,
@@ -266,9 +274,24 @@ export function Ajustes() {
     TABS_AJUSTES.some((t) => t.id === tabInicial) ? tabInicial : "general",
   );
   const [busqueda, setBusqueda] = useState("");
-  const [clavesVisibles, setClavesVisibles] = useState<
-    Partial<Record<ProveedorAgenteId, boolean>>
-  >({});
+  const provQuery = searchParams.get("proveedor") as ProveedorAgenteId | null;
+  const [proveedorClaveSel, setProveedorClaveSel] = useState<ProveedorAgenteId>(
+    PROVEEDORES_CLAVE.some((p) => p.id === provQuery)
+      ? provQuery!
+      : configLoto.proveedor,
+  );
+  const [mostrarClaveModelo, setMostrarClaveModelo] = useState(false);
+
+  const [configStt, setConfigStt] = useState<ConfigSttLocal>(leerConfigStt);
+  const [mostrarClaveStt, setMostrarClaveStt] = useState(false);
+
+  const actualizarStt = useCallback((parcial: Partial<ConfigSttLocal>) => {
+    setConfigStt((prev) => {
+      const siguiente: ConfigSttLocal = { ...prev, ...parcial };
+      guardarConfigStt(siguiente);
+      return siguiente;
+    });
+  }, []);
 
   const enEscritorio = esAppEscritorio();
   const soportaSink = soportaEnrutamientoSalida();
@@ -809,104 +832,291 @@ export function Ajustes() {
       tabNombre: "Claves API",
       palabras:
         "api key claves token gemini claude openai openrouter ollama modelo loto cache",
-      contenido: (
-        <section className={estilos.tarjeta}>
-          <div className={estilos.tarjetaCabecera}>
-            <div>
-              <h2 className={estilos.nombre}>Claves API por proveedor</h2>
-              <p className={estilos.detalle}>
-                Tus claves se guardan únicamente en la caché local de este PC y
-                se verifican automáticamente al elegir modelo en Loto.
-              </p>
+      contenido: (() => {
+        const prov =
+          PROVEEDORES_CLAVE.find((p) => p.id === proveedorClaveSel) ??
+          PROVEEDORES_CLAVE[0]!;
+        const infoBackend = proveedores.find((p) => p.id === prov.id);
+        const valorActual = prov.esLocal
+          ? configLoto.ollamaUrl
+          : (configLoto.apiKeys[prov.id] ?? "");
+
+        return (
+          <section className={estilos.tarjeta}>
+            <div className={estilos.tarjetaCabecera}>
+              <div>
+                <h2 className={estilos.nombre}>Claves API de modelos (Loto)</h2>
+                <p className={estilos.detalle}>
+                  Elige el proveedor para consultar o editar su clave. Todo se
+                  guarda en la caché local de este PC.
+                </p>
+              </div>
+              <a
+                href={prov.enlace}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={estilos.enlaceSutil}
+              >
+                {prov.esLocal ? "Descargar Ollama ↗" : "Obtener clave ↗"}
+              </a>
             </div>
-          </div>
 
-          <div className={estilos.listaClaves}>
-            {PROVEEDORES_CLAVE.map((prov) => {
-              const infoBackend = proveedores.find((p) => p.id === prov.id);
-              const visible = Boolean(clavesVisibles[prov.id]);
-              const valorActual = prov.esLocal
-                ? configLoto.ollamaUrl
-                : (configLoto.apiKeys[prov.id] ?? "");
+            <div className={estilos.claveSelectGrid}>
+              <div className={estilos.claveCampoCol}>
+                <label
+                  htmlFor="selector-proveedor-clave"
+                  className={estilos.virtualEtiqueta}
+                >
+                  Proveedor de IA
+                </label>
+                <SelectIris
+                  id="selector-proveedor-clave"
+                  ariaLabel="Proveedor de IA para configurar clave API"
+                  valor={prov.id}
+                  opciones={PROVEEDORES_CLAVE.map((p) => {
+                    const tieneLocal = p.esLocal
+                      ? true
+                      : Boolean((configLoto.apiKeys[p.id] ?? "").trim()) ||
+                        Boolean(
+                          proveedores.find((b) => b.id === p.id)
+                            ?.tiene_clave_env,
+                        );
+                    return {
+                      valor: p.id,
+                      etiqueta: p.nombre,
+                      detalle: p.esLocal
+                        ? "Local en tu PC"
+                        : tieneLocal
+                          ? "Clave guardada"
+                          : "Sin clave configurada",
+                    };
+                  })}
+                  onChange={(v) => {
+                    setProveedorClaveSel(v as ProveedorAgenteId);
+                    setMostrarClaveModelo(false);
+                  }}
+                />
+              </div>
 
-              return (
-                <div key={prov.id} className={estilos.claveCard}>
-                  <div className={estilos.claveTop}>
-                    <div>
-                      <strong className={estilos.hotkeyEtiqueta}>
-                        {prov.nombre}
-                      </strong>
-                      <p className={estilos.hotkeyDesc}>{prov.descripcion}</p>
-                    </div>
-                    <a
-                      href={prov.enlace}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={estilos.enlaceSutil}
-                    >
-                      {prov.esLocal ? "Descargar Ollama ↗" : "Obtener clave ↗"}
-                    </a>
-                  </div>
-
-                  <div className={estilos.claveInputFila}>
-                    <input
-                      type={prov.esLocal || visible ? "text" : "password"}
-                      className={estilos.claveInput}
-                      value={valorActual}
-                      onChange={(e) => {
-                        if (prov.esLocal) {
-                          actualizarLoto({ ollamaUrl: e.target.value });
-                        } else {
-                          actualizarLoto({
-                            apiKeys: {
-                              ...configLoto.apiKeys,
-                              [prov.id]: e.target.value,
-                            },
-                          });
-                        }
-                      }}
-                      placeholder={
-                        !prov.esLocal && infoBackend?.tiene_clave_env
-                          ? "Clave activa en variables de entorno (opcional sobreescribir)"
-                          : prov.placeholder
+              <div className={estilos.claveCampoCol}>
+                <label
+                  htmlFor="input-clave-modelo"
+                  className={estilos.virtualEtiqueta}
+                >
+                  {prov.esLocal ? "Dirección local" : `Clave API de ${prov.nombre}`}
+                </label>
+                <div className={estilos.claveInputFila}>
+                  <input
+                    id="input-clave-modelo"
+                    type={prov.esLocal || mostrarClaveModelo ? "text" : "password"}
+                    className={estilos.claveInput}
+                    value={valorActual}
+                    onChange={(e) => {
+                      if (prov.esLocal) {
+                        actualizarLoto({ ollamaUrl: e.target.value });
+                      } else {
+                        actualizarLoto({
+                          apiKeys: {
+                            ...configLoto.apiKeys,
+                            [prov.id]: e.target.value,
+                          },
+                        });
                       }
-                      aria-label={`Clave API de ${prov.nombre}`}
-                    />
-                    {!prov.esLocal ? (
-                      <button
-                        type="button"
-                        className={estilos.restablecerBtn}
-                        onClick={() =>
-                          setClavesVisibles((prev) => ({
-                            ...prev,
-                            [prov.id]: !prev[prov.id],
-                          }))
-                        }
-                      >
-                        {visible ? "Ocultar" : "Mostrar"}
-                      </button>
-                    ) : null}
-                    {!prov.esLocal && valorActual ? (
-                      <button
-                        type="button"
-                        className={estilos.restablecerBtn}
-                        onClick={() => {
-                          actualizarLoto({
-                            apiKeys: { ...configLoto.apiKeys, [prov.id]: "" },
-                          });
-                          avisar(`Clave de ${prov.nombre} eliminada.`);
-                        }}
-                      >
-                        Borrar
-                      </button>
-                    ) : null}
-                  </div>
+                    }}
+                    placeholder={
+                      !prov.esLocal && infoBackend?.tiene_clave_env
+                        ? "Clave activa en variables de entorno (opcional sobreescribir)"
+                        : prov.placeholder
+                    }
+                    aria-label={
+                      prov.esLocal
+                        ? "Dirección local de Ollama"
+                        : `Clave API de ${prov.nombre}`
+                    }
+                  />
+                  {!prov.esLocal ? (
+                    <button
+                      type="button"
+                      className={estilos.restablecerBtn}
+                      onClick={() => setMostrarClaveModelo((v) => !v)}
+                    >
+                      {mostrarClaveModelo ? "Ocultar" : "Mostrar"}
+                    </button>
+                  ) : null}
+                  {!prov.esLocal && valorActual ? (
+                    <button
+                      type="button"
+                      className={estilos.restablecerBtn}
+                      onClick={() => {
+                        actualizarLoto({
+                          apiKeys: { ...configLoto.apiKeys, [prov.id]: "" },
+                        });
+                        avisar(`Clave de ${prov.nombre} eliminada.`);
+                      }}
+                    >
+                      Borrar
+                    </button>
+                  ) : null}
                 </div>
-              );
-            })}
-          </div>
-        </section>
-      ),
+              </div>
+            </div>
+
+            <p className={estilos.hotkeyDesc}>{prov.descripcion}</p>
+          </section>
+        );
+      })(),
+    },
+    {
+      id: "claves-stt",
+      tab: "claves",
+      tabNombre: "Claves API",
+      palabras:
+        "voz a texto stt reconocimiento dictado microfono moonshine vosk groq whisper deepgram nova openai api key nativo",
+      contenido: (() => {
+        const sttMeta =
+          PROVEEDORES_STT.find((p) => p.id === configStt.proveedor) ??
+          PROVEEDORES_STT[0]!;
+        const esNativo = Boolean(sttMeta.esNativo);
+        const claveSttActual = esNativo
+          ? ""
+          : (configStt.apiKeys[sttMeta.id as ProveedorSttConClave] ?? "");
+
+        return (
+          <section className={estilos.tarjeta}>
+            <div className={estilos.tarjetaCabecera}>
+              <div>
+                <h2 className={estilos.nombre}>
+                  Reconocimiento de voz a texto (todo el sistema)
+                </h2>
+                <p className={estilos.detalle}>
+                  Define el motor que transcribe tu micrófono en Loto, Atajos de
+                  voz y grabación. Por defecto usa el motor nativo sin internet.
+                </p>
+              </div>
+              {sttMeta.enlace ? (
+                <a
+                  href={sttMeta.enlace}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={estilos.enlaceSutil}
+                >
+                  Obtener clave ↗
+                </a>
+              ) : null}
+            </div>
+
+            <div className={estilos.claveSelectGrid}>
+              <div className={estilos.claveCampoCol}>
+                <label
+                  htmlFor="selector-proveedor-stt"
+                  className={estilos.virtualEtiqueta}
+                >
+                  Motor de voz a texto
+                </label>
+                <SelectIris
+                  id="selector-proveedor-stt"
+                  ariaLabel="Motor de reconocimiento de voz a texto"
+                  valor={sttMeta.id}
+                  opciones={PROVEEDORES_STT.map((p) => {
+                    const tieneClave = p.esNativo
+                      ? true
+                      : Boolean(
+                          (
+                            configStt.apiKeys[p.id as ProveedorSttConClave] ?? ""
+                          ).trim(),
+                        );
+                    return {
+                      valor: p.id,
+                      etiqueta: p.nombre,
+                      detalle: p.esNativo
+                        ? p.detalle
+                        : tieneClave
+                          ? `${p.detalle} · Clave guardada`
+                          : p.detalle,
+                    };
+                  })}
+                  onChange={(v) => {
+                    const siguiente = v as ProveedorSttId;
+                    actualizarStt({ proveedor: siguiente });
+                    setMostrarClaveStt(false);
+                    const meta = PROVEEDORES_STT.find((p) => p.id === siguiente);
+                    if (meta) {
+                      avisar(`Motor de voz cambiado a ${meta.nombre}.`);
+                    }
+                  }}
+                />
+              </div>
+
+              <div className={estilos.claveCampoCol}>
+                <label
+                  htmlFor="input-clave-stt"
+                  className={estilos.virtualEtiqueta}
+                >
+                  {esNativo
+                    ? "Clave API (no requerida)"
+                    : `Clave API de ${sttMeta.nombre.split("·")[0]!.trim()}`}
+                </label>
+                <div className={estilos.claveInputFila}>
+                  <input
+                    id="input-clave-stt"
+                    type={esNativo || mostrarClaveStt ? "text" : "password"}
+                    className={estilos.claveInput}
+                    disabled={esNativo}
+                    value={claveSttActual}
+                    onChange={(e) => {
+                      if (esNativo) return;
+                      const idProv = sttMeta.id as ProveedorSttConClave;
+                      actualizarStt({
+                        apiKeys: {
+                          ...configStt.apiKeys,
+                          [idProv]: e.target.value,
+                        },
+                      });
+                    }}
+                    placeholder={sttMeta.placeholder}
+                    aria-label={
+                      esNativo
+                        ? "Motor nativo sin clave API"
+                        : `Clave API para ${sttMeta.nombre}`
+                    }
+                  />
+                  {!esNativo ? (
+                    <button
+                      type="button"
+                      className={estilos.restablecerBtn}
+                      onClick={() => setMostrarClaveStt((v) => !v)}
+                    >
+                      {mostrarClaveStt ? "Ocultar" : "Mostrar"}
+                    </button>
+                  ) : null}
+                  {!esNativo && claveSttActual ? (
+                    <button
+                      type="button"
+                      className={estilos.restablecerBtn}
+                      onClick={() => {
+                        const idProv = sttMeta.id as ProveedorSttConClave;
+                        actualizarStt({
+                          apiKeys: { ...configStt.apiKeys, [idProv]: "" },
+                        });
+                        avisar("Clave de voz eliminada (usará respaldo nativo).");
+                      }}
+                    >
+                      Borrar
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+
+            <p className={estilos.hotkeyDesc}>
+              {sttMeta.descripcion}
+              {!esNativo && !claveSttActual.trim()
+                ? " Mientras no ingreses una clave, Iris seguirá usando el motor nativo local automáticamente."
+                : ""}
+            </p>
+          </section>
+        );
+      })(),
     },
 
     // ───────────── VOZ Y AUDIO ─────────────

@@ -26,6 +26,7 @@ import {
   mostrarTextoFlotanteEscritorio,
 } from "../lib/escritorio";
 import { listarFlujosGuardados, obtenerFlujoGuardado } from "../lib/flujosGuardados";
+import { EVENTO_STT_CONFIG } from "../lib/sttConfig";
 import { iniciarEscuchaVosk, type SesionVosk } from "../lib/voskVoz";
 import { configurarVozSalida, estaHablandoSistema, hablar } from "../speech/speak";
 import { useAppState } from "./AppState";
@@ -191,9 +192,17 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
   const [textoUsuario, setTextoUsuario] = useState("");
   const [confirmacion, setConfirmacion] = useState<ConfirmacionPulso | null>(null);
   const [ultimoError, setUltimoError] = useState<string | null>(null);
+  const [sttVersion, setSttVersion] = useState(0);
+
+  useEffect(() => {
+    const alCambiarStt = () => setSttVersion((v) => v + 1);
+    window.addEventListener(EVENTO_STT_CONFIG, alCambiarStt);
+    return () => window.removeEventListener(EVENTO_STT_CONFIG, alCambiarStt);
+  }, []);
 
   const wsRef = useRef<WebSocket | null>(null);
   const sesionVoskRef = useRef<SesionVosk | null>(null);
+  const cancelarDictadoRef = useRef<(() => boolean) | null>(null);
   const activoRef = useRef(activo);
   const ejecutandoRef = useRef(ejecutando);
   const configRef = useRef(config);
@@ -561,7 +570,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [config.iniciarLotoSiempre, proveedores.length, activarPulso, tieneClaveConfigurada]);
 
-  // Escucha de voz offline (Vosk) con ventana amplia: acumula frases con pausas breves y envía tras 2.3 s de silencio.
+  // Escucha de voz local en streaming (Moonshine neuronal con respaldo Vosk): acumula frases con pausas breves.
   useEffect(() => {
     if (!activo || !config.lecturaVoz) {
       sesionVoskRef.current?.detener();
@@ -569,10 +578,13 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    const PAUSA_ENVIO_VOZ_MS = 2300;
+    let pausaEnvioMs = 2300;
     let cancelado = false;
     let acumulado = "";
+    let hayParcialActivo = false;
+    let ignorarVozHasta = 0;
     let temporizadorEnvio: number | null = null;
+    let temporizadorAvisoCancel: number | null = null;
 
     const limpiarTemporizador = () => {
       if (temporizadorEnvio !== null) {
@@ -588,22 +600,54 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
         if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
         const completo = acumulado.trim();
         acumulado = "";
+        hayParcialActivo = false;
         if (completo.length >= 3) {
           enviarOrden(completo);
         } else {
           setTextoUsuario("");
         }
-      }, PAUSA_ENVIO_VOZ_MS);
+      }, pausaEnvioMs);
+    };
+
+    // Permite cancelar con Esc un comando que el usuario esté dictando a mitad de frase.
+    cancelarDictadoRef.current = () => {
+      if (!acumulado && !hayParcialActivo && temporizadorEnvio === null) {
+        return false;
+      }
+      limpiarTemporizador();
+      acumulado = "";
+      hayParcialActivo = false;
+      // Ignora los restos de la frase que ya venían en tránsito durante ~800 ms.
+      ignorarVozHasta = performance.now() + 800;
+      sesionVoskRef.current?.reiniciar();
+      setTextoUsuario("");
+      setDetalleFase("Comando cancelado");
+      if (temporizadorAvisoCancel !== null) {
+        window.clearTimeout(temporizadorAvisoCancel);
+      }
+      temporizadorAvisoCancel = window.setTimeout(() => {
+        temporizadorAvisoCancel = null;
+        if (!cancelado && activoRef.current && !ejecutandoRef.current) {
+          setDetalleFase("Escuchando voz…");
+        }
+      }, 1100);
+      return true;
     };
 
     void iniciarEscuchaVosk({
       filtrarRuido,
       nivelFiltroRuido,
       estaPausado: estaHablandoSistema,
+      onListo: (motor: string) => {
+        // Moonshine y los motores en nube ya cierran cada frase con VAD preciso.
+        pausaEnvioMs = motor === "vosk-es" ? 2300 : 1500;
+      },
       onParcial: (texto: string) => {
         if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
+        if (performance.now() < ignorarVozHasta) return;
         const p = texto.trim();
         if (!p) return;
+        hayParcialActivo = true;
         limpiarTemporizador();
         const visible = acumulado ? `${acumulado} ${p}` : p;
         setTextoUsuario(visible);
@@ -611,8 +655,10 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
       },
       onFinal: (texto: string) => {
         if (cancelado || ejecutandoRef.current || estaHablandoSistema()) return;
+        if (performance.now() < ignorarVozHasta) return;
         const limpio = texto.trim();
         if (limpio.length < 2) return;
+        hayParcialActivo = false;
         acumulado = acumulado ? `${acumulado} ${limpio}` : limpio;
         setTextoUsuario(acumulado);
         setDetalleFase("Escuchando…");
@@ -631,20 +677,35 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
 
     return () => {
       cancelado = true;
+      cancelarDictadoRef.current = null;
       limpiarTemporizador();
+      if (temporizadorAvisoCancel !== null) {
+        window.clearTimeout(temporizadorAvisoCancel);
+      }
       acumulado = "";
+      hayParcialActivo = false;
       sesionVoskRef.current?.detener();
       sesionVoskRef.current = null;
     };
-  }, [activo, config.lecturaVoz, filtrarRuido, nivelFiltroRuido, enviarOrden, avisar]);
+  }, [activo, config.lecturaVoz, filtrarRuido, nivelFiltroRuido, enviarOrden, avisar, sttVersion]);
 
-  // Escucha del atajo global de Windows (Tauri) + fallback en navegador + Esc de emergencia desde cualquier página.
+  // Escucha del atajo global de Windows (Tauri) + fallback en navegador + Esc de emergencia (ejecución y dictado).
   useEffect(() => {
+    const manejarEscapeLoto = () => {
+      if (ejecutandoRef.current) {
+        void pararEjecucion();
+        return true;
+      }
+      if (activoRef.current && cancelarDictadoRef.current?.()) {
+        return true;
+      }
+      return false;
+    };
+
     const alTecla = (e: KeyboardEvent) => {
       if (document.body.dataset.grabandoHotkey === "true") return;
-      if (e.key === "Escape" && ejecutandoRef.current) {
+      if (e.key === "Escape" && manejarEscapeLoto()) {
         e.preventDefault();
-        void pararEjecucion();
         return;
       }
       if (!esAppEscritorio() && coincideTeclaLocal(e, configRef.current.atajoTecla)) {
@@ -661,8 +722,8 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
           if (eventosHk.includes("alternar_pulso")) {
             alternarPulso();
           }
-          if (eventosHk.includes("parar_loto") && ejecutandoRef.current) {
-            void pararEjecucion();
+          if (eventosHk.includes("parar_loto")) {
+            manejarEscapeLoto();
           }
           if (eventosHk.includes("minimizar_barra_loto")) {
             actualizarConfig({ barraFlotanteMinimizada: true });

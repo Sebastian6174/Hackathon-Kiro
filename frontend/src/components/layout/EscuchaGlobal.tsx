@@ -1,6 +1,6 @@
 // Servicio global montado en AppShell: mantiene activa la escucha de voz offline (Vosk)
 // y los atajos globales de teclado (Ctrl+Alt+E y Ctrl+Alt+V) sin importar qué pantalla o app de Windows esté abierta.
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { ejecutarPeticionApi } from "../../api/client";
 import { coincideComandoVoz, listarComandosVoz } from "../../lib/comandosVoz";
@@ -20,6 +20,7 @@ import {
 import { registrarActividadLocal } from "../../lib/flujosGuardados";
 import { coincideEventoConCombinacion } from "../../lib/hotkeys";
 import { iniciarEscuchaVosk, type SesionVosk } from "../../lib/voskVoz";
+import { EVENTO_STT_CONFIG } from "../../lib/sttConfig";
 import { estaHablandoSistema, hablar, suscribirEstadoHabla } from "../../speech/speak";
 import { useAppState } from "../../state/AppState";
 
@@ -260,8 +261,15 @@ export function EscuchaGlobal() {
     return () => window.removeEventListener("keydown", alTecla);
   }, [aplicarAtajoGlobal]);
 
-  // 3) Escucha continua de voz offline con Vosk en TODA la app (se pausa solo en /registrar para no chocar con el grabador).
+  // 3) Escucha continua de voz en TODA la app (se pausa solo en /registrar para no chocar con el grabador).
   const pausadoPorGrabador = ubicacion.pathname.startsWith("/registrar");
+  const [sttVersion, setSttVersion] = useState(0);
+
+  useEffect(() => {
+    const alCambiarStt = () => setSttVersion((v) => v + 1);
+    window.addEventListener(EVENTO_STT_CONFIG, alCambiarStt);
+    return () => window.removeEventListener(EVENTO_STT_CONFIG, alCambiarStt);
+  }, []);
 
   useEffect(() => {
     if (!escuchaVoz || pausadoPorGrabador) {
@@ -273,7 +281,7 @@ export function EscuchaGlobal() {
     }
 
     let activo = true;
-    setUltimaVoz("Conectando micrófono con Vosk offline (español)…");
+    setUltimaVoz("Conectando micrófono con el motor de voz…");
     setParcialVoz("");
 
     const evaluarTexto = (texto: string, esFinal: boolean) => {
@@ -318,13 +326,22 @@ export function EscuchaGlobal() {
       nivelFiltroRuido: estadoRef.current.nivelFiltroRuido,
       estaPausado: () =>
         ejecutandoAccionRef.current || estaHablandoSistema() || estadoRef.current.estaVozSilenciada(),
-      onListo: () => {
+      onListo: (motor) => {
         if (!activo) return;
         const hayComandos = listarComandosVoz().length > 0;
+        const etiqueta = motor.startsWith("moonshine")
+          ? "Moonshine local"
+          : motor === "deepgram-nova3"
+            ? "Deepgram Nova-3"
+            : motor === "groq-stt"
+              ? "Groq Whisper"
+              : motor === "openai-stt"
+                ? "OpenAI Transcribe"
+                : "Vosk local";
         estadoRef.current.setUltimaVoz(
           hayComandos
-            ? "Micrófono activo (Vosk español offline). Di uno de tus comandos."
-            : "Micrófono activo (Vosk offline). Graba un comando de voz para dispararlo.",
+            ? `Micrófono activo (${etiqueta}). Di uno de tus comandos.`
+            : `Micrófono activo (${etiqueta}). Graba un comando de voz para dispararlo.`,
         );
       },
       onNivel: (n) => {
@@ -366,7 +383,7 @@ export function EscuchaGlobal() {
       setNivelMicro(0);
       setParcialVoz("");
     };
-  }, [escuchaVoz, pausadoPorGrabador, ejecutarAccionGlobal, setNivelMicro, setParcialVoz, setUltimaVoz]);
+  }, [escuchaVoz, pausadoPorGrabador, ejecutarAccionGlobal, setNivelMicro, setParcialVoz, setUltimaVoz, sttVersion]);
 
   return null;
 }

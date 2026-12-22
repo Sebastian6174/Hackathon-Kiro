@@ -38,6 +38,8 @@ frontend/public/models/wasm/
 
 # Modelos entregados
 entrega_modelos
+# Modelos pesados descargados localmente (empaquetados en el instalador .exe)
+ml/modelos/moonshine-small-streaming-es/
 # Artefactos de instalador de escritorio
 src-tauri/binaries/
 build/
