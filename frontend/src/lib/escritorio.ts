@@ -237,7 +237,7 @@ export async function listarAplicacionesWindows(forzar = false): Promise<AppInst
 
 export async function cerrarAplicacionEscritorio(aplicacion: string, nombreApp?: string): Promise<string> {
   const invoke = obtenerInvoke();
-  if (!invoke) throw new Error("Cerrar aplicaciones requiere la app de escritorio Señas Vivas.");
+  if (!invoke) throw new Error("Cerrar aplicaciones requiere la app de escritorio Iris.");
   return invoke<string>("cerrar_aplicacion", { aplicacion, nombreApp: nombreApp ?? null });
 }
 
@@ -369,7 +369,7 @@ export async function obtenerAutoinicioWindows(): Promise<boolean> {
 
 export async function configurarAutoinicioWindows(habilitar: boolean): Promise<boolean> {
   const invoke = obtenerInvoke();
-  if (!invoke) throw new Error("El auto-inicio requiere la app de escritorio Señas Vivas.");
+  if (!invoke) throw new Error("El auto-inicio requiere la app de escritorio Iris.");
   return invoke<boolean>("configurar_autoinicio_windows", { habilitar });
 }
 
@@ -382,7 +382,7 @@ export async function ejecutarAccionEscritorio(accion: AccionEscritorio): Promis
   }
   const invoke = obtenerInvoke();
   if (!invoke) {
-    throw new Error("Esta acción requiere la app de escritorio Señas Vivas.");
+    throw new Error("Esta acción requiere la app de escritorio Iris.");
   }
   switch (accion.tipo) {
     case "aplicacion":

@@ -573,7 +573,7 @@ export function NuevoAtajo() {
           avisar("Escribe un texto para probar.");
           return;
         }
-        if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Texto", texto, 4500);
+        if (enEscritorio) void mostrarTextoFlotanteEscritorio("Iris · Texto", texto, 4500);
         avisar(`Texto: «${texto}»`);
         void hablar(texto);
         return;
@@ -1042,7 +1042,7 @@ export function NuevoAtajo() {
                       className={estilos.apiArea}
                       rows={3}
                       spellCheck={false}
-                      placeholder={'{"content": "Hola desde Señas Vivas"}'}
+                      placeholder={'{"content": "Hola desde Iris"}'}
                       value={cuerpoApi}
                       onChange={(e) => setCuerpoApi(e.target.value)}
                     />

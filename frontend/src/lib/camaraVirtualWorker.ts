@@ -133,7 +133,7 @@ function renderizarSubtitulos(
   ctx.font = `700 ${Math.max(10, Math.round(14 * k))}px Inter, system-ui, sans-serif`;
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText("SEÑAS VIVAS · LSC", padX + 34 * k, padY + badgeH / 2 + 1);
+  ctx.fillText("IRIS · LSC", padX + 34 * k, padY + badgeH / 2 + 1);
   ctx.restore();
 
   if (!mostrarSubtitulos || (!frase && !glosasTexto)) return;

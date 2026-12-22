@@ -4,6 +4,7 @@ import { NavLink } from "react-router-dom";
 import { useCamara } from "../../camera/CamaraContext";
 import type { EstadoCamara } from "../../camera/useCamera";
 import { Icon, type NombreIcono } from "../icons/Icon";
+import { LogoIris } from "../icons/LogoIris";
 import estilos from "./layout.module.css";
 
 interface ItemMenu {
@@ -82,9 +83,9 @@ export const MenuLateral = memo(function MenuLateral() {
     <nav className={estilos.menu} aria-label="Menú principal">
       <div className={estilos.marca}>
         <span style={{ display: "flex" }}>
-          <Icon nombre="marca" tamano={28} />
+          <LogoIris tamano={28} />
         </span>
-        <span className={estilos.marcaTexto}>Señas Vivas</span>
+        <span className={estilos.marcaTexto}>Iris</span>
       </div>
 
       {GRUPOS.map((grupo) => (

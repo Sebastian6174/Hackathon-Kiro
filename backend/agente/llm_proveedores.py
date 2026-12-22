@@ -572,7 +572,7 @@ async def llamar_modelo(
             sistema,
             mensajes,
             herramientas,
-            cabeceras_extra={"HTTP-Referer": "https://senas-vivas.local", "X-Title": "Senas Vivas Loto"},
+            cabeceras_extra={"HTTP-Referer": "https://iris.local", "X-Title": "Iris Loto"},
         )
     base_ollama = (ollama_url or "http://127.0.0.1:11434").strip().rstrip("/")
     return await _llamar_openai_compatible(

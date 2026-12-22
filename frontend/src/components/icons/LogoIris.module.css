@@ -1,0 +1,118 @@
+/* Animación orgánica de florecimiento para el SVG minimalista de Iris. */
+.svg {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+}
+
+.animado {
+  filter: drop-shadow(0 0 18px rgba(215, 255, 63, 0.28));
+  animation: respirarIris 2.6s ease-in-out infinite;
+}
+
+.animado .petaloCentro {
+  stroke-dasharray: 120;
+  stroke-dashoffset: 120;
+  animation: dibujarPetalo 1.3s cubic-bezier(0.22, 1, 0.36, 1) forwards,
+    brilloPetalo 2.6s ease-in-out 1.3s infinite;
+}
+
+.animado .petaloIzq {
+  transform-origin: 32px 52px;
+  stroke-dasharray: 90;
+  stroke-dashoffset: 90;
+  animation: dibujarPetalo 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards,
+    abrirIzq 2.6s ease-in-out 1.3s infinite;
+}
+
+.animado .petaloDer {
+  transform-origin: 32px 52px;
+  stroke-dasharray: 90;
+  stroke-dashoffset: 90;
+  animation: dibujarPetalo 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.18s forwards,
+    abrirDer 2.6s ease-in-out 1.3s infinite;
+}
+
+.animado .tallo {
+  stroke-dasharray: 12;
+  stroke-dashoffset: 12;
+  animation: dibujarPetalo 0.6s ease-out 0.1s forwards;
+}
+
+.animado .nucleo {
+  transform-origin: 32px 32px;
+  opacity: 0;
+  animation: aparecerNucleo 0.7s ease-out 0.65s forwards,
+    latirNucleo 2.6s ease-in-out 1.35s infinite;
+}
+
+@keyframes dibujarPetalo {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes aparecerNucleo {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes latirNucleo {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.28);
+    opacity: 0.75;
+  }
+}
+
+@keyframes abrirIzq {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(-4deg);
+  }
+}
+
+@keyframes abrirDer {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+
+@keyframes brilloPetalo {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.78;
+  }
+}
+
+@keyframes respirarIris {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 16px rgba(215, 255, 63, 0.24));
+  }
+  50% {
+    transform: scale(1.045);
+    filter: drop-shadow(0 0 28px rgba(215, 255, 63, 0.42));
+  }
+}

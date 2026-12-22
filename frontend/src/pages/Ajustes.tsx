@@ -232,7 +232,7 @@ export function Ajustes() {
     configurarAutoinicioWindows(habilitar)
       .then((ok) => {
         setAutoinicio(ok);
-        avisar(ok ? "Señas Vivas se abrirá al encender tu PC." : "Inicio automático con Windows desactivado.");
+        avisar(ok ? "Iris se abrirá al encender tu PC." : "Inicio automático con Windows desactivado.");
       })
       .catch((e: unknown) => {
         setAutoinicio(!habilitar);
@@ -252,13 +252,13 @@ export function Ajustes() {
             <div className={estilos.textos}>
               <h2 className={estilos.nombre}>Abrir al encender Windows</h2>
               <p className={estilos.detalle}>
-                Inicia Señas Vivas automáticamente cuando prendes tu computador, lista para tus gestos y comandos de voz.
+                Inicia Iris automáticamente cuando prendes tu computador, lista para tus gestos y comandos de voz.
               </p>
             </div>
             <Interruptor
               activo={autoinicio}
               onChange={cambiarAutoinicio}
-              etiqueta="Abrir Señas Vivas al encender Windows"
+              etiqueta="Abrir Iris al encender Windows"
             />
           </section>
         ) : null}
@@ -386,7 +386,7 @@ export function Ajustes() {
                     , pulsa <strong>Recargar</strong> y selecciona:
                   </p>
                   <ol className={estilos.virtualPasos}>
-                    <li>En Señas Vivas (arriba): <code>CABLE Input (VB-Audio Virtual Cable)</code></li>
+                    <li>En Iris (arriba): <code>CABLE Input (VB-Audio Virtual Cable)</code></li>
                     <li>En Google Meet / Teams / Zoom (Micrófono): <code>CABLE Output (VB-Audio Virtual Cable)</code></li>
                   </ol>
                 </div>

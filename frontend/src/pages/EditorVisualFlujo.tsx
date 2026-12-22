@@ -1954,7 +1954,7 @@ export function EditorVisualFlujo() {
                         className={estilos.areaUrl}
                         rows={3}
                         spellCheck={false}
-                        placeholder={'{"content": "Hola desde Señas Vivas"}'}
+                        placeholder={'{"content": "Hola desde Iris"}'}
                         value={nodoSeleccionado.config?.cuerpoApi ?? ""}
                         onChange={(e) => actualizarSeleccionado({ config: { cuerpoApi: e.target.value } })}
                       />

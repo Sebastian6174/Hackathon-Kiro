@@ -1091,7 +1091,7 @@ public class NoFocusHudForm : Form {
 [System.Windows.Forms.Application]::EnableVisualStyles()
 [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false)
 
-$titulo = if ($env:SENAS_OV_TITULO) { $env:SENAS_OV_TITULO } else { "SEÑAS VIVAS" }
+$titulo = if ($env:SENAS_OV_TITULO) { $env:SENAS_OV_TITULO } else { "IRIS" }
 $texto = if ($env:SENAS_OV_TEXTO) { $env:SENAS_OV_TEXTO } else { "" }
 $ms = 4200
 if ($env:SENAS_OV_MS) { [void][int]::TryParse($env:SENAS_OV_MS, [ref]$ms) }
@@ -1243,7 +1243,7 @@ $borde.BackColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
 $form.Controls.Add($borde)
 
 $lblTit = New-Object System.Windows.Forms.Label
-$lblTit.Text = ("SEÑAS VIVAS · " + $titulo).ToUpperInvariant()
+$lblTit.Text = ("IRIS · " + $titulo).ToUpperInvariant()
 $lblTit.ForeColor = [System.Drawing.Color]::FromArgb(215, 255, 63)
 $lblTit.Font = New-Object System.Drawing.Font("Segoe UI", 8.5, [System.Drawing.FontStyle]::Bold)
 $lblTit.Location = New-Object System.Drawing.Point((S 22), (S 14))

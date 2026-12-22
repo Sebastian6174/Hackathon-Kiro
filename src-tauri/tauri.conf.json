@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Señas Vivas",
+  "productName": "Iris",
   "version": "0.1.0",
   "identifier": "co.senasvivas.app",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Señas Vivas",
+        "title": "Iris",
         "width": 1280,
         "height": 820,
         "minWidth": 1024,
@@ -32,7 +32,7 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "publisher": "Señas Vivas",
+    "publisher": "Iris",
     "licenseFile": "TERMINOS_Y_CONDICIONES.txt",
     "shortDescription": "Traductor de Lengua de Señas y control manos libres",
     "longDescription": "Traduce Lengua de Señas Colombiana (LSC) y automatiza tu PC con gestos, comandos de voz offline y flujos visuales.",

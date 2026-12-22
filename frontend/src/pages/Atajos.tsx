@@ -192,7 +192,7 @@ export function Atajos() {
           await navigator.clipboard.writeText(local.texto).catch(() => undefined);
         }
         if (enEscritorio) {
-          void mostrarTextoFlotanteEscritorio("Señas Vivas · Texto", local.texto, 4500);
+          void mostrarTextoFlotanteEscritorio("Iris · Texto", local.texto, 4500);
         }
         registrarActividadLocal({ estado: "ejecutada", nombre: "Texto", detalle: local.texto });
         avisar(`Texto: «${local.texto}»`);

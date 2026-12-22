@@ -397,7 +397,7 @@ def _prompt_sistema(modo_skydive: bool, num_mcp: int) -> str:
         else ""
     )
     return (
-        "Eres Loto, el asistente de escritorio de Señas Vivas en Windows (accesible por voz, señas y texto).\n"
+        "Eres Loto, el asistente de escritorio de Iris en Windows (accesible por voz, señas y texto).\n"
         "Reglas:\n"
         "- Responde siempre en español claro, directo y muy breve (1 o 2 frases).\n"
         "- Usa herramientas reales para cumplir lo que pide el usuario; no finjas haber ejecutado algo si no llamaste a la herramienta.\n"

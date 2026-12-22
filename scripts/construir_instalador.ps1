@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
@@ -39,10 +39,15 @@ python -m PyInstaller `
     --hidden-import "mcp" `
     --hidden-import "mss" `
     --hidden-import "PIL.Image" `
+    --hidden-import "PIL.ImageDraw" `
+    --hidden-import "PIL.ImageFont" `
+    --hidden-import "win32gui" `
+    --hidden-import "win32con" `
     --hidden-import "win32com.client" `
     --hidden-import "pythoncom" `
     --hidden-import "backend.main" `
     --hidden-import "backend.agente.router" `
+    --hidden-import "backend.agente.herramientas_pro" `
     --hidden-import "backend.playground.router" `
     --hidden-import "ml.modelo" `
     --hidden-import "uvicorn.logging" `
@@ -97,11 +102,11 @@ python -m PyInstaller `
 
 if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del sidecar Python." }
 
-Write-Host "=== 3/3 Compilando instalador NSIS de Señas Vivas (.exe) ===" -ForegroundColor Cyan
+Write-Host "=== 3/3 Compilando instalador NSIS de Iris (.exe) ===" -ForegroundColor Cyan
 npx tauri build --bundles nsis
 if ($LASTEXITCODE -ne 0) { throw "Falló la compilación del instalador Tauri." }
 
-$instalador = Get-ChildItem -Path (Join-Path $raiz "src-tauri\target\release\bundle\nsis") -Filter "*.exe" | Select-Object -First 1
+$instalador = Get-ChildItem -Path (Join-Path $raiz "src-tauri\target\release\bundle\nsis") -Filter "*.exe" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
 if ($instalador) {
     $mb = [math]::Round($instalador.Length / 1MB, 1)
     Write-Host ""

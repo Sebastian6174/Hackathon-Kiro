@@ -93,12 +93,12 @@ export function crearAdaptadorReal(avisar: (texto: string) => void): AdaptadorFl
       return res.respuesta;
     },
     hablarTexto: async (texto) => {
-      if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas · Voz", texto, 4200);
+      if (enEscritorio) void mostrarTextoFlotanteEscritorio("Iris · Voz", texto, 4200);
       await hablar(texto);
     },
     notificar: (texto) => {
       avisar(texto);
-      if (enEscritorio) void mostrarTextoFlotanteEscritorio("Señas Vivas", texto, 4200);
+      if (enEscritorio) void mostrarTextoFlotanteEscritorio("Iris", texto, 4200);
     },
     esperar: (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)),
     horaActual: () => new Date().getHours(),

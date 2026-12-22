@@ -315,7 +315,7 @@ export function precargarVoz(texto: string): void {
 export async function probarVozSalida(
   voz: string,
   velocidad: VelocidadVoz,
-  texto = "Hola, ¿cómo estás? Así suena tu voz seleccionada en Señas Vivas.",
+  texto = "Hola, ¿cómo estás? Así suena tu voz seleccionada en Iris.",
 ): Promise<void> {
   const blob = await sintetizarVozNatural({ texto, voz, velocidad });
   const usarSink = configVideollamada.activa && configVideollamada.dispositivoId.trim() !== "";
@@ -377,7 +377,7 @@ export async function hablar(texto: string, alTerminar?: () => void): Promise<Or
 export async function probarSalidaVideollamada(
   dispositivoId: string,
   escucharEnParlantes: boolean,
-  texto = "Hola, esta es una prueba del micrófono virtual de Señas Vivas.",
+  texto = "Hola, esta es una prueba del micrófono virtual de Iris.",
 ): Promise<void> {
   const blob = await obtenerBlobAudio(texto, true);
   if (!blob) {

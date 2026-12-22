@@ -8,7 +8,7 @@ import {
   ventanaIniciarArrastre,
   ventanaMinimizar,
 } from "../../lib/escritorio";
-import { Icon } from "../icons/Icon";
+import { LogoIris } from "../icons/LogoIris";
 import estilos from "./layout.module.css";
 
 export function BarraVentana() {
@@ -46,8 +46,8 @@ export function BarraVentana() {
   return (
     <header className={estilos.barraVentana} onMouseDown={iniciarArrastre}>
       <div className={estilos.barraMarca}>
-        <Icon nombre="marca" tamano={16} />
-        <span className={estilos.barraTitulo}>Señas Vivas</span>
+        <LogoIris tamano={18} />
+        <span className={estilos.barraTitulo}>Iris</span>
       </div>
 
       <div className={estilos.barraControles}>
