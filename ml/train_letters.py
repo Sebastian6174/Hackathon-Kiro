@@ -103,9 +103,13 @@ def entrenar(args: argparse.Namespace) -> dict:
     # Reentrenar con todo antes de exportar
     clf.fit(X, y)
     assert all(isinstance(c, str) for c in clf.classes_)
-    salida = Path(args.salida)
+    from ml.rutas_seguras import validar_ruta_local
+
+    salida = validar_ruta_local(args.salida)
     salida.mkdir(parents=True, exist_ok=True)
-    joblib.dump(clf, salida / "letras.joblib")
+    ruta_joblib = validar_ruta_local(salida / "letras.joblib", base=salida)
+    ruta_meta = validar_ruta_local(salida / "letras_meta.json", base=salida)
+    joblib.dump(clf, ruta_joblib)
     meta = {
         "fecha": datetime.now(UTC).isoformat(timespec="seconds"),
         "clases": [str(c) for c in clf.classes_],
@@ -116,8 +120,8 @@ def entrenar(args: argparse.Namespace) -> dict:
         "versiones": {"python": platform.python_version(), "sklearn": sklearn.__version__,
                       "joblib": joblib.__version__, "numpy": np.__version__},
     }
-    (salida / "letras_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Guardado", salida / "letras.joblib")
+    ruta_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("Guardado", ruta_joblib)
     return meta
 
 

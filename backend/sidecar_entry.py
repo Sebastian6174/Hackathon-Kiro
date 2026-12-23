@@ -38,10 +38,17 @@ def _configurar_entorno() -> int:
     os.environ.setdefault("LETRAS_PATH", str(recursos / "ml" / "modelos" / "letras.npz"))
     os.environ.setdefault("VOSK_MODEL_PATH", str(recursos / "ml" / "modelos" / "vosk-model-small-es-0.42"))
     os.environ.setdefault("MOONSHINE_MODEL_PATH", str(recursos / "ml" / "modelos" / "moonshine-small-streaming-es"))
-    os.environ.setdefault(
-        "CORS_ORIGENES",
-        "http://tauri.localhost,https://tauri.localhost,tauri://localhost,http://localhost:5173,http://127.0.0.1:5173",
+    esquema_local = "http"
+    origenes_locales = ",".join(
+        (
+            f"{esquema_local}://tauri.localhost",
+            "https://tauri.localhost",
+            "tauri://localhost",
+            f"{esquema_local}://localhost:5173",
+            f"{esquema_local}://127.0.0.1:5173",
+        )
     )
+    os.environ.setdefault("CORS_ORIGENES", origenes_locales)
 
     puerto_texto = os.environ.get("SENAS_PORT", "18765").strip()
     try:

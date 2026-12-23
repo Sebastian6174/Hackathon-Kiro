@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from backend.agente import herramientas_pro, llm_proveedores, mcp_cliente, pantalla_windows, seguridad_agente
+from backend.agente import estado_tarea, herramientas_pro, llm_proveedores, mcp_cliente, pantalla_windows, seguridad_agente
 from backend.agente.llm_proveedores import LlamadaHerramienta, MensajeAgente, ProveedorId
 from backend.core import auditoria
 from backend.lsc import api_http
@@ -57,6 +57,7 @@ class PeticionAgente(BaseModel):
     modo_skydive: bool = True
     usar_mcp: bool = True
     confirmar_acciones: bool = False
+    anti_bucle: bool = True
     max_pasos: int = Field(default=8, ge=1, le=30)
     historial: list[TurnoHistorial] = Field(default_factory=list)
     flujos_disponibles: list[FlujoDisponible] = Field(default_factory=list)
@@ -74,6 +75,7 @@ class RespuestaAgente(BaseModel):
     respuesta: str
     pasos: list[PasoAgenteResumen] = Field(default_factory=list)
     detenido: bool = False
+    bucle_detectado: bool = False
 
 
 HERRAMIENTAS_SISTEMA: list[dict[str, Any]] = [
@@ -258,8 +260,27 @@ HERRAMIENTAS_SISTEMA: list[dict[str, Any]] = [
 HERRAMIENTAS_SKYDIVE: list[dict[str, Any]] = [
     {
         "name": "ver_pantalla",
-        "description": "Captura la pantalla actual de Windows.",
-        "parameters": {"type": "object", "properties": {}},
+        "description": "Captura la pantalla actual de Windows (o solo la ventana activa si solo_ventana_activa=true).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "solo_ventana_activa": {"type": "boolean"},
+            },
+        },
+    },
+    {
+        "name": "ver_region",
+        "description": "Zoom 1:1 de una zona (x1,y1,x2,y2 en 0..1000) con regla global para leer menús o texto pequeño.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "x1": {"type": "number"},
+                "y1": {"type": "number"},
+                "x2": {"type": "number"},
+                "y2": {"type": "number"},
+            },
+            "required": ["x1", "y1", "x2", "y2"],
+        },
     },
     {
         "name": "clic",
@@ -361,7 +382,7 @@ _HERR_POR_NOMBRE: dict[str, dict[str, Any]] = {
 }
 
 _GRUPO_CORE = ("abrir_url", "abrir_aplicacion", "enfocar_ventana", "ejecutar_comando")
-_GRUPO_UI = ("ver_pantalla", "clic", "escribir_texto", "presionar_teclas", "desplazar", "arrastrar", "esperar")
+_GRUPO_UI = ("ver_pantalla", "ver_region", "clic", "escribir_texto", "presionar_teclas", "desplazar", "arrastrar", "esperar")
 _GRUPO_DIBUJO = ("crear_dibujo_imagen", "dibujar_figuras", "dibujar_trazos")
 _GRUPO_CODIGO = (
     "listar_carpeta",
@@ -425,6 +446,104 @@ def _necesita_pantalla_inicial(objetivo: str) -> bool:
     return any(p in norm for p in pistas)
 
 
+_STOPWORDS_MCP = frozenset(
+    {
+        "para", "por", "con", "sin", "del", "las", "los", "una", "uno", "unos", "unas",
+        "que", "como", "sobre", "entre", "desde", "hasta", "donde", "cuando", "quien",
+        "usa", "usar", "pide", "dime", "dame", "haz", "mas", "muy", "todo", "esta", "este",
+        "eso", "esa", "aqui", "alli", "mis", "tus", "sus", "nos", "les", "hay", "ver",
+        "mejor", "mejores", "opcion", "opciones", "entrar", "entra", "busca", "buscar",
+        "precio", "precios", "abre", "abrir", "porfa", "favor", "the", "and", "for", "with",
+    }
+)
+
+_PRIORIDAD_BROWSER_MCP: tuple[str, ...] = (
+    "browser_navigate",
+    "browser_snapshot",
+    "browser_click",
+    "browser_type",
+    "browser_press_key",
+    "browser_fill_form",
+    "browser_find",
+    "browser_select_option",
+    "browser_wait_for",
+    "browser_navigate_back",
+    "browser_close",
+)
+
+
+def _seleccionar_mcp_relevantes(
+    obj_norm: str,
+    defs_mcp: list[dict[str, Any]],
+    *,
+    pide_memoria: bool,
+    pide_web_mcp: bool,
+) -> list[dict[str, Any]]:
+    """Selecciona únicamente los servidores y herramientas MCP pertinentes al pedido actual."""
+    if not defs_mcp:
+        return []
+
+    servidores_mencionados: list[str] = []
+    for h in defs_mcp:
+        partes = h["name"].split("__")
+        if len(partes) >= 2:
+            srv_slug = partes[1].lower()
+            if len(srv_slug) >= 4 and srv_slug in obj_norm and srv_slug not in servidores_mencionados:
+                servidores_mencionados.append(srv_slug)
+
+    candidatas = defs_mcp
+    if servidores_mencionados:
+        filtradas_srv = [
+            h for h in defs_mcp
+            if len(h["name"].split("__")) >= 2 and h["name"].split("__")[1].lower() in servidores_mencionados
+        ]
+        if filtradas_srv:
+            candidatas = filtradas_srv
+    elif pide_web_mcp and not pide_memoria:
+        solo_web = [
+            h for h in defs_mcp
+            if any(tag in h["name"].lower() for tag in ("playwright", "browser", "web", "fetch"))
+        ]
+        if solo_web:
+            candidatas = solo_web
+    elif pide_memoria and not pide_web_mcp:
+        solo_mem = [
+            h for h in defs_mcp
+            if any(tag in (h["name"] + " " + h["description"]).lower() for tag in ("memor", "graph", "entit", "observ", "node", "nota"))
+        ]
+        if solo_mem:
+            candidatas = solo_mem
+    elif any(k in obj_norm for k in ("youtube", "cancion", "musica", "spotify", "video", "abre ", "abrir ")):
+        return [
+            h for h in defs_mcp
+            if any(tag in h["name"].lower() for tag in ("playwright", "browser", "web", "fetch"))
+        ][:10]
+
+    es_browser = any("__browser_" in h["name"].lower() for h in candidatas)
+    if es_browser:
+        def _orden_browser(h: dict[str, Any]) -> tuple[int, str]:
+            nombre_l = h["name"].lower()
+            for idx, suf in enumerate(_PRIORIDAD_BROWSER_MCP):
+                if nombre_l.endswith(suf):
+                    return idx, nombre_l
+            return len(_PRIORIDAD_BROWSER_MCP), nombre_l
+
+        return sorted(candidatas, key=_orden_browser)[:10]
+
+    if len(candidatas) <= 12:
+        return list(candidatas)
+
+    palabras = {
+        p for p in re.findall(r"[a-z0-9]{4,}", obj_norm)
+        if p not in _STOPWORDS_MCP
+    }
+    coincidentes = [
+        h for h in candidatas
+        if any(p in (h["name"] + " " + h["description"]).lower() for p in palabras)
+    ]
+    return (coincidentes or candidatas)[:10]
+
+
 def _seleccionar_herramientas(
     objetivo: str,
     historial: list[TurnoHistorial],
@@ -483,33 +602,16 @@ def _seleccionar_herramientas(
     pide_web_mcp = any(
         k in obj_norm
         for k in ("playwright", "navegador", "pagina", "mercadolibre", "wikipedia", "github", "titular", "busca en")
+    ) or ("busca " in obj_norm and not pide_codigo)
+
+    mcp_elegidas = _seleccionar_mcp_relevantes(
+        obj_norm,
+        defs_mcp,
+        pide_memoria=pide_memoria,
+        pide_web_mcp=pide_web_mcp,
     )
 
-    # Filtrar herramientas MCP: prioriza servidores pertinentes y evita enviar esquemas irrelevantes.
-    mcp_elegidas: list[dict[str, Any]] = []
-    if defs_mcp:
-        if len(defs_mcp) <= 12:
-            # Si el pedido es claramente de abrir app/youtube/música sin mencionar MCP/memoria, no inyecta esquemas de memoria.
-            es_media_o_app = any(k in obj_norm for k in ("youtube", "cancion", "musica", "spotify", "video", "abre ", "abrir ")) and not pide_memoria
-            if es_media_o_app:
-                mcp_elegidas = [
-                    h for h in defs_mcp
-                    if any(tag in h["name"].lower() for tag in ("playwright", "browser", "web", "fetch"))
-                ]
-            else:
-                mcp_elegidas = list(defs_mcp)
-        else:
-            palabras = {p for p in re.findall(r"[a-z0-9]{3,}", obj_norm)}
-            if pide_memoria:
-                palabras.update({"memor", "graph", "entit", "observ", "node", "nota"})
-            if pide_web_mcp:
-                palabras.update({"playwright", "browser", "navigate", "snapshot", "click", "web", "fetch"})
-            mcp_elegidas = [
-                h for h in defs_mcp
-                if any(p in (h["name"] + " " + h["description"]).lower() for p in palabras)
-            ][:12] or defs_mcp[:10]
-
-    # Si es una petición pura de memoria MCP (sin pantalla/apps), envía solo MCP para gastar < 600 tokens.
+    # Si es una petición pura de memoria MCP o Playwright MCP, envía solo esas herramientas para gastar mínimos tokens.
     es_solo_memoria_mcp = (
         pide_memoria
         and bool(mcp_elegidas)
@@ -517,6 +619,16 @@ def _seleccionar_herramientas(
         and not any(k in obj_norm for k in ("pantalla", "abre ", "abrir ", "clic", "youtube", "flujo", "archivo", "carpeta"))
     )
     if es_solo_memoria_mcp:
+        return mcp_elegidas
+
+    es_solo_playwright_mcp = (
+        "playwright" in obj_norm
+        and any("__browser_" in h["name"].lower() for h in mcp_elegidas)
+        and not pide_dibujo
+        and not pide_codigo
+        and not pide_memoria
+    )
+    if es_solo_playwright_mcp:
         return mcp_elegidas
 
     seleccionadas: list[str] = list(_GRUPO_CORE)
@@ -574,7 +686,8 @@ def _prompt_sistema(
     if modo_skydive:
         partes.append(
             "Coordenadas UI: 0..1000. Para YouTube/música abre directo https://www.youtube.com/results?search_query=<tema> con abrir_url. "
-            "Si ya terminaste, responde sin pedir capturas extra."
+            "Si un menú o texto pequeño (ej. «Copiar» en WhatsApp) no se lee bien, llama ver_region(x1,y1,x2,y2) en 0..1000 o usa teclado (flechas/Enter/Ctrl+C/Ctrl+V) antes de repetir un clic. "
+            "Sigue [GRAFO] para no repetir pasos hechos y responde apenas termines."
         )
     if nombres_flujos:
         partes.append(f"Flujos guardados ({', '.join(nombres_flujos)}): usa ejecutar_flujo_guardado.")
@@ -614,7 +727,23 @@ async def _ejecutar_herramienta_interna(
         return res.texto, None
 
     if nombre == "ver_pantalla":
-        cap = await asyncio.to_thread(pantalla_windows.capturar_pantalla_jpeg, ancho_cap, calidad_cap)
+        solo_ventana = bool(args.get("solo_ventana_activa", False))
+        if solo_ventana:
+            cap, caja = await asyncio.to_thread(
+                pantalla_windows.capturar_ventana_activa_jpeg,
+                ancho_cap,
+                calidad_cap,
+            )
+            if caja is not None:
+                rx1, ry1, rx2, ry2 = caja
+                info = (
+                    f"Ventana activa capturada ({cap.ancho_imagen}×{cap.alto_imagen}; "
+                    f"regla amarilla x=[{rx1}..{rx2}], y=[{ry1}..{ry2}] en 0..1000): "
+                    f"«{cap.ventana_activa or 'Escritorio'}»."
+                )
+                return info, cap.jpeg_b64
+        else:
+            cap = await asyncio.to_thread(pantalla_windows.capturar_pantalla_jpeg, ancho_cap, calidad_cap)
         info = (
             f"Pantalla capturada ({cap.ancho_real}×{cap.alto_real}). "
             f"Ventana activa: «{cap.ventana_activa or 'Escritorio'}». "
@@ -622,16 +751,68 @@ async def _ejecutar_herramienta_interna(
         )
         return info, cap.jpeg_b64
 
+    if nombre == "ver_region":
+        cap, (rx1, ry1, rx2, ry2) = await asyncio.to_thread(
+            pantalla_windows.capturar_region_jpeg,
+            float(args.get("x1", 250)),
+            float(args.get("y1", 200)),
+            float(args.get("x2", 750)),
+            float(args.get("y2", 800)),
+            max_ancho=800,
+            calidad=76,
+            dibujar_regla=True,
+        )
+        info = (
+            f"Región 1:1 capturada: x=[{rx1}..{rx2}], y=[{ry1}..{ry2}] "
+            f"(img {cap.ancho_imagen}×{cap.alto_imagen}; regla amarilla = coordenadas globales 0..1000 para clic). "
+            f"Ventana: «{cap.ventana_activa or 'Escritorio'}»."
+        )
+        return info, cap.jpeg_b64
+
     if nombre == "clic":
+        x_clic = float(args.get("x", 500))
+        y_clic = float(args.get("y", 500))
+        boton_clic = str(args.get("boton", "izquierdo"))
+        ventana_antes = await asyncio.to_thread(pantalla_windows.ventana_activa_titulo)
         msg = await asyncio.to_thread(
             pantalla_windows.mover_y_clic,
-            float(args.get("x", 500)),
-            float(args.get("y", 500)),
-            str(args.get("boton", "izquierdo")),
+            x_clic,
+            y_clic,
+            boton_clic,
             bool(args.get("doble", False)),
         )
         await asyncio.sleep(0.22)
-        cap = await asyncio.to_thread(pantalla_windows.capturar_pantalla_jpeg, ancho_cap, calidad_cap)
+        ventana_despues = await asyncio.to_thread(pantalla_windows.ventana_activa_titulo)
+        # Zoom 1:1 alrededor del cursor tras clic derecho (menú contextual) o clic dentro de la misma ventana.
+        usar_zoom_clic = boton_clic.lower() == "derecho" or (
+            bool(ventana_antes) and ventana_despues == ventana_antes
+        )
+        if usar_zoom_clic:
+            cap, (rx1, ry1, rx2, ry2) = await asyncio.to_thread(
+                pantalla_windows.capturar_alrededor_clic_jpeg,
+                x_clic,
+                y_clic,
+                ancho_px=620,
+                alto_px=460,
+                calidad=max(calidad_cap, 76),
+            )
+            return (
+                f"{msg} Zoom 1:1 alrededor del clic: x=[{rx1}..{rx2}], y=[{ry1}..{ry2}] "
+                f"(regla amarilla = coordenadas globales 0..1000). Ventana activa: «{cap.ventana_activa}».",
+                cap.jpeg_b64,
+            )
+        cap, caja_win = await asyncio.to_thread(
+            pantalla_windows.capturar_ventana_activa_jpeg,
+            ancho_cap,
+            calidad_cap,
+        )
+        if caja_win is not None:
+            rx1, ry1, rx2, ry2 = caja_win
+            return (
+                f"{msg} Ventana activa recortada x=[{rx1}..{rx2}], y=[{ry1}..{ry2}] "
+                f"(regla amarilla = coordenadas globales 0..1000): «{cap.ventana_activa}».",
+                cap.jpeg_b64,
+            )
         return f"{msg} Ventana activa ahora: «{cap.ventana_activa}».", cap.jpeg_b64
 
     if nombre == "arrastrar":
@@ -816,7 +997,18 @@ async def _ejecutar_herramienta_interna(
         )
         if modo_visual:
             await asyncio.sleep(0.2)
-            cap = await asyncio.to_thread(pantalla_windows.capturar_pantalla_jpeg, ancho_cap, calidad_cap)
+            cap, caja_win = await asyncio.to_thread(
+                pantalla_windows.capturar_ventana_activa_jpeg,
+                ancho_cap,
+                calidad_cap,
+            )
+            if caja_win is not None:
+                rx1, ry1, rx2, ry2 = caja_win
+                return (
+                    f"{msg} Ventana enfocada recortada x=[{rx1}..{rx2}], y=[{ry1}..{ry2}] "
+                    f"(regla amarilla = coordenadas globales 0..1000).",
+                    cap.jpeg_b64,
+                )
             return msg, cap.jpeg_b64
         return msg, None
 
@@ -906,6 +1098,10 @@ async def ejecutar_agente(
 
     ancho_cap = 512 if peticion.proveedor == "ollama" else 640
     calidad_cap = 48 if peticion.proveedor == "ollama" else 52
+    ancho_cap_nitida = 640 if peticion.proveedor == "ollama" else 960
+    calidad_cap_nitida = 58 if peticion.proveedor == "ollama" else 66
+    grafo = estado_tarea.GrafoEjecucion(peticion.objetivo, anti_bucle=peticion.anti_bucle)
+    forzar_nitidez = False
     imagen_inicial: str | None = None
     contexto_pantalla = ""
     if peticion.modo_skydive and herramientas:
@@ -913,6 +1109,7 @@ async def ejecutar_agente(
             try:
                 cap = await asyncio.to_thread(pantalla_windows.capturar_pantalla_jpeg, ancho_cap, calidad_cap)
                 imagen_inicial = cap.jpeg_b64
+                grafo.registrar_captura_inicial(imagen_inicial)
                 contexto_pantalla = f"\n[Ventana: «{cap.ventana_activa or 'Escritorio'}»]"
                 await _enviar(
                     {
@@ -954,7 +1151,7 @@ async def ejecutar_agente(
             rol="user",
             texto=f"{peticion.objetivo}{contexto_pantalla}",
             imagen_b64=imagen_inicial,
-            detalle_imagen="low",
+            detalle_imagen="auto" if (imagen_inicial and peticion.proveedor != "ollama") else "low",
         )
     )
 
@@ -1003,7 +1200,7 @@ async def ejecutar_agente(
             resp = tarea_llm.result()
         except asyncio.CancelledError:
             await _enviar({"tipo": "detenido", "mensaje": "Loto detenido por el usuario."})
-            return RespuestaAgente(ok=False, respuesta="Loto detenido por el usuario.", pasos=pasos_resumen, detenido=True)
+            raise
         except Exception as exc:  # noqa: BLE001
             msg_err = str(exc)
             await _enviar({"tipo": "error", "mensaje": msg_err})
@@ -1093,12 +1290,14 @@ async def ejecutar_agente(
                     imagen_res = None
             else:
                 try:
+                    # Usa captura nítida para menús/clics/ver_pantalla o tras alerta anti-bucle; mantiene baja en acciones simples.
+                    requiere_nitida = forzar_nitidez or llamada.nombre in ("clic", "ver_pantalla", "enfocar_ventana", "arrastrar")
                     resultado_txt, imagen_res = await _ejecutar_herramienta_interna(
                         llamada,
                         mapa_mcp,
                         modo_visual=peticion.modo_skydive,
-                        ancho_cap=ancho_cap,
-                        calidad_cap=calidad_cap,
+                        ancho_cap=ancho_cap_nitida if requiere_nitida else ancho_cap,
+                        calidad_cap=calidad_cap_nitida if requiere_nitida else calidad_cap,
                     )
                 except Exception as exc:  # noqa: BLE001
                     estado_auditoria = "bloqueada" if isinstance(exc, PermissionError) else "error"
@@ -1114,11 +1313,25 @@ async def ejecutar_agente(
                 },
             )
 
-            # Conserva solo la captura más reciente en el historial para no reenviar imágenes viejas en cada turno.
+            info_grafo = grafo.registrar_paso(
+                paso_num,
+                llamada.nombre,
+                llamada.argumentos,
+                es_error=estado_auditoria == "error",
+                bloqueado=estado_auditoria in ("bloqueada", "cancelada"),
+                imagen_b64=imagen_res,
+            )
+            forzar_nitidez = info_grafo.subir_calidad_visual
+
+            # Conserva solo la captura más reciente y compacta salidas de herramientas viejas para mantener tokens bajos.
             if imagen_res:
                 for previo in mensajes:
                     if previo.imagen_b64 is not None:
                         previo.imagen_b64 = None
+            tool_msgs_previos = [m for m in mensajes if m.rol == "tool"]
+            for viejo in tool_msgs_previos[:-1]:
+                if len(viejo.texto) > 140:
+                    viejo.texto = viejo.texto[:120].replace("\n", " ") + "…"
 
             pasos_resumen.append(
                 PasoAgenteResumen(
@@ -1135,14 +1348,49 @@ async def ejecutar_agente(
                     "nombre": llamada.nombre,
                     "resultado": resultado_txt,
                     "imagen_b64": imagen_res,
+                    "delta": info_grafo.delta,
                 }
+            )
+            await _enviar(
+                {
+                    "tipo": "estado_grafo",
+                    "plan": [{"texto": t, "estado": e} for t, e in grafo.nodos],
+                    "alerta": info_grafo.alerta_bucle,
+                }
+            )
+
+            if info_grafo.abortar_por_bucle:
+                msg_bucle = grafo.mensaje_parada_bucle()
+                await _enviar({"tipo": "respuesta_final", "texto": msg_bucle})
+                return RespuestaAgente(
+                    ok=False,
+                    respuesta=msg_bucle,
+                    pasos=pasos_resumen,
+                    bucle_detectado=True,
+                )
+
+            cuerpo_tool = seguridad_agente.envolver_datos_externos(llamada.nombre, resultado_txt[:1600])
+            bloque_extra = grafo.resumen_compacto()
+            if info_grafo.alerta_bucle:
+                bloque_extra = f"{info_grafo.alerta_bucle}\n{bloque_extra}"
+            detalle_img: Literal["low", "auto", "high"] = (
+                "auto"
+                if (
+                    imagen_res
+                    and peticion.proveedor != "ollama"
+                    and (
+                        info_grafo.subir_calidad_visual
+                        or llamada.nombre in ("ver_pantalla", "ver_region", "clic", "enfocar_ventana", "arrastrar")
+                    )
+                )
+                else "low"
             )
             mensajes.append(
                 MensajeAgente(
                     rol="tool",
-                    texto=seguridad_agente.envolver_datos_externos(llamada.nombre, resultado_txt[:1600]),
+                    texto=f"{cuerpo_tool}\n{bloque_extra}",
                     imagen_b64=imagen_res,
-                    detalle_imagen="auto" if llamada.nombre == "ver_pantalla" else "low",
+                    detalle_imagen=detalle_img,
                     tool_call_id=llamada.id,
                     tool_name=llamada.nombre,
                 )

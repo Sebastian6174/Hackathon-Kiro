@@ -10,7 +10,11 @@ export const PATRON_GLOSA = /^[A-ZÁÉÍÓÚÜÑ0-9_-]{1,40}$/;
 
 /** «Cita médica» → `cita_medica`; «Números» → `numeros`. */
 export function dominioDeCategoria(categoria: string): string {
-  return normalizar(categoria).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  return normalizar(categoria)
+    .replace(/[^a-z0-9]+/g, "_")
+    .split("_")
+    .filter(Boolean)
+    .join("_");
 }
 
 /** `cita_medica` → «Cita medica» como respaldo legible para dominios que no están en la lista. */

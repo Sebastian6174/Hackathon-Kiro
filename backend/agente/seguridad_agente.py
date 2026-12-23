@@ -69,7 +69,7 @@ _PATRONES_BLOQUEADOS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"(?:^|\s)-(?:enc|encodedcommand|ec)\s+[A-Za-z0-9+/=]{16,}", re.I), "comando PowerShell codificado u ofuscado"),
     (
         re.compile(
-            r"\b(?:remove-item|rm|del|erase|rd|rmdir)\b[^\n]*(?:['\"]?[a-z]:\\(?:windows|system32)?['\"]?\s*(?:-recurse|/s|\*)|/\s*-rf|-rf\s+/\s*$)",
+            r"\b(?:remove-item|rm|del|erase|rd|rmdir)\b[^\n]*(?:(?:['\"]?[a-z]:\\(?:windows|system32)?['\"]?\s*(?:-recurse|/s|\*))|(?:/\s*-rf)|(?:-rf\s+/\s*$))",
             re.I,
         ),
         "eliminación recursiva de raíz o carpeta crítica del sistema",
@@ -80,12 +80,12 @@ _PATRONES_BLOQUEADOS: tuple[tuple[re.Pattern[str], str], ...] = (
 _PATRONES_ALTO_RIESGO: tuple[tuple[re.Pattern[str], str], ...] = (
     (
         re.compile(
-            r"\b(?:invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget|start-bitstransfer|downloadstring|downloadfile)\b|certutil[^\n]*-urlcache|net\.webclient",
+            r"(?:\b(?:invoke-webrequest|invoke-restmethod|iwr|irm|curl|wget|start-bitstransfer|downloadstring|downloadfile)\b)|(?:certutil[^\n]*-urlcache)|(?:net\.webclient)",
             re.I,
         ),
         "descarga o envío de datos por red",
     ),
-    (re.compile(r"\b(?:invoke-expression|iex)\b|\|\s*(?:powershell|pwsh|cmd)\b", re.I), "ejecución dinámica de código"),
+    (re.compile(r"(?:\b(?:invoke-expression|iex)\b)|(?:\|\s*(?:powershell|pwsh|cmd)\b)", re.I), "ejecución dinámica de código"),
     (
         re.compile(r"\b(?:remove-item|del|erase|rmdir|rd|rm)\b", re.I),
         "eliminación de archivos o carpetas",

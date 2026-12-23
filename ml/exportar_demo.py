@@ -60,7 +60,9 @@ def exportar(args: argparse.Namespace) -> dict:
     if len(glosas) < args.n_glosas and not args.glosas:
         print(f"Aviso: solo {len(glosas)} glosas tienen {args.por_glosa} grabaciones útiles")
 
-    destino = Path(args.salida)
+    from ml.rutas_seguras import validar_ruta_local
+
+    destino = validar_ruta_local(args.salida)
     if destino.exists() and args.reemplazar:
         # Se vacía el contenido, no la carpeta: puede ser un enlace (p. ej. a Drive en Colab)
         for hijo in destino.iterdir():
@@ -80,16 +82,18 @@ def exportar(args: argparse.Namespace) -> dict:
                 elegidos.append(r)
                 vistos.add(r.get("persona"))
         elegidos += [r for r in registros if r not in elegidos]
-        carpeta = destino / g
+        carpeta = validar_ruta_local(destino / g, base=destino)
         carpeta.mkdir(parents=True, exist_ok=True)
         for n, r in enumerate(elegidos[: args.por_glosa], start=1):
             Secuencia.model_validate(r["secuencia"])  # contrato
-            (carpeta / f"{n}.json").write_text(json.dumps(r["secuencia"], ensure_ascii=False), encoding="utf-8")
+            archivo_salida = validar_ruta_local(carpeta / f"{n}.json", base=carpeta)
+            archivo_salida.write_text(json.dumps(r["secuencia"], ensure_ascii=False), encoding="utf-8")
         meta["glosas"][g] = {"dataset": elegidos[0].get("dataset", args.conjunto),
                              "personas": sorted({str(r.get("persona", "")) for r in elegidos[: args.por_glosa]}),
                              "origenes": [r.get("origen", "") for r in elegidos[: args.por_glosa]]}
-    Path(args.meta).parent.mkdir(parents=True, exist_ok=True)
-    Path(args.meta).write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    ruta_meta = validar_ruta_local(args.meta)
+    ruta_meta.parent.mkdir(parents=True, exist_ok=True)
+    ruta_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"{len(glosas)} glosas × {args.por_glosa} secuencias en {destino}: {', '.join(glosas)}")
     return meta
 

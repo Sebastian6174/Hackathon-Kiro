@@ -1,11 +1,10 @@
 // Barra de título propia para la ventana sin bordes de Tauri (minimizar, maximizar/restaurar, cerrar y arrastre).
-import { useEffect, useState, type MouseEvent } from "react";
+import { useEffect, useState } from "react";
 import {
   esAppEscritorio,
   ventanaAlternarMaximizar,
   ventanaCerrar,
   ventanaEstaMaximizada,
-  ventanaIniciarArrastre,
   ventanaMinimizar,
 } from "../../lib/escritorio";
 import { LogoIris } from "../icons/LogoIris";
@@ -33,21 +32,11 @@ export function BarraVentana() {
 
   if (!enEscritorio) return null;
 
-  const iniciarArrastre = (e: MouseEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
-    if ((e.target as HTMLElement).closest("button")) return;
-    if (e.detail === 2) {
-      void ventanaAlternarMaximizar().then(setMaximizada);
-      return;
-    }
-    void ventanaIniciarArrastre();
-  };
-
   return (
-    <header className={estilos.barraVentana} onMouseDown={iniciarArrastre}>
-      <div className={estilos.barraMarca}>
+    <header className={estilos.barraVentana} data-tauri-drag-region>
+      <div className={estilos.barraMarca} data-tauri-drag-region>
         <LogoIris tamano={18} />
-        <span className={estilos.barraTitulo}>Iris</span>
+        <span className={estilos.barraTitulo} data-tauri-drag-region>Iris</span>
       </div>
 
       <div className={estilos.barraControles}>

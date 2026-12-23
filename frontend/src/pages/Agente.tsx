@@ -685,6 +685,21 @@ export function Agente() {
                   />
                 </label>
 
+                <label className={estilos.filaPref}>
+                  <div className={estilos.filaPrefTextos}>
+                    <strong className={estilos.filaPrefNombre}>Evitar bucles y pasos repetidos</strong>
+                    <span className={estilos.filaPrefDesc}>
+                      Mantiene un grafo compacto de avances y frena si repite clics o menús sin efecto.
+                    </span>
+                  </div>
+                  <Interruptor
+                    activo={config.antiBucle}
+                    onChange={(v) => actualizarConfig({ antiBucle: v })}
+                    etiqueta="Evitar bucles y pasos repetidos"
+                    tono="sobrio"
+                  />
+                </label>
+
                 <div className={estilos.filaPref}>
                   <div className={estilos.filaPrefTextos}>
                     <span className={estilos.filaPrefTituloInfo}>

@@ -129,8 +129,11 @@ def verificar(args: argparse.Namespace) -> int:
                             f"{'' if estado == OK else f' (se esperan {args.glosas_demo})'}")
 
     # 4. Versiones
+    from ml.rutas_seguras import validar_ruta_local
+
+    dir_modelos = validar_ruta_local(args.modelos)
     for nombre_meta, mods in (("encoder_meta.json", ("torch",)), ("letras_meta.json", ("sklearn",))):
-        ruta = Path(args.modelos) / nombre_meta
+        ruta = validar_ruta_local(dir_modelos / nombre_meta, base=dir_modelos)
         if not ruta.is_file():
             continue
         esperadas = json.loads(ruta.read_text(encoding="utf-8")).get("versiones", {})

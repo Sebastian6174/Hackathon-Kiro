@@ -41,7 +41,9 @@ def _vectores_gru(xs: np.ndarray) -> np.ndarray:
 
 
 def evaluar(args: argparse.Namespace) -> dict | None:
-    ruta_datos = Path(args.datos)
+    from ml.rutas_seguras import validar_ruta_local
+
+    ruta_datos = validar_ruta_local(args.datos)
     try:
         datos = cargar(ruta_datos, args.conjuntos.split(","), min_cuadros_con_manos=args.min_cuadros_con_manos,
                        verbose=False)
@@ -49,7 +51,7 @@ def evaluar(args: argparse.Namespace) -> dict | None:
         print(f"Sin datos extraídos en {ruta_datos}: no hay nada que evaluar.")
         return None
 
-    ruta_division = Path(args.division)
+    ruta_division = validar_ruta_local(args.division)
     if ruta_division.exists():
         division = json.loads(ruta_division.read_text(encoding="utf-8"))
         prueba = division["prueba"][: args.signs_held_out]
@@ -97,9 +99,10 @@ def evaluar(args: argparse.Namespace) -> dict | None:
         "resultados": {k: v.resumen() for k, v in resultados.items()},
     }
     if args.salida:
-        Path(args.salida).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.salida).write_text(json.dumps(salida, ensure_ascii=False, indent=2), encoding="utf-8")
-        print("Resultados guardados en", args.salida)
+        ruta_salida = validar_ruta_local(args.salida)
+        ruta_salida.parent.mkdir(parents=True, exist_ok=True)
+        ruta_salida.write_text(json.dumps(salida, ensure_ascii=False, indent=2), encoding="utf-8")
+        print("Resultados guardados en", ruta_salida)
     return salida
 
 

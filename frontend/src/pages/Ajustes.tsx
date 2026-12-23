@@ -1754,14 +1754,15 @@ export function Ajustes() {
           </div>
 
           <div className={estilos.slidersCamara}>
-            <label className={estilos.sliderFila}>
-              <span className={estilos.sliderCabecera}>
+            <div className={estilos.sliderFila}>
+              <label htmlFor="filtro-camara-brillo" className={estilos.sliderCabecera}>
                 <span>Brillo</span>
                 <span className={estilos.sliderValor}>
                   {filtrosCamara.brillo}%
                 </span>
-              </span>
+              </label>
               <input
+                id="filtro-camara-brillo"
                 type="range"
                 min={70}
                 max={160}
@@ -1772,15 +1773,16 @@ export function Ajustes() {
                   actualizarFiltroCamara("brillo", Number(e.target.value))
                 }
               />
-            </label>
-            <label className={estilos.sliderFila}>
-              <span className={estilos.sliderCabecera}>
+            </div>
+            <div className={estilos.sliderFila}>
+              <label htmlFor="filtro-camara-contraste" className={estilos.sliderCabecera}>
                 <span>Contraste</span>
                 <span className={estilos.sliderValor}>
                   {filtrosCamara.contraste}%
                 </span>
-              </span>
+              </label>
               <input
+                id="filtro-camara-contraste"
                 type="range"
                 min={80}
                 max={150}
@@ -1791,15 +1793,16 @@ export function Ajustes() {
                   actualizarFiltroCamara("contraste", Number(e.target.value))
                 }
               />
-            </label>
-            <label className={estilos.sliderFila}>
-              <span className={estilos.sliderCabecera}>
+            </div>
+            <div className={estilos.sliderFila}>
+              <label htmlFor="filtro-camara-saturacion" className={estilos.sliderCabecera}>
                 <span>Saturación</span>
                 <span className={estilos.sliderValor}>
                   {filtrosCamara.saturacion}%
                 </span>
-              </span>
+              </label>
               <input
+                id="filtro-camara-saturacion"
                 type="range"
                 min={70}
                 max={150}
@@ -1810,7 +1813,7 @@ export function Ajustes() {
                   actualizarFiltroCamara("saturacion", Number(e.target.value))
                 }
               />
-            </label>
+            </div>
           </div>
         </section>
       ),

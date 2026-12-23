@@ -56,8 +56,11 @@ export function urlBase(): string {
     }
   }
   const valor = import.meta.env.VITE_API_URL;
-  const base = typeof valor === "string" && valor.trim() !== "" ? valor.trim() : URL_API_POR_DEFECTO;
-  return base.replace(/\/+$/, "");
+  let base = typeof valor === "string" && valor.trim() !== "" ? valor.trim() : URL_API_POR_DEFECTO;
+  while (base.endsWith("/")) {
+    base = base.slice(0, -1);
+  }
+  return base;
 }
 
 export function armarUrl(ruta: string, consulta?: Record<string, string | undefined>): string {

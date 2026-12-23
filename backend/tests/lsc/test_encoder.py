@@ -19,7 +19,9 @@ def test_dimension_y_norma(hacer_secuencia) -> None:
 
 
 def test_determinista(hacer_secuencia) -> None:
-    assert encoder.embed(hacer_secuencia(semilla=3)) == encoder.embed(hacer_secuencia(semilla=3))
+    primero = encoder.embed(hacer_secuencia(semilla=3))
+    segundo = encoder.embed(hacer_secuencia(semilla=3))
+    assert primero == segundo
 
 
 def test_misma_sena_mas_cerca_que_otra(hacer_secuencia) -> None:

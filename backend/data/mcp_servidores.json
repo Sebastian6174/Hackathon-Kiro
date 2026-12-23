@@ -3,7 +3,7 @@
     "id": "mcp-7c6ce579",
     "nombre": "Memoria",
     "transporte": "stdio",
-    "activo": true,
+    "activo": false,
     "comando": "npx",
     "argumentos": [
       "-y",
@@ -276,7 +276,7 @@
     "id": "mcp-3baaf2dc",
     "nombre": "Playwright",
     "transporte": "stdio",
-    "activo": true,
+    "activo": false,
     "comando": "npx",
     "argumentos": [
       "-y",

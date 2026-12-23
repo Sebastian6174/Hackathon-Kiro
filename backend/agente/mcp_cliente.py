@@ -195,11 +195,11 @@ def _extraer_texto_contenido(resultado: Any) -> tuple[str, bool]:
                     partes.append(str(b))
         texto = "\n".join(partes).strip()
         if texto:
-            return texto[:1800], es_error
+            return texto[:4000], es_error
     estructurado = getattr(resultado, "structuredContent", None)
     if estructurado is not None:
-        return json.dumps(estructurado, ensure_ascii=False)[:1800], es_error
-    return str(resultado)[:1800], es_error
+        return json.dumps(estructurado, ensure_ascii=False)[:4000], es_error
+    return str(resultado)[:4000], es_error
 
 
 @asynccontextmanager
@@ -385,9 +385,12 @@ def slug_mcp(texto: str) -> str:
 
 
 def _compactar_esquema_mcp(esquema: Any, profundidad: int = 0) -> Any:
-    """Elimina metadatos verbosos de JSON Schema MCP para ahorrar ~55 % de tokens por herramienta."""
-    if profundidad > 5:
-        return {}
+    """Elimina metadatos verbosos de JSON Schema MCP sin corromper tipos ni objetos anidados."""
+    # Los valores primitivos ("string", "integer", etc.) siempre se devuelven intactos en cualquier profundidad.
+    if not isinstance(esquema, (dict, list)):
+        return esquema
+    if profundidad > 12:
+        return {"type": "string"} if isinstance(esquema, dict) and esquema.get("type") == "string" else {"type": "object", "properties": {}}
     if isinstance(esquema, dict):
         omitir = {"$schema", "additionalProperties", "title", "default", "examples"}
         out: dict[str, Any] = {}
@@ -401,10 +404,15 @@ def _compactar_esquema_mcp(esquema: Any, profundidad: int = 0) -> Any:
                 out[k] = _compactar_esquema_mcp(v, profundidad + 1)
         if out.get("type") == "object" and "properties" not in out:
             out["properties"] = {}
+        if out.get("type") == "array":
+            items = out.get("items")
+            if not isinstance(items, dict) or not items:
+                out["items"] = {"type": "string"}
+        # Garantiza que `type` nunca quede como dict vacío o inválido.
+        if "type" in out and not isinstance(out["type"], (str, list)):
+            out["type"] = "string"
         return out
-    if isinstance(esquema, list):
-        return [_compactar_esquema_mcp(x, profundidad + 1) for x in esquema]
-    return esquema
+    return [_compactar_esquema_mcp(x, profundidad + 1) for x in esquema]
 
 
 def herramientas_activas_para_agente() -> tuple[list[dict[str, Any]], dict[str, tuple[str, str]]]:

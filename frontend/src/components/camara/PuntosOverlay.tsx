@@ -182,5 +182,5 @@ export function PuntosOverlay({ cuadroRef, cuadro, videoRef }: PuntosOverlayProp
     };
   }, [cuadroRef, videoRef]);
 
-  return <canvas ref={canvasRef} className={estilos.puntos} aria-hidden="true" />;
+  return <canvas ref={canvasRef} className={estilos.puntos} role="presentation" />;
 }

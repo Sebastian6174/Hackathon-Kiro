@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent $PSScriptRoot
 Set-Location $raiz
@@ -58,6 +58,7 @@ python -m PyInstaller `
     --hidden-import "backend.core.memoria" `
     --hidden-import "backend.core.seguridad" `
     --hidden-import "backend.agente.router" `
+    --hidden-import "backend.agente.estado_tarea" `
     --hidden-import "backend.agente.herramientas_pro" `
     --hidden-import "backend.agente.seguridad_agente" `
     --hidden-import "backend.playground.router" `

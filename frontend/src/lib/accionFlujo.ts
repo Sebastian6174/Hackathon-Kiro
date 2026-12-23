@@ -24,7 +24,12 @@ export function esDisponible(clave: string): boolean {
 
 /** Quita las comillas «» o "" con las que se muestran los textos de ejemplo. */
 export function limpiarTexto(valor: string): string {
-  return valor.trim().replace(/^[«"“]+|[»"”]+$/g, "").trim().slice(0, 500);
+  const texto = valor.trim();
+  let inicio = 0;
+  let fin = texto.length;
+  while (inicio < fin && '«"“'.includes(texto.charAt(inicio))) inicio += 1;
+  while (fin > inicio && '»"”'.includes(texto.charAt(fin - 1))) fin -= 1;
+  return texto.slice(inicio, fin).trim().slice(0, 500);
 }
 
 /** Paso del contrato o null si el tipo no está permitido o el valor no sirve (texto vacío, URL que no es https). */

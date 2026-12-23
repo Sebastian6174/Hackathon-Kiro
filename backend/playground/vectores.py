@@ -92,6 +92,6 @@ class RepositorioEnMemoria:
 def _coseno(a: list[float], b: list[float]) -> float:
     na = math.sqrt(sum(x * x for x in a))
     nb = math.sqrt(sum(y * y for y in b))
-    if na == 0.0 or nb == 0.0:
+    if math.isclose(na, 0.0, abs_tol=1e-12) or math.isclose(nb, 0.0, abs_tol=1e-12):
         return 0.0
     return sum(x * y for x, y in zip(a, b, strict=True)) / (na * nb)

@@ -85,8 +85,11 @@ def puntos_a_lista(puntos, decimales: int = 5) -> list[dict] | None:
 # ───────────── Lectura y escritura ─────────────
 def leer_jsonl(ruta: Path) -> Iterator[dict]:
     """Registros del archivo. Las líneas dañadas (p. ej. una escritura cortada en Drive) se saltan con un aviso."""
+    from ml.rutas_seguras import validar_ruta_local
+
+    ruta_segura = validar_ruta_local(ruta)
     danadas = 0
-    with open(ruta, encoding="utf-8", errors="replace") as f:
+    with open(ruta_segura, encoding="utf-8", errors="replace") as f:
         for linea in f:
             linea = linea.strip()
             if not linea:

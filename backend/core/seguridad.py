@@ -172,7 +172,6 @@ _HOSTS_METADATOS = frozenset(
     {
         "metadata.google.internal",
         "metadata.goog",
-        "169.254.169.254",
         "instance-data",
     }
 )

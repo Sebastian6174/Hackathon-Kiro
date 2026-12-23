@@ -264,6 +264,243 @@ def capturar_pantalla_jpeg(max_ancho: int = 1280, calidad: int = 70) -> CapturaP
     )
 
 
+def _normalizar_caja_region(
+    x1_norm: float,
+    y1_norm: float,
+    x2_norm: float,
+    y2_norm: float,
+    min_lado: float = 40.0,
+) -> tuple[float, float, float, float]:
+    """Ordena y acota una caja en coordenadas normalizadas 0..1000 garantizando un tamaño mínimo útil."""
+    xa = max(0.0, min(1000.0, float(x1_norm)))
+    xb = max(0.0, min(1000.0, float(x2_norm)))
+    ya = max(0.0, min(1000.0, float(y1_norm)))
+    yb = max(0.0, min(1000.0, float(y2_norm)))
+    x1, x2 = (xa, xb) if xa <= xb else (xb, xa)
+    y1, y2 = (ya, yb) if ya <= yb else (yb, ya)
+    if x2 - x1 < min_lado:
+        cx = (x1 + x2) * 0.5
+        x1 = max(0.0, min(1000.0 - min_lado, cx - min_lado * 0.5))
+        x2 = x1 + min_lado
+    if y2 - y1 < min_lado:
+        cy = (y1 + y2) * 0.5
+        y1 = max(0.0, min(1000.0 - min_lado, cy - min_lado * 0.5))
+        y2 = y1 + min_lado
+    return x1, y1, x2, y2
+
+
+def _dibujar_regla_global(
+    img: Image.Image,
+    x1_norm: float,
+    y1_norm: float,
+    x2_norm: float,
+    y2_norm: float,
+) -> None:
+    """Pinta marcas sutiles con coordenadas globales 0..1000 en los bordes para que los clics no se pierdan."""
+    try:
+        from PIL import ImageDraw
+
+        draw = ImageDraw.Draw(img)
+        w, h = img.size
+        # Borde sutil indicador de recorte
+        draw.rectangle((0, 0, w - 1, h - 1), outline=(215, 255, 63), width=1)
+        for frac in (0.0, 0.25, 0.5, 0.75):
+            gx = int(round(x1_norm + (x2_norm - x1_norm) * frac))
+            px = int(round(w * frac))
+            if 2 <= px <= w - 34:
+                draw.rectangle((px, 1, px + 30, 13), fill=(14, 16, 20))
+                draw.text((px + 2, 2), str(gx), fill=(215, 255, 63))
+            gy = int(round(y1_norm + (y2_norm - y1_norm) * frac))
+            py = int(round(h * frac))
+            if 16 <= py <= h - 16:
+                draw.rectangle((1, py, 31, py + 12), fill=(14, 16, 20))
+                draw.text((3, py + 1), str(gy), fill=(215, 255, 63))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def capturar_region_jpeg(
+    x1_norm: float,
+    y1_norm: float,
+    x2_norm: float,
+    y2_norm: float,
+    *,
+    max_ancho: int = 800,
+    calidad: int = 76,
+    dibujar_regla: bool = True,
+) -> tuple[CapturaPantalla, tuple[int, int, int, int]]:
+    """Captura un recorte 1:1 de una región (0..1000) con regla de coordenadas globales y protección de privacidad."""
+    _asegurar_dpi_windows()
+    x1, y1, x2, y2 = _normalizar_caja_region(x1_norm, y1_norm, x2_norm, y2_norm)
+    caja_norm = (round(x1), round(y1), round(x2), round(y2))
+    ventana_actual = ventana_activa_titulo()
+    ventanas = listar_ventanas_visibles(10)
+
+    if es_ventana_sensible(ventana_actual):
+        ancho_real, alto_real = resolucion_pantalla()
+        img = Image.new("RGB", (min(max_ancho, 640), 360), (16, 18, 24))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=calidad, optimize=True)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+        return (
+            CapturaPantalla(
+                jpeg_b64=b64,
+                ancho_real=ancho_real,
+                alto_real=alto_real,
+                ancho_imagen=img.size[0],
+                alto_imagen=img.size[1],
+                ventana_activa=f"{ventana_actual} [protegida]",
+                ventanas_abiertas=[v for v in ventanas if not es_ventana_sensible(v)],
+            ),
+            caja_norm,
+        )
+
+    import mss  # type: ignore[import-untyped]
+
+    with mss.mss() as sct:
+        monitor = sct.monitors[1] if len(sct.monitors) > 1 else sct.monitors[0]
+        mon_w, mon_h = int(monitor["width"]), int(monitor["height"])
+        left = int(monitor["left"]) + int(round((x1 / 1000.0) * mon_w))
+        top = int(monitor["top"]) + int(round((y1 / 1000.0) * mon_h))
+        right = int(monitor["left"]) + int(round((x2 / 1000.0) * mon_w))
+        bottom = int(monitor["top"]) + int(round((y2 / 1000.0) * mon_h))
+        width = max(16, right - left)
+        height = max(16, bottom - top)
+        raw = sct.grab({"left": left, "top": top, "width": width, "height": height})
+        img = Image.frombytes("RGB", raw.size, raw.bgra, "raw", "BGRX")
+
+    if img.size[0] > max_ancho:
+        escala = max_ancho / img.size[0]
+        nuevo_alto = max(1, int(round(img.size[1] * escala)))
+        img = img.resize((max_ancho, nuevo_alto), Image.Resampling.LANCZOS)
+
+    if dibujar_regla:
+        _dibujar_regla_global(img, x1, y1, x2, y2)
+
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG", quality=calidad, optimize=True)
+    b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+    return (
+        CapturaPantalla(
+            jpeg_b64=b64,
+            ancho_real=mon_w,
+            alto_real=mon_h,
+            ancho_imagen=img.size[0],
+            alto_imagen=img.size[1],
+            ventana_activa=ventana_actual,
+            ventanas_abiertas=ventanas,
+        ),
+        caja_norm,
+    )
+
+
+def calcular_caja_alrededor_clic(
+    x_norm: float,
+    y_norm: float,
+    *,
+    ancho_px: int = 620,
+    alto_px: int = 460,
+    resolucion: tuple[int, int] | None = None,
+) -> tuple[float, float, float, float]:
+    """Calcula una caja 0..1000 centrada en el clic para ver menús y controles en resolución 1:1."""
+    mon_w, mon_h = resolucion or resolucion_pantalla()
+    mon_w = max(320, int(mon_w))
+    mon_h = max(240, int(mon_h))
+    ancho_n = min(1000.0, max(160.0, (ancho_px / mon_w) * 1000.0))
+    alto_n = min(1000.0, max(160.0, (alto_px / mon_h) * 1000.0))
+    cx = max(0.0, min(1000.0, float(x_norm)))
+    cy = max(0.0, min(1000.0, float(y_norm)))
+    x1 = max(0.0, min(1000.0 - ancho_n, cx - ancho_n * 0.5))
+    y1 = max(0.0, min(1000.0 - alto_n, cy - alto_n * 0.5))
+    return _normalizar_caja_region(x1, y1, x1 + ancho_n, y1 + alto_n)
+
+
+def capturar_alrededor_clic_jpeg(
+    x_norm: float,
+    y_norm: float,
+    *,
+    ancho_px: int = 620,
+    alto_px: int = 460,
+    calidad: int = 76,
+) -> tuple[CapturaPantalla, tuple[int, int, int, int]]:
+    """Recorte automático 1:1 alrededor del cursor tras un clic, con regla global 0..1000."""
+    x1, y1, x2, y2 = calcular_caja_alrededor_clic(
+        x_norm,
+        y_norm,
+        ancho_px=ancho_px,
+        alto_px=alto_px,
+    )
+    return capturar_region_jpeg(
+        x1,
+        y1,
+        x2,
+        y2,
+        max_ancho=ancho_px,
+        calidad=calidad,
+        dibujar_regla=True,
+    )
+
+
+def ventana_activa_rect_norm() -> tuple[float, float, float, float] | None:
+    """Devuelve el rectángulo (0..1000) de la ventana activa si es una ventana útil no maximizada."""
+    if sys.platform != "win32":
+        return None
+    try:
+        import win32gui  # type: ignore[import-untyped]
+
+        hwnd = win32gui.GetForegroundWindow()
+        if not hwnd or not win32gui.IsWindowVisible(hwnd) or win32gui.IsIconic(hwnd):
+            return None
+        clase = str(win32gui.GetClassName(hwnd) or "").strip()
+        if clase in ("Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd"):
+            return None
+        left, top, right, bottom = win32gui.GetWindowRect(hwnd)
+        mon_w, mon_h = resolucion_pantalla()
+        if mon_w <= 0 or mon_h <= 0:
+            return None
+        # Recortar al monitor principal (0..mon_w, 0..mon_h)
+        cl = max(0, min(mon_w, left))
+        ct = max(0, min(mon_h, top))
+        cr = max(0, min(mon_w, right))
+        cb = max(0, min(mon_h, bottom))
+        w = cr - cl
+        h = cb - ct
+        if w < 140 or h < 90:
+            return None
+        # Si ya ocupa casi toda la pantalla (>=94%), capturar pantalla completa directamente
+        if (w * h) >= int(mon_w * mon_h * 0.94):
+            return None
+        return _normalizar_caja_region(
+            (cl / mon_w) * 1000.0,
+            (ct / mon_h) * 1000.0,
+            (cr / mon_w) * 1000.0,
+            (cb / mon_h) * 1000.0,
+        )
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def capturar_ventana_activa_jpeg(
+    max_ancho: int = 960,
+    calidad: int = 70,
+) -> tuple[CapturaPantalla, tuple[int, int, int, int] | None]:
+    """Captura solo la ventana activa (ignorando barra de tareas y fondo) si no ocupa toda la pantalla."""
+    rect = ventana_activa_rect_norm()
+    if rect is None:
+        return capturar_pantalla_jpeg(max_ancho=max_ancho, calidad=calidad), None
+    x1, y1, x2, y2 = rect
+    cap, caja = capturar_region_jpeg(
+        x1,
+        y1,
+        x2,
+        y2,
+        max_ancho=max_ancho,
+        calidad=calidad,
+        dibujar_regla=True,
+    )
+    return cap, caja
+
+
 def normalizada_a_pixeles(x_norm: float, y_norm: float) -> tuple[int, int]:
     """Convierte coordenadas normalizadas 0..1000 a píxeles reales del monitor principal."""
     w, h = resolucion_pantalla()

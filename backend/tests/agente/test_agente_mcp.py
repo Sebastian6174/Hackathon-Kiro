@@ -517,3 +517,63 @@ def test_optimizacion_tokens_saludo_y_memoria_mcp(
     assert capturas_tomadas["n"] == 0
 
 
+def test_compactar_esquema_mcp_no_corrompe_tipos_anidados_y_prioriza_playwright() -> None:
+    esquema_profundo = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+            "entities": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "name": {"type": "string", "description": "Nombre"},
+                        "entityType": {"type": "string", "description": "Tipo"},
+                        "observations": {
+                            "type": "array",
+                            "items": {"type": "string"},
+                            "description": "Notas",
+                        },
+                    },
+                    "required": ["name", "entityType", "observations"],
+                },
+            }
+        },
+        "required": ["entities"],
+        "additionalProperties": False,
+    }
+    compacto = mcp_cliente._compactar_esquema_mcp(esquema_profundo)
+    item_props = compacto["properties"]["entities"]["items"]["properties"]
+    assert item_props["name"]["type"] == "string"
+    assert item_props["entityType"]["type"] == "string"
+    assert item_props["observations"]["type"] == "array"
+    assert item_props["observations"]["items"]["type"] == "string"
+    assert "additionalProperties" not in compacto
+    assert "$schema" not in compacto
+
+    # Cuando el usuario pide Playwright con Memoria también activa, solo envía las herramientas esenciales de Playwright.
+    defs_mcp = [
+        {"name": "mcp__Memoria__create_entities", "description": "[Memoria] Create multiple new entities", "parameters": {"type": "object", "properties": {}}},
+        {"name": "mcp__Playwright__browser_close", "description": "[Playwright] Close page", "parameters": {"type": "object", "properties": {}}},
+        {"name": "mcp__Playwright__browser_console_messages", "description": "[Playwright] Console", "parameters": {"type": "object", "properties": {}}},
+        {"name": "mcp__Playwright__browser_navigate", "description": "[Playwright] Navigate to URL", "parameters": {"type": "object", "properties": {}}},
+        {"name": "mcp__Playwright__browser_snapshot", "description": "[Playwright] Accessibility snapshot", "parameters": {"type": "object", "properties": {}}},
+        {"name": "mcp__Playwright__browser_click", "description": "[Playwright] Click element", "parameters": {"type": "object", "properties": {}}},
+        {"name": "mcp__Playwright__browser_type", "description": "[Playwright] Type text", "parameters": {"type": "object", "properties": {}}},
+    ]
+    elegidas = motor._seleccionar_herramientas(
+        'Usa Playwright para entrar a MercadoLibre, busca "audífonos bluetooth" y dime las 3 mejores opciones por precio',
+        [],
+        modo_skydive=True,
+        defs_mcp=defs_mcp,
+        tiene_flujos=False,
+    )
+    nombres = [h["name"] for h in elegidas]
+    assert "mcp__Memoria__create_entities" not in nombres
+    assert "mcp__Playwright__browser_navigate" in nombres
+    assert "mcp__Playwright__browser_snapshot" in nombres
+    assert "mcp__Playwright__browser_click" in nombres
+    assert "mcp__Playwright__browser_type" in nombres
+
+
+

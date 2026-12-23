@@ -66,14 +66,15 @@ def abrir_conexion(ruta: str) -> sqlite3.Connection:
 
 
 def _gesto_desde_fila(fila: sqlite3.Row) -> dict[str, Any]:
+    datos = dict(fila)
     accion = None
-    if fila["accion_id"] is not None:
+    if datos["accion_id"] is not None:
         accion = {
-            "id": fila["accion_id"],
-            "accion": json.loads(fila["definicion"]),
-            "confirmada": bool(fila["confirmada"]),
+            "id": datos["accion_id"],
+            "accion": json.loads(datos["definicion"]),
+            "confirmada": bool(datos["confirmada"]),
         }
-    return {"id": fila["id"], "nombre": fila["nombre"], "accion": accion, "creado": fila["creado"]}
+    return {"id": datos["id"], "nombre": datos["nombre"], "accion": accion, "creado": datos["creado"]}
 
 
 class Almacen:

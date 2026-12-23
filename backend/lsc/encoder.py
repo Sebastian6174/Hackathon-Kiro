@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
+import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
@@ -86,9 +88,32 @@ def _paso_gru_unidireccional(
     return salida
 
 
+def _validar_ruta_modelo(ruta: Path, extensiones: tuple[str, ...]) -> Path:
+    """Valida canónicamente la ruta de un archivo de modelo antes de leerlo del disco."""
+    texto = os.fspath(ruta)
+    if not texto or "\x00" in texto:
+        raise ValueError("Ruta de modelo inválida")
+    resuelta = Path(os.path.realpath(texto))
+    if resuelta.suffix.lower() not in extensiones:
+        raise ValueError(f"Extensión de modelo no permitida: {resuelta.suffix}")
+
+    raiz_repo = Path(os.path.realpath(os.fspath(Path(__file__).resolve().parents[2])))
+    dir_config = Path(os.path.realpath(os.fspath(obtener_config().encoder_path.resolve().parent)))
+    raices_permitidas = (
+        raiz_repo,
+        dir_config,
+        Path(os.path.realpath(os.getcwd())),
+        Path(os.path.realpath(tempfile.gettempdir())),
+    )
+    if not any(resuelta.is_relative_to(raiz) for raiz in raices_permitidas):
+        raise ValueError("Ruta de modelo fuera de directorios permitidos")
+    return resuelta
+
+
 def _cargar_gru_numpy(ruta_npz: Path) -> tuple[Callable[[np.ndarray], np.ndarray], str]:
     """Carga los pesos de `CodificadorGRU` en NumPy puro sin importar PyTorch (ahorra ~166 MB de RAM)."""
-    with np.load(ruta_npz, allow_pickle=False) as datos:
+    ruta_segura = _validar_ruta_modelo(ruta_npz, (".npz",))
+    with np.load(ruta_segura, allow_pickle=False) as datos:
         capas: list[dict[str, np.ndarray]] = []
         capa = 0
         while f"gru.weight_ih_l{capa}" in datos:
@@ -112,7 +137,7 @@ def _cargar_gru_numpy(ruta_npz: Path) -> tuple[Callable[[np.ndarray], np.ndarray
         if "__version__" in datos:
             version = str(datos["__version__"].item())
         else:
-            version = f"gru-{hashlib.sha256(ruta_npz.read_bytes()).hexdigest()[:8]}"
+            version = f"gru-{hashlib.sha256(ruta_segura.read_bytes()).hexdigest()[:8]}"
 
     def inferir(normalizada: np.ndarray) -> np.ndarray:
         h = np.asarray(normalizada, dtype=np.float32)
@@ -131,10 +156,11 @@ def _cargar_gru(ruta: Path) -> tuple[Callable[[np.ndarray], np.ndarray], str]:
 
     from ml.modelo import CodificadorGRU
 
+    ruta_segura = _validar_ruta_modelo(ruta, (".pt", ".pth"))
     # Para inferencia de una sola secuencia (1, 32, 164), 1 hilo evita sobrecarga de sincronización OpenMP en Windows.
     torch.set_num_threads(1)
     red = CodificadorGRU()
-    red.load_state_dict(torch.load(ruta, map_location="cpu", weights_only=True))
+    red.load_state_dict(torch.load(ruta_segura, map_location="cpu", weights_only=True))
     red.eval()
 
     def inferir(normalizada: np.ndarray) -> np.ndarray:
@@ -142,7 +168,7 @@ def _cargar_gru(ruta: Path) -> tuple[Callable[[np.ndarray], np.ndarray], str]:
             salida = red(torch.from_numpy(normalizada).unsqueeze(0))
         return _unitario(salida[0].numpy())
 
-    sha = hashlib.sha256(ruta.read_bytes()).hexdigest()[:8]
+    sha = hashlib.sha256(ruta_segura.read_bytes()).hexdigest()[:8]
     return inferir, f"gru-{sha}"
 
 

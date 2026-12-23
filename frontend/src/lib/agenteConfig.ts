@@ -16,6 +16,7 @@ export interface ConfigAgenteLocal {
   iniciarLotoSiempre: boolean;
   mostrarBarraFlotante: boolean;
   barraFlotanteMinimizada: boolean;
+  antiBucle: boolean;
   maxPasos: number;
 }
 
@@ -99,6 +100,7 @@ export const CONFIG_AGENTE_DEFECTO: ConfigAgenteLocal = {
   iniciarLotoSiempre: false,
   mostrarBarraFlotante: true,
   barraFlotanteMinimizada: false,
+  antiBucle: true,
   maxPasos: 8,
 };
 
@@ -135,6 +137,7 @@ export function leerConfigAgente(): ConfigAgenteLocal {
       iniciarLotoSiempre: typeof p.iniciarLotoSiempre === "boolean" ? p.iniciarLotoSiempre : false,
       mostrarBarraFlotante: typeof p.mostrarBarraFlotante === "boolean" ? p.mostrarBarraFlotante : true,
       barraFlotanteMinimizada: typeof p.barraFlotanteMinimizada === "boolean" ? p.barraFlotanteMinimizada : false,
+      antiBucle: typeof p.antiBucle === "boolean" ? p.antiBucle : true,
       maxPasos: typeof p.maxPasos === "number" ? Math.max(1, Math.min(30, p.maxPasos)) : 8,
     };
   } catch {

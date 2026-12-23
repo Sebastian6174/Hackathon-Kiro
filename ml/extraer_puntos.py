@@ -87,8 +87,11 @@ def normalizar_glosa(texto: str) -> str:
 
 # ───────────── Modelo ─────────────
 def asegurar_modelo(carpeta: Path) -> Path:
-    carpeta.mkdir(parents=True, exist_ok=True)
-    ruta = carpeta / "holistic_landmarker.task"
+    from ml.rutas_seguras import validar_ruta_local
+
+    carpeta_segura = validar_ruta_local(carpeta)
+    carpeta_segura.mkdir(parents=True, exist_ok=True)
+    ruta = validar_ruta_local(carpeta_segura / "holistic_landmarker.task", base=carpeta_segura)
     if not ruta.exists():
         urllib.request.urlretrieve(URL_MODELO, ruta)
     return ruta
@@ -219,6 +222,33 @@ def listar_videos(entrada: Path, patron: str | None) -> list[dict]:
     return items
 
 
+def _prefijo_antes_de_numero(nombre_archivo: str) -> str:
+    """Extrae el prefijo anterior al número final del nombre de archivo sin backtracking."""
+    base = os.path.splitext(nombre_archivo)[0]
+    i = len(base)
+    while i > 0 and base[i - 1].isdigit():
+        i -= 1
+    if 0 < i < len(base):
+        pref = base[:i]
+        if pref and pref[-1] in "_- .":
+            pref = pref[:-1]
+        return pref
+    return base
+
+
+def _es_glosa_tecnica(glosa: str) -> bool:
+    """Detecta etiquetas técnicas de persona o códigos LSC sin regex con backtracking."""
+    u = glosa.upper()
+    for prefijo in ("PERSONA", "PER", "P"):
+        if u.startswith(prefijo):
+            resto = u[len(prefijo):]
+            if resto.startswith("_"):
+                resto = resto[1:]
+            if resto.isdigit():
+                return True
+    return u.startswith("LSC") and len(u) > 3 and u[3].isdigit()
+
+
 def listar_secuencias_imagenes(entrada: Path, patron: str | None, max_por_carpeta: int = 12,
                                excluir: str | None = r"(?i)LSC70ANH") -> list[dict]:
     """Una carpeta con pocas imágenes = una seña; con muchas, se agrupan por el prefijo antes del número final."""
@@ -234,8 +264,7 @@ def listar_secuencias_imagenes(entrada: Path, patron: str | None, max_por_carpet
             grupos[""] = imgs
         else:
             for a in imgs:
-                m = re.match(r"^(.*?)[_\-\s.]?(\d+)\.\w+$", a)
-                grupos.setdefault(m.group(1) if m else os.path.splitext(a)[0], []).append(a)
+                grupos.setdefault(_prefijo_antes_de_numero(a), []).append(a)
         for prefijo, archivos in grupos.items():
             rutas = [str(Path(d) / a) for a in archivos]
             rel = Path(rutas[0]).relative_to(entrada).as_posix()
@@ -244,7 +273,7 @@ def listar_secuencias_imagenes(entrada: Path, patron: str | None, max_por_carpet
                 if not re.search(r"[A-Za-zÑñ]", prefijo) or re.search(_PATRON_PERSONA, "/" + prefijo):
                     continue   # grupo sin nombre de seña (solo números o nombre de persona): se omite
                 glosa = normalizar_glosa(prefijo)
-            if not glosa or re.fullmatch(r"(?i)(PER|P|PERSONA)_?\d+|LSC\d+\w*", glosa):
+            if not glosa or _es_glosa_tecnica(glosa):
                 continue
             parte = "AN" if re.search(r"(?i)LSC70AN(?!H)", rel) else ("W" if re.search(r"(?i)LSC70W", rel) else "")
             if parte == "AN":

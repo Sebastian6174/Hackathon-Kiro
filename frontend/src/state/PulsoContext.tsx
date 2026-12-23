@@ -62,6 +62,7 @@ const EXPIRACION_CONTEXTO_MS = 5 * 60_000; // se limpia automáticamente tras 5 
 
 const ETIQUETAS_ACCION: Record<string, string> = {
   ver_pantalla: "Observando tu pantalla…",
+  ver_region: "Acercando zona de la pantalla…",
   clic: "Haciendo clic en pantalla…",
   arrastrar: "Arrastrando elemento…",
   dibujar_figuras: "Dibujando…",
@@ -406,6 +407,7 @@ export function PulsoProvider({ children }: { children: ReactNode }) {
             modo_skydive: cfg.modoSkydive,
             usar_mcp: cfg.usarMcp,
             confirmar_acciones: cfg.confirmarAcciones,
+            anti_bucle: cfg.antiBucle,
             max_pasos: cfg.maxPasos,
             historial: historialPrevio,
             flujos_disponibles: flujosDisponibles,

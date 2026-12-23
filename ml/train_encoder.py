@@ -111,11 +111,16 @@ def entrenar(args: argparse.Namespace) -> dict:
                 mejor = actual
                 mejor_estado = {k: v.detach().cpu().clone() for k, v in modelo.state_dict().items()}
 
-    salida = Path(args.salida)
+    from ml.rutas_seguras import validar_ruta_local
+
+    salida = validar_ruta_local(args.salida)
     salida.mkdir(parents=True, exist_ok=True)
     import torch as _t
-    _t.save(mejor_estado, salida / "encoder.pt")
-    (salida / "division.json").write_text(json.dumps(division, ensure_ascii=False, indent=2), encoding="utf-8")
+    ruta_pt = validar_ruta_local(salida / "encoder.pt", base=salida)
+    ruta_div = validar_ruta_local(salida / "division.json", base=salida)
+    ruta_meta = validar_ruta_local(salida / "encoder_meta.json", base=salida)
+    _t.save(mejor_estado, ruta_pt)
+    ruta_div.write_text(json.dumps(division, ensure_ascii=False, indent=2), encoding="utf-8")
     meta = {
         "fecha": datetime.now(UTC).isoformat(timespec="seconds"),
         "argumentos": {k: v for k, v in vars(args).items()},
@@ -126,8 +131,8 @@ def entrenar(args: argparse.Namespace) -> dict:
         "historial": historial,
         "versiones": versiones(),
     }
-    (salida / "encoder_meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"Guardado {salida / 'encoder.pt'} (mejor precisión de validación {mejor:.3f})")
+    ruta_meta.write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"Guardado {ruta_pt} (mejor precisión de validación {mejor:.3f})")
     return meta
 
 

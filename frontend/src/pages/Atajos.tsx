@@ -737,18 +737,13 @@ export function Atajos() {
             <p className="rotulo">Modo escucha</p>
 
             <div
-              role="button"
-              tabIndex={0}
               className={[estilos.tarjetaControl, modoEscucha ? estilos.tarjetaControlActiva : ""].join(" ")}
-              onClick={alternarModoEscucha}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
-                  e.preventDefault();
-                  alternarModoEscucha();
-                }
-              }}
             >
-              <span className={estilos.tarjetaControlIzq}>
+              <button
+                type="button"
+                className={[estilos.tarjetaControlIzq, estilos.tarjetaControlBoton].join(" ")}
+                onClick={alternarModoEscucha}
+              >
                 <span className={estilos.tarjetaControlIcono}>
                   <Icon nombre="mano" tamano={18} />
                 </span>
@@ -758,10 +753,8 @@ export function Atajos() {
                     {modoEscucha ? "Activa · vigilando gestos" : "En pausa · pulsa para activar"}
                   </span>
                 </span>
-              </span>
-              <span onClick={(e) => e.stopPropagation()}>
-                <Interruptor activo={modoEscucha} onChange={alternarModoEscucha} etiqueta="Activar escucha por cámara" />
-              </span>
+              </button>
+              <Interruptor activo={modoEscucha} onChange={alternarModoEscucha} etiqueta="Activar escucha por cámara" />
             </div>
 
             {modoEscucha ? (
@@ -783,18 +776,13 @@ export function Atajos() {
 
             <div className={estilos.escuchaVozBloque}>
               <div
-                role="button"
-                tabIndex={0}
                 className={[estilos.tarjetaControl, escuchaVoz ? estilos.tarjetaControlActiva : ""].join(" ")}
-                onClick={() => setEscuchaVoz(!escuchaVoz)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    setEscuchaVoz(!escuchaVoz);
-                  }
-                }}
               >
-                <span className={estilos.tarjetaControlIzq}>
+                <button
+                  type="button"
+                  className={[estilos.tarjetaControlIzq, estilos.tarjetaControlBoton].join(" ")}
+                  onClick={() => setEscuchaVoz(!escuchaVoz)}
+                >
                   <span className={estilos.tarjetaControlIcono}>
                     <Icon nombre="volumen" tamano={18} />
                   </span>
@@ -804,10 +792,8 @@ export function Atajos() {
                       {escuchaVoz ? "Activo · Vosk en español" : "En pausa · pulsa para activar"}
                     </span>
                   </span>
-                </span>
-                <span onClick={(e) => e.stopPropagation()}>
-                  <Interruptor activo={escuchaVoz} onChange={setEscuchaVoz} etiqueta="Activar escucha por voz" />
-                </span>
+                </button>
+                <Interruptor activo={escuchaVoz} onChange={setEscuchaVoz} etiqueta="Activar escucha por voz" />
               </div>
 
               {escuchaVoz ? (
